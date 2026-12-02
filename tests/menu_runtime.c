@@ -216,6 +216,9 @@ bool rr95_menu_art_enabled(void) { return true; }
 bool rr95_sharp_text_enabled(void) { return true; }
 bool rr95_sharp_text_select(bool value) { (void)value; return true; }
 bool rr95_menu_art_select(bool enabled) { return enabled; }
+bool rr95_vsync_enabled(void) { return true; }
+bool rr95_vsync_select(bool enabled) { return enabled; }
+char *rr95_vsync_text(int text) { static char words[2][16] = {"Vsync: %s", "Vsync help"}; return words[text != 0]; }
 static bool bike_available;
 bool rr95_rider_colors_available(void) { return false; }
 bool rr95_rider_colors_screen_run(void) { return false; }
@@ -1157,7 +1160,7 @@ static void test_category_navigation(void)
     CHECK(!strcmp(rr95_display_menu_heading(394), "Display"));
     const uint32_t display_popups[] = {0x70000000u, 0x70000001u, 0x70000002u, 0x7e000008u, RR95_OPTIONS_WIDESCREEN,
         0x7e000000u, RR95_OPTIONS_MENU_ART, RR95_OPTIONS_HIGH_RES_FONT, 0x79000000u};
-    const int display_choices[] = {6, 5, 3, 7, 3, 5, 3, 3, 4};
+    const int display_choices[] = {6, 5, 3, 7, 3, 5, 3, 3, 5};
     for (unsigned i = 0; i < sizeof display_popups / sizeof display_popups[0]; ++i)
         cancel_popup(find_parent(display_popups[i]), 2, false, true);
     const uint32_t languages[] = {0x409, 0x407, 0x40c, 0x410, 0x40a, 0x40b};

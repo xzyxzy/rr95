@@ -337,6 +337,7 @@ static void test_friendly_round_trip(const char *directory)
         {"RR95WindowMaximized", RR_SETTING_BINARY, &one, 1},
         {"RR95Monitor", RR_SETTING_UINT32, track, 4},
         {"RR95FrameLimit", RR_SETTING_UINT32, (uint8_t[]){30, 0, 0, 0}, 4},
+        {"RR95Vsync", RR_SETTING_BINARY, &one, 1},
         {"RR95IntegerScaling", RR_SETTING_BINARY, &one, 1},
         {"RR95Widescreen", RR_SETTING_BINARY, &zero, 1},
         {"RR95Language", RR_SETTING_UINT32, video, 4},

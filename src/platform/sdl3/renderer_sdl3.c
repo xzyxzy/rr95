@@ -972,6 +972,13 @@ static RRStatus renderer_output_size(RRRenderer *renderer, uint32_t *width, uint
     return RR_OK;
 }
 
+static RRStatus renderer_set_vsync(RRRenderer *renderer, bool enabled)
+{
+    if (!renderer) return RR_ERROR_ARGUMENT;
+    return SDL_SetRenderVSync(renderer->renderer, enabled ? 1 : SDL_RENDERER_VSYNC_DISABLED) ? RR_OK
+                                                                                           : fail_sdl(renderer, "SDL_SetRenderVSync");
+}
+
 static const RRRendererApi api = {
     renderer_initialize, renderer_shutdown, renderer_last_error, renderer_set_mode,
     renderer_format_info, surface_create, surface_destroy, surface_query, surface_map,
@@ -982,6 +989,7 @@ static const RRRendererApi api = {
     renderer_set_presentation, renderer_output_size, renderer_menu_rect, renderer_window_to_control,
     renderer_overlay_set_menu, renderer_overlay_hold,
     renderer_window_to_output, renderer_toast_set, renderer_picture_rect, renderer_present_twin,
+    renderer_set_vsync,
 };
 
 const RRRendererApi *rr_renderer_sdl3(void)
