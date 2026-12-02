@@ -1,4 +1,5 @@
 #include "../src/shim/shim.h"
+#include "../src/features/vsync.h"
 #include "../src/features/achievements_runtime.h"
 #include "../src/app/display_options.h"
 #include "../src/app/display_strings.h"
@@ -277,6 +278,15 @@ bool rr95_sharp_text_select(bool value)
     return true;
 }
 bool rr95_menu_art_select(bool enabled) { menu_art_on = enabled; return true; }
+static bool vsync_on = true, fail_vsync;
+bool rr95_vsync_enabled(void) { return vsync_on; }
+bool rr95_vsync_select(bool value)
+{
+    if (fail_vsync) { fail_vsync = false; return false; }
+    vsync_on = value;
+    return true;
+}
+char *rr95_vsync_text(RRVsyncText text) { static char label[] = "Vsync: %s", help[] = "Wait for the monitor before each frame."; return text ? help : label; }
 static bool rider_available;
 static int rider_runs;
 bool rr95_rider_colors_available(void) { return rider_available; }
@@ -1612,7 +1622,8 @@ static void test_frame_limit_popup(void)
     for (unsigned i = 0; i < 3; ++i) {
         frame_choice = rates[i];
         click(&controls[parent]);
-        CHECK(shown_count == 4 && focus_index == (int)i + 1 && !shown[0].bEnabled);
+        CHECK(shown_count == 5 && focus_index == (int)i + 1 && !shown[0].bEnabled);
+        CHECK(shown[4].dwCtrlId == 0x7c000100u && shown[4].nY + shown[4].nH <= 480);
         for (int row = 1; row <= 3; ++row) {
             CHECK(shown[row].nNextScreen == (int)rates[row - 1] && shown[row].bEnabled);
             CHECK(shown[row].nY + shown[row].nH <= 480);
@@ -1621,7 +1632,7 @@ static void test_frame_limit_popup(void)
             snprintf(label, sizeof label, "%u FPS", (unsigned)rates[row - 1]);
             CHECK(!strcmp(rr95_display_menu_text(shown[row].dwCtrlId), label));
             CHECK(!rr95_display_menu_pad_blocked(&shown[row]));
-            CHECK(shown[row].abNav[3] >= 1 && shown[row].abNav[3] <= 3);
+            CHECK(shown[row].abNav[3] == row + 1);
         }
         click(&shown[0]);
         CHECK(!shown && frame_choice == rates[i]);
@@ -2125,6 +2136,16 @@ static void test_options_categories(const char *font_directory)
     CHECK(!shown && !integer_scaling && widescreen_on && menu_art_on && sharp_on);
     click(find_row(0x79000000u)); click(&shown[1]);
     CHECK(!shown && frame_choice == 30);
+    click(find_row(0x79000000u));
+    CHECK(shown && shown_count == 5 && shown[4].dwCtrlId == 0x7c000100u);
+    CHECK(!strcmp(rr95_display_menu_text(0x7c000100u), "Vsync: On"));
+    fail_vsync = true;
+    click(&shown[4]); CHECK(shown && vsync_on);
+    CHECK(strstr(rr95_display_menu_text(shown[4].dwHelpId), "Could not save"));
+    click(&shown[4]); CHECK(shown && !vsync_on && frame_choice == 30);
+    CHECK(!strcmp(rr95_display_menu_text(0x7c000100u), "Vsync: Off"));
+    click(&shown[4]); CHECK(shown && vsync_on);
+    click(&shown[0]); CHECK(!shown && vsync_on && frame_choice == 30);
     sky_style = RR_SKY_FLAT;
     sky_saturn_ready = true;
     clouds_setting = RR_CLOUDS_MOVING;

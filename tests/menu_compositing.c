@@ -18,6 +18,8 @@
 #include "MENUINPUT.H"
 #include "jpeg_fixture.h"
 
+void rr95_vsync_apply(void) {}
+
 ShimState g_shim;
 LPDIRECTDRAWSURFACE g_pPrimarySurface, g_pMenuFrontSurface, g_pBackBuffer, g_pOverlaySurface;
 LPDIRECTDRAWSURFACE g_pBackBufferDDSurface;

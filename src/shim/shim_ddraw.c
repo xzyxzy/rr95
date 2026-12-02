@@ -1,5 +1,6 @@
 #include "shim.h"
 #include "../renderer/twin.h"
+#include "../features/vsync.h"
 
 #include <ddraw.h>
 #include <stddef.h>
@@ -1568,6 +1569,7 @@ static HRESULT WINAPI dd_set_display_mode(IDirectDraw *self, DWORD width, DWORD 
                                                  &g_shim.renderer);
         if (status == RR_OK)
             status = g_shim.renderer_api->set_integer_scaling(g_shim.renderer, g_shim.display.integer_scaling);
+        if (status == RR_OK) rr95_vsync_apply();
         if (status == RR_OK && g_shim.renderer_ready) {
             g_shim.renderer_ready(g_shim.renderer);
         }
