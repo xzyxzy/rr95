@@ -42,6 +42,7 @@
 #include "../features/sky_gradient.h"
 #include "../features/distance_haze.h"
 #include "../features/race_picture.h"
+#include "../features/vsync.h"
 #include "../features/race_resolution.h"
 #include "../features/race_detail.h"
 #include "../features/draw_distance.h"
@@ -92,6 +93,7 @@ enum { LABEL_ENGINE_SOUND = 0x7b000000, HELP_ENGINE_SOUND, LABEL_PC_SOUND, LABEL
 enum { LABEL_REV_AT_START = 0x7b000010, HELP_REV_AT_START, LABEL_REV_BASE };
 enum { LABEL_SIREN = 0x81000000, HELP_SIREN, LABEL_PC_SIREN, LABEL_3DO_SIREN, HELP_PC_SIREN, HELP_3DO_SIREN };
 enum { LABEL_HQ_EFFECTS = 0x7c000000, HELP_HQ_EFFECTS, LABEL_EFFECTS_ORIGINAL, LABEL_EFFECTS_HIGH };
+enum { LABEL_VSYNC = 0x7c000100, HELP_VSYNC };
 enum { LABEL_SKY = 0x7e000000, HELP_SKY, LABEL_SKY_STYLE, HELP_SKY_STYLE, LABEL_SKY_CLOUDS, HELP_SKY_CLOUDS,
        LABEL_SKY_DONE, HELP_SKY_DONE, LABEL_RACE_PICTURE, HELP_RACE_PICTURE, LABEL_CRISP, LABEL_SMOOTH,
        LABEL_BIKE_SHADOWS, HELP_BIKE_SHADOWS, LABEL_SHADOWS_SOLID, LABEL_SHADOWS_3DO,
@@ -612,6 +614,11 @@ char *rr95_display_menu_text(uint32_t id)
                  rr_display_text(rr95_sharp_text_enabled() ? RR_TEXT_ON : RR_TEXT_OFF));
         return switch_label;
     case HELP_HIGH_RES_FONT: return *error_text ? error_text : rr_display_text(RR_TEXT_HIGH_RES_FONT_HELP);
+    case LABEL_VSYNC:
+        snprintf(switch_label, sizeof switch_label, rr95_vsync_text(RR_VSYNC_LABEL),
+                 rr_display_text(rr95_vsync_enabled() ? RR_TEXT_ON : RR_TEXT_OFF));
+        return switch_label;
+    case HELP_VSYNC: return *error_text ? error_text : rr95_vsync_text(RR_VSYNC_HELP);
     case HELP_WIDESCREEN: return *error_text ? error_text : rr_display_text(RR_TEXT_WIDESCREEN_HELP);
     case HELP_MENU_ART: return *error_text ? error_text : rr_display_text(RR_TEXT_MENU_ART_HELP);
     case LABEL_LANGUAGE:
@@ -1000,6 +1007,8 @@ static void redraw_popup(void)
     MenuControl *focus = g_pFocusedDialogItem;
     if (popup_kind == POPUP_CD_PLAYER && focus >= &popup[CD_ROW_MODE] && focus <= &popup[CD_ROW_DONE])
         help->dwHelpId = focus->dwHelpId;
+    if (popup_kind == POPUP_FRAME_LIMIT && focus >= &popup[1] && focus <= &popup[4])
+        help->dwHelpId = focus->dwHelpId;
     DrawControlHelpText(help);
     help->dwHelpId = previous_help;
     g_bHudPanelRestoreDue = true;
@@ -1074,8 +1083,10 @@ static int __fastcall open_frame_limit(MenuControl *control)
     row(1, LABEL_FRAME_30, 30, HELP_FRAME_30, true);
     row(2, LABEL_FRAME_60, 60, HELP_FRAME_60, true);
     row(3, LABEL_FRAME_120, 120, HELP_FRAME_120, true);
+    row(4, LABEL_VSYNC, 1, HELP_VSYNC, true);
+    for (int i = 1; i <= 4; ++i) popup[i].dwFlags |= 0xc;
     uint32_t choice = rr95_frame_limit_choice();
-    show(4, choice == 30 ? 1 : choice == 60 ? 2 : 3);
+    show(5, choice == 30 ? 1 : choice == 60 ? 2 : 3);
     return 0;
 }
 
@@ -1619,6 +1630,7 @@ unsigned rr95_display_menu_help_format(MenuControl *control)
     if (control->dwHelpId == RR95_CD_HELP_PLAYER && !*error_text) return RR95_CD_HELP_FORMAT | control->dwDrawFlags;
     if (popup_kind == POPUP_SOUND_MIX && (mix_row(control) >= 0 || control == &popup[MIX_ROWS + 1]))
         return 0x4852;
+    if (popup_kind == POPUP_FRAME_LIMIT && control >= &popup[1] && control <= &popup[4]) return 0x4852;
     return control->dwDrawFlags;
 }
 
@@ -1909,6 +1921,12 @@ static int __fastcall activate(MenuControl *control)
         popup_kind = POPUP_NONE;
         *error_text = 0;
         ResetDialogFocus();
+        return 0;
+    }
+    if (popup_kind == POPUP_FRAME_LIMIT && action == 1) {
+        if (rr95_vsync_select(!rr95_vsync_enabled())) *error_text = 0;
+        else snprintf(error_text, sizeof error_text, "%s", rr_display_text(RR_TEXT_FEATURE_ERROR));
+        redraw_popup();
         return 0;
     }
     if (popup_kind == POPUP_FRAME_LIMIT) {

@@ -352,6 +352,8 @@ typedef struct RRRendererApi {
     RRStatus (*picture_rect)(RRRenderer *, RRRect *out);
     /* Optional: present an indexed frame from its twin; check may be NULL unless twin->check. */
     RRStatus (*present_twin)(RRRenderer *, RRSurface *frame, const RRTwinFrame *twin, RRTwinCheck *check);
+    /* Optional: wait for the display refresh before showing each frame. */
+    RRStatus (*set_vsync)(RRRenderer *, bool enabled);
 } RRRendererApi;
 
 #ifdef __cplusplus

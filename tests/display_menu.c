@@ -1,4 +1,5 @@
 #include "../src/shim/shim.h"
+#include "../src/features/vsync.h"
 #include "../src/features/achievements_runtime.h"
 #include "../src/app/display_options.h"
 #include "../src/app/display_strings.h"
@@ -237,7 +238,7 @@ DRAWTEXTPARAMS g_DialogTextParams = {sizeof(DRAWTEXTPARAMS), 4, 0, 0, 0};
 static RRWindowSettings actual;
 static bool maximized;
 static int help_draws, unfocused_size_draws, window_changes;
-static uint32_t last_help_label;
+static uint32_t last_help_label, last_help_id;
 static bool integer_scaling = true, fail_window, fail_scaling;
 static MenuControl *shown, *editing_control;
 static char *edit_destination;
@@ -277,6 +278,15 @@ bool rr95_sharp_text_select(bool value)
     return true;
 }
 bool rr95_menu_art_select(bool enabled) { menu_art_on = enabled; return true; }
+static bool vsync_on = true, fail_vsync;
+bool rr95_vsync_enabled(void) { return vsync_on; }
+bool rr95_vsync_select(bool value)
+{
+    if (fail_vsync) { fail_vsync = false; return false; }
+    vsync_on = value;
+    return true;
+}
+char *rr95_vsync_text(RRVsyncText text) { static char label[] = "Vsync: %s", help[] = "Wait for the monitor before each frame."; return text ? help : label; }
 static bool rider_available;
 static int rider_runs;
 bool rr95_rider_colors_available(void) { return rider_available; }
@@ -510,6 +520,7 @@ void __fastcall ArrangeDialogControls(int count, MenuControl *controls, int focu
         (controls[1].dwCtrlId >= 0x7200000eu && controls[1].dwCtrlId <= 0x72000011u);
     bool scaling = count == 6 && controls[1].dwCtrlId == 0x7000000bu;
     bool look_choices = controls[1].dwCtrlId == 0x7e000002u || controls[1].dwCtrlId == 0x7e000016u;
+    bool frame_help = controls[1].dwCtrlId == 0x79000002u;
     const int x[] = {316, 316, 366, 546, 316, 316};
     const int y[] = {264, 300, 300, 300, 336, 372};
     const int widths[] = {280, 50, 180, 50, 280, 280};
@@ -522,7 +533,7 @@ void __fastcall ArrangeDialogControls(int count, MenuControl *controls, int focu
             if (i > 1) CHECK(controls[i].nY >= controls[i - 1].nY + controls[i - 1].nH + 6);
         }
         CHECK(controls[i].nX + controls[i].nW <= 640 && controls[i].nY + controls[i].nH <= 480);
-        if (i) CHECK(controls[i].dwFlags == (slider && (i == 1 || i == 3) ? 0x10 | CONTROL_NO_FOCUS : 0x10) &&
+        if (i) CHECK(controls[i].dwFlags == (frame_help ? 0x1cu : slider && (i == 1 || i == 3) ? 0x10 | CONTROL_NO_FOCUS : 0x10) &&
                      controls[i].dwDrawFlags == 0x4850);
         RenderDialogItem(&controls[i], g_pFocusedDialogItem);
     }
@@ -553,6 +564,7 @@ void __fastcall DrawControlHelpText(MenuControl *control)
 {
     ++help_draws;
     last_help_label = control->dwCtrlId;
+    last_help_id = control->dwHelpId;
     if (control->dwCtrlId == 0x7200000cu) {
         CHECK(shown && control == &shown[shown_count - 1] && *rr95_display_menu_text(control->dwHelpId));
         return;
@@ -1612,7 +1624,8 @@ static void test_frame_limit_popup(void)
     for (unsigned i = 0; i < 3; ++i) {
         frame_choice = rates[i];
         click(&controls[parent]);
-        CHECK(shown_count == 4 && focus_index == (int)i + 1 && !shown[0].bEnabled);
+        CHECK(shown_count == 5 && focus_index == (int)i + 1 && !shown[0].bEnabled);
+        CHECK(shown[4].dwCtrlId == 0x7c000100u && shown[4].nY + shown[4].nH <= 480);
         for (int row = 1; row <= 3; ++row) {
             CHECK(shown[row].nNextScreen == (int)rates[row - 1] && shown[row].bEnabled);
             CHECK(shown[row].nY + shown[row].nH <= 480);
@@ -1621,7 +1634,7 @@ static void test_frame_limit_popup(void)
             snprintf(label, sizeof label, "%u FPS", (unsigned)rates[row - 1]);
             CHECK(!strcmp(rr95_display_menu_text(shown[row].dwCtrlId), label));
             CHECK(!rr95_display_menu_pad_blocked(&shown[row]));
-            CHECK(shown[row].abNav[3] >= 1 && shown[row].abNav[3] <= 3);
+            CHECK(shown[row].abNav[3] == row + 1);
         }
         click(&shown[0]);
         CHECK(!shown && frame_choice == rates[i]);
@@ -2125,6 +2138,34 @@ static void test_options_categories(const char *font_directory)
     CHECK(!shown && !integer_scaling && widescreen_on && menu_art_on && sharp_on);
     click(find_row(0x79000000u)); click(&shown[1]);
     CHECK(!shown && frame_choice == 30);
+    click(find_row(0x79000000u));
+    CHECK(shown && shown_count == 5 && shown[4].dwCtrlId == 0x7c000100u);
+    CHECK(!strcmp(rr95_display_menu_text(0x7c000100u), "Vsync: On"));
+    fail_vsync = true;
+    click(&shown[4]); CHECK(shown && vsync_on);
+    CHECK(strstr(rr95_display_menu_text(shown[4].dwHelpId), "Could not save"));
+    click(&shown[4]); CHECK(shown && !vsync_on && frame_choice == 30);
+    CHECK(!strcmp(rr95_display_menu_text(0x7c000100u), "Vsync: Off"));
+    click(&shown[4]); CHECK(shown && vsync_on);
+    click(&shown[0]); CHECK(!shown && vsync_on && frame_choice == 30);
+    click(find_row(0x79000000u));
+    for (int row = 1; row <= 4; ++row)
+        CHECK((shown[row].dwFlags & 0xc) == 0xc && rr95_display_menu_help_format(&shown[row]) == 0x4852);
+    for (int row = 1; row <= 3; ++row)
+        CHECK(!strcmp(rr95_display_menu_text(shown[row].dwHelpId),
+                      rr_display_text((RRDisplayText)(RR_TEXT_FRAME_30_HELP + row - 1))));
+    CHECK(!strcmp(rr95_display_menu_text(shown[4].dwHelpId), "Wait for the monitor before each frame."));
+    MenuControl *previous_focus = g_pFocusedDialogItem;
+    g_pFocusedDialogItem = &shown[4];
+    click(&shown[4]);
+    CHECK(shown && !vsync_on && last_help_label == 0x79000000u);
+    CHECK(!strcmp(rr95_display_menu_text(last_help_id), "Wait for the monitor before each frame."));
+    g_pFocusedDialogItem = &shown[2];
+    click(&shown[4]);
+    CHECK(shown && vsync_on && last_help_label == 0x79000000u);
+    CHECK(!strcmp(rr95_display_menu_text(last_help_id), rr_display_text(RR_TEXT_FRAME_60_HELP)));
+    g_pFocusedDialogItem = previous_focus;
+    click(&shown[0]); CHECK(!shown && vsync_on && frame_choice == 30);
     sky_style = RR_SKY_FLAT;
     sky_saturn_ready = true;
     clouds_setting = RR_CLOUDS_MOVING;
