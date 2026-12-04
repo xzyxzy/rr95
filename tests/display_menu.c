@@ -238,7 +238,7 @@ DRAWTEXTPARAMS g_DialogTextParams = {sizeof(DRAWTEXTPARAMS), 4, 0, 0, 0};
 static RRWindowSettings actual;
 static bool maximized;
 static int help_draws, unfocused_size_draws, window_changes;
-static uint32_t last_help_label;
+static uint32_t last_help_label, last_help_id;
 static bool integer_scaling = true, fail_window, fail_scaling;
 static MenuControl *shown, *editing_control;
 static char *edit_destination;
@@ -520,6 +520,7 @@ void __fastcall ArrangeDialogControls(int count, MenuControl *controls, int focu
         (controls[1].dwCtrlId >= 0x7200000eu && controls[1].dwCtrlId <= 0x72000011u);
     bool scaling = count == 6 && controls[1].dwCtrlId == 0x7000000bu;
     bool look_choices = controls[1].dwCtrlId == 0x7e000002u || controls[1].dwCtrlId == 0x7e000016u;
+    bool frame_help = controls[1].dwCtrlId == 0x79000002u;
     const int x[] = {316, 316, 366, 546, 316, 316};
     const int y[] = {264, 300, 300, 300, 336, 372};
     const int widths[] = {280, 50, 180, 50, 280, 280};
@@ -532,7 +533,7 @@ void __fastcall ArrangeDialogControls(int count, MenuControl *controls, int focu
             if (i > 1) CHECK(controls[i].nY >= controls[i - 1].nY + controls[i - 1].nH + 6);
         }
         CHECK(controls[i].nX + controls[i].nW <= 640 && controls[i].nY + controls[i].nH <= 480);
-        if (i) CHECK(controls[i].dwFlags == (slider && (i == 1 || i == 3) ? 0x10 | CONTROL_NO_FOCUS : 0x10) &&
+        if (i) CHECK(controls[i].dwFlags == (frame_help ? 0x1cu : slider && (i == 1 || i == 3) ? 0x10 | CONTROL_NO_FOCUS : 0x10) &&
                      controls[i].dwDrawFlags == 0x4850);
         RenderDialogItem(&controls[i], g_pFocusedDialogItem);
     }
@@ -563,6 +564,7 @@ void __fastcall DrawControlHelpText(MenuControl *control)
 {
     ++help_draws;
     last_help_label = control->dwCtrlId;
+    last_help_id = control->dwHelpId;
     if (control->dwCtrlId == 0x7200000cu) {
         CHECK(shown && control == &shown[shown_count - 1] && *rr95_display_menu_text(control->dwHelpId));
         return;
@@ -2145,6 +2147,24 @@ static void test_options_categories(const char *font_directory)
     click(&shown[4]); CHECK(shown && !vsync_on && frame_choice == 30);
     CHECK(!strcmp(rr95_display_menu_text(0x7c000100u), "Vsync: Off"));
     click(&shown[4]); CHECK(shown && vsync_on);
+    click(&shown[0]); CHECK(!shown && vsync_on && frame_choice == 30);
+    click(find_row(0x79000000u));
+    for (int row = 1; row <= 4; ++row)
+        CHECK((shown[row].dwFlags & 0xc) == 0xc && rr95_display_menu_help_format(&shown[row]) == 0x4852);
+    for (int row = 1; row <= 3; ++row)
+        CHECK(!strcmp(rr95_display_menu_text(shown[row].dwHelpId),
+                      rr_display_text((RRDisplayText)(RR_TEXT_FRAME_30_HELP + row - 1))));
+    CHECK(!strcmp(rr95_display_menu_text(shown[4].dwHelpId), "Wait for the monitor before each frame."));
+    MenuControl *previous_focus = g_pFocusedDialogItem;
+    g_pFocusedDialogItem = &shown[4];
+    click(&shown[4]);
+    CHECK(shown && !vsync_on && last_help_label == 0x79000000u);
+    CHECK(!strcmp(rr95_display_menu_text(last_help_id), "Wait for the monitor before each frame."));
+    g_pFocusedDialogItem = &shown[2];
+    click(&shown[4]);
+    CHECK(shown && vsync_on && last_help_label == 0x79000000u);
+    CHECK(!strcmp(rr95_display_menu_text(last_help_id), rr_display_text(RR_TEXT_FRAME_60_HELP)));
+    g_pFocusedDialogItem = previous_focus;
     click(&shown[0]); CHECK(!shown && vsync_on && frame_choice == 30);
     sky_style = RR_SKY_FLAT;
     sky_saturn_ready = true;

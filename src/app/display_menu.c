@@ -1007,6 +1007,8 @@ static void redraw_popup(void)
     MenuControl *focus = g_pFocusedDialogItem;
     if (popup_kind == POPUP_CD_PLAYER && focus >= &popup[CD_ROW_MODE] && focus <= &popup[CD_ROW_DONE])
         help->dwHelpId = focus->dwHelpId;
+    if (popup_kind == POPUP_FRAME_LIMIT && focus >= &popup[1] && focus <= &popup[4])
+        help->dwHelpId = focus->dwHelpId;
     DrawControlHelpText(help);
     help->dwHelpId = previous_help;
     g_bHudPanelRestoreDue = true;
@@ -1082,6 +1084,7 @@ static int __fastcall open_frame_limit(MenuControl *control)
     row(2, LABEL_FRAME_60, 60, HELP_FRAME_60, true);
     row(3, LABEL_FRAME_120, 120, HELP_FRAME_120, true);
     row(4, LABEL_VSYNC, 1, HELP_VSYNC, true);
+    for (int i = 1; i <= 4; ++i) popup[i].dwFlags |= 0xc;
     uint32_t choice = rr95_frame_limit_choice();
     show(5, choice == 30 ? 1 : choice == 60 ? 2 : 3);
     return 0;
@@ -1627,6 +1630,7 @@ unsigned rr95_display_menu_help_format(MenuControl *control)
     if (control->dwHelpId == RR95_CD_HELP_PLAYER && !*error_text) return RR95_CD_HELP_FORMAT | control->dwDrawFlags;
     if (popup_kind == POPUP_SOUND_MIX && (mix_row(control) >= 0 || control == &popup[MIX_ROWS + 1]))
         return 0x4852;
+    if (popup_kind == POPUP_FRAME_LIMIT && control >= &popup[1] && control <= &popup[4]) return 0x4852;
     return control->dwDrawFlags;
 }
 
