@@ -6,6 +6,7 @@
 #include "../features/anniversary_videos.h"
 #include "../features/showroom_videos.h"
 #include "../features/jessie_video_audio.h"
+#include "../features/sound_mix.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -340,7 +341,7 @@ static void start_sound(Device *device, uint64_t at_us)
     if (offset >= rr_sound_bytes(device->sound)) {
         return;
     }
-    rr_sound_set_volume(device->sound, device->audio_on ? 0 : RR_VOLUME_MIN);
+    rr_sound_set_volume(device->sound, device->audio_on ? rr95_movie_volume() : RR_VOLUME_MIN);
     rr_sound_set_position(device->sound, (uint32_t)offset);
     rr_sound_play(device->sound, false);
 }
@@ -967,7 +968,7 @@ static MCIERROR command_set(Device *device, DWORD flags, MCI_DGV_SET_PARMS *set)
     if (flags & MCI_SET_AUDIO) {
         device->audio_on = on;
         if (device->sound) {
-            rr_sound_set_volume(device->sound, on ? 0 : RR_VOLUME_MIN);
+            rr_sound_set_volume(device->sound, on ? rr95_movie_volume() : RR_VOLUME_MIN);
         }
         shim_log("MCI device %u: sound %s", device->id, on ? "on" : "off");
     }
