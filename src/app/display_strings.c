@@ -51,12 +51,20 @@ static const char *const translations[6][RR_DISPLAY_TEXT_COUNT] = {
         "Race Music",
         "Menu Music",
         "Pedestrians",
+        "Videos",
         "Left/Right sets the level. Enter mutes or unmutes.",
-        "Menu songs only. Left/Right sets the level. Enter toggles mute.",
-        "Music in races: PC MIDI, 3DO, PS1 or Band Songs. Enter mutes.",
-        "Pedestrian voices. Left/Right sets the level. Enter toggles mute.",
+        "Music in the menus.",
+        "Music during races.",
+        "Shouts and comments from people on the street.",
+        "Cutscenes, showroom videos and music videos.",
+        "Your own bike's engine.",
+        "Engines of the other riders, cops and traffic.",
+        "Crashes, fights, skids, horns and other race sounds.",
+        "The siren when a cop chases you.",
         "Save the mix and close. Escape keeps the old levels.",
-        "Could not save the mix. Your levels apply until you quit."
+        "Could not save the mix. Your levels apply until you quit.",
+        "Master Volume",
+        "Mute"
     },
     {
         "Fenster", "Monitor", "Skalierung",
@@ -102,12 +110,20 @@ static const char *const translations[6][RR_DISPLAY_TEXT_COUNT] = {
         "Rennmusik",
         "Menümusik",
         "Passanten",
+        "Videos",
         "Links/Rechts stellt die Lautstärke ein. Eingabe schaltet stumm.",
-        "Menülieder: Links/Rechts regelt den Pegel. Eingabe schaltet stumm.",
-        "Rennmusik: Eingabe schaltet stumm.",
-        "Passanten: Links/Rechts regelt, Eingabe schaltet stumm.",
+        "Musik in den Menüs.",
+        "Musik während der Rennen.",
+        "Rufe und Sprüche von Leuten auf der Straße.",
+        "Zwischensequenzen, Showroom-Videos und Musikvideos.",
+        "Der Motor deines eigenen Motorrads.",
+        "Motoren der anderen Fahrer, der Polizei und des Verkehrs.",
+        "Stürze, Kämpfe, Reifenquietschen, Hupen und andere Renngeräusche.",
+        "Die Sirene der Polizei hinter dir.",
         "Mischung speichern und schließen. Escape behält die alten Werte.",
-        "Mischung nicht gespeichert. Die Werte gelten bis zum Beenden."
+        "Mischung nicht gespeichert. Die Werte gelten bis zum Beenden.",
+        "Gesamtlautstärke",
+        "Stumm"
     },
     {
         "Fenêtre", "Écran", "Mise à l'échelle",
@@ -153,10 +169,16 @@ static const char *const translations[6][RR_DISPLAY_TEXT_COUNT] = {
         "Musique de course",
         "Musique des menus",
         "Piétons",
+        "Vidéos",
         "Gauche/Droite règle le niveau. Entrée coupe ou rétablit le son.",
-        "Menus : Gauche/Droite règle, Entrée coupe le son.",
-        "Musique en course : Entrée coupe le son.",
-        "Piétons : Gauche/Droite règle, Entrée coupe le son.",
+        "La musique des menus.",
+        "La musique pendant les courses.",
+        "Cris et remarques des passants dans la rue.",
+        "Cinématiques, vidéos du showroom et clips musicaux.",
+        "Le moteur de votre propre moto.",
+        "Les moteurs des autres pilotes, de la police et de la circulation.",
+        "Chutes, bagarres, dérapages, klaxons et autres bruits de course.",
+        "La sirène quand la police vous poursuit.",
         "Enregistrer le mixage et fermer. Échap garde les anciens niveaux.",
         "Mixage non enregistré. Vos niveaux restent jusqu'à la sortie."
     },
@@ -204,10 +226,16 @@ static const char *const translations[6][RR_DISPLAY_TEXT_COUNT] = {
         "Musica di gara",
         "Musica dei menu",
         "Pedoni",
+        "Video",
         "Sinistra/Destra regola il livello. Invio attiva o toglie il muto.",
-        "Menu: Sinistra/Destra regola il livello. Invio cambia il muto.",
-        "Musica in gara: PC MIDI, 3DO, PS1 o canzoni. Invio attiva il muto.",
-        "Pedoni: Sinistra/Destra regola il livello. Invio cambia il muto.",
+        "La musica nei menu.",
+        "La musica durante le gare.",
+        "Grida e commenti dei passanti per strada.",
+        "Filmati, video dello showroom e video musicali.",
+        "Il motore della tua moto.",
+        "I motori degli altri piloti, della polizia e del traffico.",
+        "Cadute, risse, sgommate, clacson e altri suoni della gara.",
+        "La sirena quando la polizia ti insegue.",
         "Salva il mixer e chiudi. Esc mantiene i livelli precedenti.",
         "Mixer non salvato. I livelli valgono fino all'uscita."
     },
@@ -255,10 +283,16 @@ static const char *const translations[6][RR_DISPLAY_TEXT_COUNT] = {
         "Música de carrera",
         "Música de menús",
         "Peatones",
+        "Vídeos",
         "Izquierda/Derecha ajusta el nivel. Intro silencia o reactiva.",
-        "Menús: Izquierda/Derecha ajusta el nivel. Intro silencia o reactiva.",
-        "Música en carrera: PC MIDI, 3DO, PS1 o canciones. Intro silencia.",
-        "Peatones: Izquierda/Derecha regula. Intro silencia.",
+        "La música de los menús.",
+        "La música durante las carreras.",
+        "Gritos y comentarios de la gente en la calle.",
+        "Cinemáticas, vídeos del showroom y videoclips.",
+        "El motor de tu propia moto.",
+        "Los motores de los demás pilotos, la policía y el tráfico.",
+        "Choques, peleas, derrapes, bocinas y otros sonidos de carrera.",
+        "La sirena de la policía tras de ti.",
         "Guardar la mezcla y cerrar. Esc mantiene los niveles anteriores.",
         "No se pudo guardar la mezcla. Los niveles valen hasta salir."
     },
@@ -306,10 +340,16 @@ static const char *const translations[6][RR_DISPLAY_TEXT_COUNT] = {
         "Kisamusiikki",
         "Valikkomusiikki",
         "Jalankulkijat",
+        "Videot",
         "Vasen/Oikea säätää tasoa. Enter mykistää tai palauttaa.",
-        "Valikot: Vasen/Oikea säätää, Enter mykistää.",
-        "Kisojen musiikki: PC MIDI, 3DO, PS1 tai bändit. Enter mykistää.",
-        "Jalankulkijat: Vasen/Oikea säätää, Enter mykistää.",
+        "Valikoiden musiikki.",
+        "Musiikki kisojen aikana.",
+        "Kadulla olevien ihmisten huudot ja kommentit.",
+        "Välivideot, esittelyvideot ja musiikkivideot.",
+        "Oman pyöräsi moottori.",
+        "Muiden kuljettajien, poliisin ja liikenteen moottorit.",
+        "Kolarit, tappelut, luisut, torvet ja muut kisan äänet.",
+        "Sireeni, kun poliisi ajaa perääsi.",
         "Tallenna miksaus ja sulje. Esc pitää vanhat tasot.",
         "Miksausta ei tallennettu. Tasot ovat voimassa poistumiseen asti."
     }
@@ -680,12 +720,12 @@ void *rr95_display_locale_loaded(uint32_t locale, void *module)
 {
     if (!module) return NULL;
     switch (locale & 0x3ff) {
-    case LANG_GERMAN: language = 1; break;
-    case LANG_FRENCH: language = 2; break;
-    case LANG_ITALIAN: language = 3; break;
-    case LANG_SPANISH: language = 4; break;
-    case LANG_FINNISH: language = 5; break;
-    default: language = 0; break;
+    case LANG_GERMAN: language = RR_DISPLAY_GERMAN; break;
+    case LANG_FRENCH: language = RR_DISPLAY_FRENCH; break;
+    case LANG_ITALIAN: language = RR_DISPLAY_ITALIAN; break;
+    case LANG_SPANISH: language = RR_DISPLAY_SPANISH; break;
+    case LANG_FINNISH: language = RR_DISPLAY_FINNISH; break;
+    default: language = RR_DISPLAY_ENGLISH; break;
     }
     memset(converted, 0, sizeof converted);
     return module;

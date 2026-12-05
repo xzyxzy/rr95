@@ -36,7 +36,7 @@ and more ways to customize your rider and your races.
 #### Look and sound
 
 - **Display:** widescreen up to 32:9, any window size, borderless fullscreen on any monitor, upscaled menu art, sharp text, moving clouds like the 3DO, the Saturn sky and up to 120 FPS. Distant riders and traffic stay smooth and detailed. You can see up to twice as far down the road.
-- **Sound:** choose PC MIDI, 3DO, PS1 or band songs for races, with optional HQ music and effects. Sound Mix has separate volume sliders for menu music and pedestrian voices.
+- **Sound:** choose PC MIDI, 3DO, PS1 or band songs for races, with optional HQ music and effects. Sound Mix has separate volume sliders for menu music, pedestrian voices and videos.
 - **Video:** add restored bike showroom footage and play hi-res cutscenes from your copy of the 30th Anniversary Edition. No extra codecs needed.
 
 #### Playing

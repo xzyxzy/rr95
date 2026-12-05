@@ -101,8 +101,8 @@ class ProjectionTests(unittest.TestCase):
                                 "SendMessage(g_pFocusedDialogItem->hWnd, WM_KEYDOWN, nVertical, 0)",
                                 "if (!rr95_display_menu_pad_blocked(g_pFocusedDialogItem)) HandleDialogCommand(g_pFocusedDialogItem);"),
             "RestroomOpenSoundMixDialog": ("if (rr95_sound_mix_open(pControl)) return 0; PushDialogCursor();",),
-            "StartMusicStream": ("rr95_menu_music_level(g_aMixerRows[MIXER_ROW_SONG][MIXER_LEVEL])",),
-            "UpdateMusicVolume": ("rr95_menu_music_level(g_aMixerRows[MIXER_ROW_SONG][MIXER_LEVEL])",),
+            "StartMusicStream": ("rr95_menu_music_level() * g_aMixerRows[MIXER_ROW_MASTER][MIXER_LEVEL]",),
+            "UpdateMusicVolume": ("rr95_menu_music_level() * g_aMixerRows[MIXER_ROW_MASTER][MIXER_LEVEL]",),
             "ProcessAudioEvents": ("!g_adwRaceMixLevels[RACE_MIX_EFFECTS_MUTED] || pEvent->nType == 22",
                                    "if (rr95_pedestrian_stream_volume()) PlayAudioStream("),
         }
