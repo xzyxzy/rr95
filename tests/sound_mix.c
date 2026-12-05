@@ -26,6 +26,7 @@ LPDIRECTSOUNDBUFFER g_pMusicBuffer;
 struct Racer *g_pPlayerRacer;
 SoundStreamTable g_SoundEffectTable;
 DWORD g_dwPlayerVoiceOffset;
+extern LONG g_alMusicVolumeCurve[128];
 static struct AudioEvent queue[8];
 static int queued, played, last_volume = -1, last_track = -1;
 static LONG music_volume = 1;
@@ -142,6 +143,14 @@ int main(int argc, char **argv)
     UpdateMusicVolume();
     CHECK(rr95_music_curve_index(100) == 0 && music_volume == 0);
     g_aMixerRows[1][4] = 80;
+    CHECK(rr95_movie_volume() == 0);
+    g_aMixerRows[0][4] = 10;
+    int movie_ten = rr95_movie_volume();
+    CHECK(movie_ten == -g_alMusicVolumeCurve[127 - 10 * 128 / 100] && movie_ten < -1500);
+    g_aMixerRows[0][4] = 0;
+    CHECK(rr95_movie_volume() == -10000);
+    g_aMixerRows[0][4] = 100;
+    printf("movies: %d hundredths of a dB at Master 10, silent at Master 0\n", movie_ten);
     printf("menu music: attenuation %ld at 80, %ld at 50 (Interface 80, Master 100); Game music has no effect\n",
            (long)full, (long)half);
 

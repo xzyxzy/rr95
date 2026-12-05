@@ -7,6 +7,7 @@
 enum { MIXER_LEVEL = 4, MIXER_MUTED = 5, ROW_MASTER = 0 };
 
 extern BYTE g_bSwapSpeakers, g_bMixerHeader;
+extern LONG g_alMusicVolumeCurve[128];
 
 static const BYTE level_curve[101] = {
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 7, 11, 14, 17, 20, 23, 25, 27,
@@ -138,4 +139,9 @@ int rr95_pedestrian_stream_volume(void)
     if ((BYTE)g_aMixerRows[ROW_MASTER][MIXER_MUTED] || pedestrian_muted || !pedestrian) return 0;
     int level = clamp_level(g_aMixerRows[ROW_MASTER][MIXER_LEVEL] * (uint32_t)pedestrian / 100);
     return level_curve[level] * RR95_PEDESTRIAN_CEILING;
+}
+
+int rr95_movie_volume(void)
+{
+    return -g_alMusicVolumeCurve[rr95_music_curve_index(clamp_level(g_aMixerRows[ROW_MASTER][MIXER_LEVEL]))];
 }
