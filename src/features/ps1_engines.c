@@ -5,6 +5,7 @@
 #include "../settings/feature_flags.h"
 #include <windows.h>
 #include "RECORDS.H"
+#include "RENDERREC.H"
 #include "CAMERAFRAME.H"
 #include "RACERMOUNT.H"
 #include "SOUND.H"
@@ -231,8 +232,10 @@ static void update_voice(unsigned index, struct Entity *entity, int mix_level, b
     if (!entity || !entity->pTile || !g_pPlayerRacer || !g_pPlayerRacer->pTile || muted || !mix_level) {
         v->active = false; return;
     }
+    const struct RoadTile *tile = (const struct RoadTile *)entity->pTile;
+    const struct RoadTile *player_tile = (const struct RoadTile *)g_pPlayerRacer->pTile;
     int dz = entity->nZ - g_nCameraZ, dx = entity->nLane / 256 - g_nCameraX;
-    if (!(entity->pTile[0x36] & g_pPlayerRacer->pTile[0x36] & 3)) dx += GetMeanBranchGap(entity);
+    if (!(tile->bLaneFlags & player_tile->bLaneFlags & 3)) dx += GetMeanBranchGap(entity);
     int angle = dz < 768 ? ComputeVectorAngle(dz, dx) : entity->nViewAngle / 65536;
     RRPS1EngineSpatial spatial = rr95_ps1_engine_spatial(dz, dx, entity->nVelForward, g_nCameraSpeed, angle);
     if (!spatial.volume) { v->active = false; return; }
@@ -252,7 +255,8 @@ static void update_voice(unsigned index, struct Entity *entity, int mix_level, b
         volume = entity->nAudioVolume * racer->nEngineLevel / 0xef10 * mix_level;
         /* The PC audio-event flags stop updating when Effects is muted. */
         bool nitro = (g_pPlayerRacer->bFlags & RACER_NITRO_ACTIVE) != 0;
-        bool tunnel = g_pPlayerRacer->pStepToTile && g_pPlayerRacer->pStepToTile[0x3c] == 3;
+        const struct RoadTile *step_tile = (const struct RoadTile *)g_pPlayerRacer->pStepToTile;
+        bool tunnel = step_tile && step_tile->bShape == 3;
         program = nitro ? 3 : tunnel ? 4 : 1;
     } else if (entity->dwKind == 0x10) {
         note = rr95_ps1_engine_car_note(entity->nVelForward, spatial.doppler);

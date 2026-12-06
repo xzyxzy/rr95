@@ -3,8 +3,8 @@
 
 #include <stdint.h>
 
-#if !defined(__GNUC__) || !defined(__i386__)
-#error The retained IDIV behavior requires the i686 GNU compiler
+#if !defined(__GNUC__) || (!defined(__i386__) && !defined(__x86_64__))
+#error The retained 32-bit IDIV behavior requires a GNU x86 or x64 compiler
 #endif
 
 static inline int32_t rr_shifted_product(int32_t a, int32_t b, unsigned shift)

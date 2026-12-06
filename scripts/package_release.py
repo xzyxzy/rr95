@@ -2,7 +2,6 @@
 """Package the Windows Release build as Lite and Full player ZIPs."""
 
 import argparse
-import json
 from pathlib import Path, PurePosixPath
 import re
 import shutil
@@ -13,30 +12,48 @@ import zipfile
 
 if __package__:
     from .import_source import validate_path
+    from .windows_runtime import PLAYER_BINARIES, read_pe_imports
 else:
     from import_source import validate_path
+    from windows_runtime import PLAYER_BINARIES, read_pe_imports
 
 ROOT = Path(__file__).resolve().parent.parent
-BUILD = ROOT / "build/release"
 OUTPUT = ROOT / "build/release-packages"
 LITE_TEMPLATE = ROOT / "assets/release/rr95datablank.zip"
+RELEASE_BUILDS = {"x86": ("build/release", "win32"), "x64": ("build/x64/release", "win64")}
 
 
-def build_version():
-    cache = (BUILD / "CMakeCache.txt").read_text(encoding="utf-8")
-    match = re.search(r"^CMAKE_PROJECT_VERSION:STATIC=([0-9]+\.[0-9]+\.[0-9]+)$", cache, re.MULTILINE)
-    if not match:
+def release_build(arch):
+    build = ROOT / RELEASE_BUILDS[arch][0]
+    try:
+        text = (build / "CMakeCache.txt").read_text(encoding="utf-8")
+    except FileNotFoundError as error:
+        raise RuntimeError(f"No {arch} Release build at {build}; build rr95 first") from error
+    cache = dict(re.findall(r"^([A-Z][A-Z0-9_]*):[A-Z]+=(.*)$", text, re.MULTILINE))
+    if cache.get("RR95_ARCH") != arch or cache.get("CMAKE_BUILD_TYPE") != "Release":
+        raise RuntimeError(f"Expected a {arch} Release build at {build}")
+    return build, cache
+
+
+def build_version(arch="x86"):
+    _, cache = release_build(arch)
+    version = cache.get("CMAKE_PROJECT_VERSION", "")
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
         raise RuntimeError("No release version in the CMake cache; build rr95 first")
-    return match[1]
+    return version
 
 
-def common_files():
-    paths = json.loads((ROOT / ".tools/paths.json").read_text(encoding="utf-8"))
-    sdl = Path(paths["sdl3_dir"]).parents[2] / "share/licenses/SDL3"
-    mingw = Path(paths["mingw_root"]) / "licenses"
-    files = {
-        "rr95.exe": BUILD / "bin/rr95.exe",
-        "SDL3.dll": BUILD / "bin/SDL3.dll",
+def common_files(arch="x86"):
+    build, cache = release_build(arch)
+    sdl_dir, mingw_root, objdump = (Path(cache.get(key, "")) for key in ("SDL3_DIR", "RR95_MINGW_ROOT", "CMAKE_OBJDUMP"))
+    if not all(path.is_absolute() for path in (sdl_dir, mingw_root, objdump)) or len(sdl_dir.parents) < 3:
+        raise RuntimeError(f"Missing toolchain or SDL3 paths in {build / 'CMakeCache.txt'}")
+    sdl = sdl_dir.parents[2] / "share/licenses/SDL3"
+    mingw = mingw_root / "licenses"
+    files = {name: build / "bin" / name for name in PLAYER_BINARIES}
+    for path in files.values():
+        read_pe_imports(path, objdump, arch)
+    files.update({
         "README.txt": ROOT / "assets/release/README.txt",
         "LICENSE": ROOT / "LICENSE",
         "licenses/SDL3.txt": sdl / "LICENSE.txt",
@@ -46,7 +63,7 @@ def common_files():
         "licenses/MinGW-w64-runtime.txt": mingw / "mingw-w64/COPYING.MinGW-w64-runtime.txt",
         "licenses/GCC-GPL3.txt": mingw / "gcc/COPYING3",
         "licenses/GCC-runtime-exception.txt": mingw / "gcc/COPYING.RUNTIME",
-    }
+    })
     tracked = subprocess.check_output(["git", "ls-files", "-z", "--", "assets/rr95data/"], cwd=ROOT)
     if not tracked:
         raise RuntimeError("No tracked files in assets/rr95data")
@@ -108,39 +125,43 @@ def additional_files(archive, common):
     return extras
 
 
-def write_packages(version, common, data_zip, output):
+def write_packages(version, common, data_zip, output, *, arch="x86"):
     output.mkdir(parents=True, exist_ok=True)
-    with zipfile.ZipFile(data_zip) as data, tempfile.TemporaryDirectory(dir=output) as staging:
-        extras = additional_files(data, common)
-        lite = Path(staging) / f"rr95-{version}-win32-lite.zip"
-        full = Path(staging) / f"rr95-{version}-win32-full.zip"
+    platform = RELEASE_BUILDS[arch][1]
+    with tempfile.TemporaryDirectory(dir=output) as staging:
+        lite = Path(staging) / f"rr95-{version}-{platform}-lite.zip"
+        packages = [lite]
         with zipfile.ZipFile(lite, "w", zipfile.ZIP_DEFLATED) as package:
             for name, path in common.items():
                 package.write(path, name)
-        shutil.copyfile(lite, full)
+        if data_zip is not None:
+            full = Path(staging) / f"rr95-{version}-{platform}-full.zip"
+            with zipfile.ZipFile(data_zip) as data:
+                extras = additional_files(data, common)
+                shutil.copyfile(lite, full)
+                with zipfile.ZipFile(full, "a", zipfile.ZIP_DEFLATED) as package:
+                    for name, member in extras.items():
+                        with data.open(member) as source, package.open(name, "w") as target:
+                            shutil.copyfileobj(source, target, 1024 * 1024)
+            packages.append(full)
         add_lite_placeholders(lite)
-        with zipfile.ZipFile(full, "a", zipfile.ZIP_DEFLATED) as package:
-            for name, member in extras.items():
-                with data.open(member) as source, package.open(name, "w") as target:
-                    shutil.copyfileobj(source, target, 1024 * 1024)
-        for path in (lite, full):
+        for path in packages:
             with zipfile.ZipFile(path) as package:
                 bad = package.testzip()
                 if bad is not None:
                     raise ValueError(f"Failed ZIP integrity check: {path.name}: {bad}")
-        for path in (lite, full):
-            path.replace(output / path.name)
-        return output / lite.name, output / full.name
+        return tuple(path.replace(output / path.name) for path in packages)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("data_zip", type=Path, help="ZIP containing the optional rr95data/ files")
+    parser.add_argument("data_zip", type=Path, nargs="?", help="ZIP containing the optional rr95data/ files; omit for Lite only")
+    parser.add_argument("--arch", choices=RELEASE_BUILDS, default="x86", help="Release build to package (default: x86)")
     parser.add_argument("--output", type=Path, default=OUTPUT)
     args = parser.parse_args()
     try:
-        packages = write_packages(build_version(), common_files(), args.data_zip, args.output)
-    except (OSError, RuntimeError, ValueError, zipfile.BadZipFile) as error:
+        packages = write_packages(build_version(args.arch), common_files(args.arch), args.data_zip, args.output, arch=args.arch)
+    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError, zipfile.BadZipFile) as error:
         parser.exit(1, f"{error}\n")
     for path in packages:
         print(f"{path.name}: {path.stat().st_size:,} bytes")

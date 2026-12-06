@@ -1,6 +1,10 @@
 #include "draw_distance.h"
 #include "../compat/draw_distance_bridge.h"
 #include "../compat/far_texture_colors_bridge.h"
+#if defined(__x86_64__)
+#include "../compat/maf_family_native.h"
+#include "../compat/maf_runtime_native.h"
+#endif
 #include "../settings/feature_flags.h"
 #include "../settings/settings_schema.h"
 #include "RENDERVIEW.H"
@@ -78,17 +82,31 @@ struct RenderBucket *rr95_draw_bucket(int tile, int count, int branch)
    visible in a longer view. Keep the course's art families at stable
    addresses and resolve each tile against its own residency records. Load
    before PrepareRace posts any requests to the shared archive reader. */
+#if defined(__x86_64__)
+static RR95MafFamily *families;
+#else
 static struct MafBank **families;
+#endif
 static unsigned family_count;
 extern DWORD g_dwMafFamilyChunkCount;
+#if !defined(__x86_64__)
 DWORD *__fastcall GetFamilyChunkHeader(int family);
 DWORD *__fastcall LoadMafFamilyChunk(int family, DWORD **buffer);
 DWORD *__fastcall RelocateResourceChunkTree(DWORD *data);
+#endif
 void shim_log(const char *format, ...);
 
 void rr95_draw_distance_end(void)
 {
+#if defined(__x86_64__)
+    for (unsigned i = 0; i < family_count; ++i) {
+        void *image = (void *)families[i].image;
+        rr95_maf_family_destroy(&families[i]);
+        free(image);
+    }
+#else
     for (unsigned i = 0; i < family_count; ++i) free(families[i]);
+#endif
     free(families);
     families = NULL;
     family_count = 0;
@@ -106,7 +124,25 @@ static bool load_course_art(void)
         for (int i = 0; chunk && i < chunk->nCount; ++i) {
             unsigned id = LOWORD(chunk->aRecords[i].dwFamily);
             if (id >= family_count) return false;
-            if (families[id]) continue;
+            if (
+#if defined(__x86_64__)
+                families[id].image
+#else
+                families[id]
+#endif
+            ) continue;
+#if defined(__x86_64__)
+            DWORD size, packed;
+            size_t written;
+            if (rr95_maf_image_sizes((int)id, &size, &packed)) return false;
+            void *data = malloc(size);
+            if (!data) return false;
+            if (rr95_maf_read_image((int)id, data, size, &written) ||
+                rr95_maf_family_bind(&families[id], data, written) != RR95_MAF_DECODE_OK) {
+                free(data);
+                return false;
+            }
+#else
             const DWORD *header = GetFamilyChunkHeader(id);
             if (!header) return false;
             DWORD size = header[3] ? header[0] : header[1];
@@ -119,14 +155,17 @@ static bool load_course_art(void)
             RelocateResourceChunkTree(data);
             rr95_far_texture_colors_family(id);
             families[id] = (struct MafBank *)data;
+#endif
         }
     }
     return true;
 }
 
-/* In each bank a forward record names the first tile using that family;
-   a reverse record names its last tile when approaching from the other end. */
+#if defined(__x86_64__)
+static RR95MafFamily *tile_bank(const struct RoadTile *tile, unsigned bank)
+#else
 static struct MafBank *tile_bank(const struct RoadTile *tile, unsigned bank)
+#endif
 {
     const struct TileNode *node = tile->pNode;
     const struct ResidencyChunk *chunk = node ? node->pSegment->pResidency : NULL;
@@ -140,13 +179,20 @@ static struct MafBank *tile_bank(const struct RoadTile *tile, unsigned bank)
         if (r->nTile >= position && !found && (r->bState == REVERSE || r->bState == REVERSE_PREPARED)) found = r;
         if (r->nTile > position && found) break;
     }
-    return found ? families[LOWORD(found->dwFamily)] : NULL;
+    if (!found) return NULL;
+#if defined(__x86_64__)
+    return &families[LOWORD(found->dwFamily)];
+#else
+    return families[LOWORD(found->dwFamily)];
+#endif
 }
 
+#if !defined(__x86_64__)
 static DWORD *child(DWORD *entries, unsigned index)
 {
     return entries && index < entries[-1] ? (DWORD *)entries[index] : NULL;
 }
+#endif
 
 void *rr95_draw_art(const struct RoadTile *tile, unsigned sprite, unsigned table, int group, int leaf)
 {
@@ -155,11 +201,24 @@ void *rr95_draw_art(const struct RoadTile *tile, unsigned sprite, unsigned table
         if (leaf >= 0) return GetMafLeaf(sprite, table, leaf);
         return GetMafEntry(sprite, table);
     }
+#if defined(__x86_64__)
+    RR95MafFamily *family = tile_bank(tile, (sprite & MAF_ENTRY_BANK_MASK) >> MAF_ENTRY_BANK_SHIFT);
+    if (!family) return NULL;
+    if (group >= 0) {
+        if (leaf < 0) return NULL;
+        return rr95_maf_family_get_group_leaf(family, table,
+            sprite & MAF_ENTRY_INDEX_MASK, (unsigned)group, (unsigned)leaf);
+    }
+    return leaf >= 0 ? rr95_maf_family_get_leaf(family, table,
+        sprite & MAF_ENTRY_INDEX_MASK, (unsigned)leaf) :
+        rr95_maf_family_get_entry(family, table, sprite & MAF_ENTRY_INDEX_MASK);
+#else
     const struct MafBank *bank = tile_bank(tile, (sprite & MAF_ENTRY_BANK_MASK) >> MAF_ENTRY_BANK_SHIFT);
     if (!bank || table >= bank->dwTableCount) return NULL;
     DWORD *entry = child(bank->apTables[table], sprite & MAF_ENTRY_INDEX_MASK);
     if (group >= 0) entry = child(entry, group);
     return leaf >= 0 ? child(entry, leaf) : entry;
+#endif
 }
 
 /* Pedestrian animation starts inside the original view. Draw the extra tiles
@@ -186,7 +245,11 @@ int rr95_draw_far_actor(const struct HazardActor *actor, struct TileView *view)
         memcpy(&visual, actor, sizeof visual);
         visual.pDrawAnim = art.pAnim;
         visual.pDrawCans = art.pCans;
+#if defined(__x86_64__)
+        visual.pDrawFrame = &frame;
+#else
         visual.pDrawFrame = (DWORD)&frame;
+#endif
         SelectRacerAnimFrame(&visual, view);
         if (visual.pSpriteShape)
             EmitTrackSpriteQuad(view, (struct SpriteState *)&visual.pSpriteShape, SPRITE_SCALE_DEFAULT,

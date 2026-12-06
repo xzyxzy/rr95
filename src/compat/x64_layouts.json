@@ -1,0 +1,1626 @@
+{
+  "src/compat/upstream_declarations.h": [
+    {
+      "old": "ReadArchiveFile(const char *pszPath, DWORD dwImage, char bPreferVxd)",
+      "new": "ReadArchiveFile(const char *pszPath, struct ArchiveImage *pImage, char bPreferVxd)",
+      "count": 1
+    }
+  ],
+  "src/game/LOCLIB.C": [
+    {"old": "sscanf(szCounts, g_szStringTableHeaderFormat, &nRemaining, &nCount);", "new": "if (sscanf(szCounts, g_szStringTableHeaderFormat, &nRemaining, &nCount) != 2 || nRemaining <= 0 || nCount <= 0 || (size_t)nCount + 1 > UINT_MAX / sizeof(*ppStrings)) return 0;", "count": 1},
+    {"old": "nCount * 4 + 4", "new": "(unsigned)(((size_t)nCount + 1) * sizeof(*ppStrings))", "count": 1}
+  ],
+  "src/game/SCRATCH.H": [
+    {"old": "#pragma pack(push, 1)", "new": "#pragma pack(push, 8)", "count": 1},
+    {"old": "int nStreetSlot;", "new": "", "count": 1},
+    {"old": "int nPostcardSlot;", "new": "", "count": 1},
+    {"old": "sizeof(ScreenScratchRecord) == 0x58", "new": "sizeof(ScreenScratchRecord) == 0x60 && offsetof(ScreenScratchRecord, pFrame) == 0x08 && offsetof(ScreenScratchRecord, szName) == 0x10", "count": 1},
+    {"old": "sizeof(ScreenScratchState) == 0x324", "new": "sizeof(ScreenScratchState) == 0x368 && offsetof(ScreenScratchState, pAllocation) == 0x360", "count": 1}
+  ],
+  "src/game/SCREENIMAGE.C": {
+    "headers": ["screen_images_native.h"],
+    "edits": [
+      {"old": "return (char *)nTextId;", "new": "return 0;", "count": 1},
+      {"old": "extern ScreenScratchState g_ScreenImageCache;", "new": "#if 0 /* See screen_images_native.c. */", "count": 1},
+      {"old": "\n\nvoid __fastcall RemapPalette(WORD *pDestination, const WORD *pSource, int nCount);", "new": "\n#endif\nvoid __fastcall RemapPalette(WORD *pDestination, const WORD *pSource, int nCount);", "count": 1}
+    ]
+  },
+  "src/game/BIKEBOX.H": [
+    {"old": "#pragma pack(push, 1)", "new": "#pragma pack(push, 8)", "count": 1},
+    {"old": "sizeof(BikeCollisionShape) == 0x18", "new": "sizeof(BikeCollisionShape) == 0x20 && offsetof(BikeCollisionShape, pfnCollision) == 0x18", "count": 1}
+  ],
+  "src/game/HUD.C": [
+    {"old": "sizeof(HudStanding) == 0x0c", "new": "sizeof(HudStanding) == 0x10 && offsetof(HudStanding, pszName) == 0x08", "count": 1}
+  ],
+  "src/game/common/OBJSCHEDCOMMON4.C": {
+    "headers": ["race_finish_entry.h"],
+    "edits": [
+      {"old": "#pragma pack(push, 1)", "new": "#include \"../RECORDS.H\"", "count": 1},
+      {"old": "#pragma pack(pop)", "new": "", "count": 1},
+      {"old": "typedef struct RaceFinishEntry {", "new": "#if 0 /* The native view shares the scheduler's type. */", "count": 1},
+      {"old": "} RaceFinishEntry;", "new": "#endif", "count": 1},
+      {"old": "sizeof(RaceFinishEntry) == 0x08", "new": "sizeof(RaceFinishEntry) == 0x10", "count": 1},
+      {"old": "int g_SyntheticCollisionBody[0x1a8 / 4];", "new": "struct Entity g_SyntheticCollisionBody;", "count": 1}
+    ]
+  },
+  "src/game/NETSOCK.C": [
+    {"old": "#pragma pack(push, 1)\ntypedef struct NetworkConnectArgs {", "new": "#pragma pack(push, 8)\ntypedef struct NetworkConnectArgs {", "count": 1},
+    {"old": "sizeof(NetworkConnectArgs) == 12", "new": "sizeof(NetworkConnectArgs) == 0x18 && offsetof(NetworkConnectArgs, pAddress) == 0x08 && offsetof(NetworkConnectArgs, nLength) == 0x10", "count": 1}
+  ],
+  "src/game/NETSESSION.H": [
+    {"old": "RefreshRosterDialog(HWND, UINT, UINT, DWORD)", "new": "RefreshRosterDialog(HWND, UINT, UINT_PTR, DWORD)", "count": 1}
+  ],
+  "src/game/MENU.H": [
+    {"old": "#include <windows.h>\n\n", "new": "#include <windows.h>\n#include <stddef.h>\n", "count": 1},
+    {"old": "#pragma pack(push, 1)", "new": "#pragma pack(push, 8)", "count": 1},
+    {"old": "sizeof(MenuControl) == 0x38", "new": "sizeof(MenuControl) == 0x40 && offsetof(MenuControl, dwFlags) == 0x28 && offsetof(MenuControl, pCallback) == 0x30", "count": 1}
+  ],
+  "src/game/SCREENSTATE.H": [
+    {"old": "#pragma pack(push, 1)", "new": "#pragma pack(push, 8)", "count": 1},
+    {"old": "sizeof(MenuScreenState) == 0x14", "new": "sizeof(MenuScreenState) == 0x20 && offsetof(MenuScreenState, pControls) == 0x08 && offsetof(MenuScreenState, nFocus) == 0x18", "count": 1}
+  ],
+  "src/game/FRONTEND.H": [
+    {"old": "#define g_pQuickChatRow (*(MenuControl **)(g_abSessionRoster + SESSION_PENDING_ACKS + 4))", "new": "/* The native quick-chat cursor is owned by SESSION.C. */", "count": 1}
+  ],
+  "src/game/SESSION.C": [
+    {"old": "char *g_pQuickChatValueName = g_szQuickChatValueName;", "new": "char *g_pQuickChatValueName = g_szQuickChatValueName; static MenuControl *g_pQuickChatRow;", "count": 1},
+    {"old": "UINT nMessage, DWORD dwUser, DWORD dwReserved1, DWORD dwReserved2)", "new": "UINT nMessage, DWORD_PTR dwUser, DWORD_PTR dwReserved1, DWORD_PTR dwReserved2)", "count": 1},
+    {"old": "RefreshRosterDialog(HWND hWnd, UINT nMessage, UINT nTimer, DWORD dwTime)", "new": "RefreshRosterDialog(HWND hWnd, UINT nMessage, UINT_PTR nTimer, DWORD dwTime)", "count": 4},
+    {"old": "(TIMERPROC)RefreshRosterDialog", "new": "RefreshRosterDialog", "count": 1}
+  ],
+  "src/game/MENUSCREENS.C": {
+    "headers": ["racer_data_native.h"],
+    "edits": [
+    {"old": "((struct RacerSpec *)g_abBikeSpecDataTable)", "new": "rr95_racer_specs", "count": 1},
+    {"old": "#define SCHMOOZE_ROW(o, b) ((int *)(g_abBikeSpecDataTable + (o) * RACER_SPEC_BYTES + (b) * 12))", "new": "#define SCHMOOZE_ROW(o, b) (rr95_racer_specs[(o)].aanAttitude[(b)])", "count": 1},
+    {"old": "    BYTE *pEnabled;\n    int nCount;\n    DWORD dwControlOffset;", "new": "\n    int nCount;\n", "count": 1},
+    {"old": "    dwControlOffset = nPosition * sizeof(MenuControl);\n    *(DWORD *)((BYTE *)g_resultsControls + dwControlOffset + 0x24) = bLocal ? RESULT_LOCAL_TEXT : RESULT_TEXT;", "new": "    pControl = &g_resultsControls[nPosition];\n    pControl->dwFlags = bLocal ? RESULT_LOCAL_TEXT : RESULT_TEXT;", "count": 1},
+    {"old": "pControl = (MenuControl *)((BYTE *)g_resultsControls + dwControlOffset);", "new": "", "count": 1},
+    {"old": "                    pEnabled = &g_resultsControls[0].bEnabled;\n                    do {\n                        *pEnabled = nPosition == nIndex;\n                        pEnabled += sizeof(MenuControl);\n                        ++nIndex;\n                    } while (nIndex < nCount);", "new": "                    for (; nIndex < nCount; ++nIndex)\n                        g_resultsControls[nIndex].bEnabled = nPosition == nIndex;\n\n\n\n", "count": 1},
+    {"old": "dwTime / 600, FormatFraction", "new": "(int)(dwTime / 600), FormatFraction", "count": 1},
+    {"old": "strlen(g_szEmptyTimeText), pszTime, pszName);", "new": "(int)strlen(g_szEmptyTimeText), pszTime, pszName);", "count": 2},
+    {"old": "(HMENU)nIndex", "new": "(HMENU)(INT_PTR)nIndex", "count": 1}
+    ]
+  },
+  "src/game/SAVELOAD.C": {
+    "headers": ["racer_data_native.h"],
+    "edits": [
+      {"old": "DWORD *pSource;\n        int nBikes;\n        DWORD *pDestination;", "new": "\n\n", "count": 1},
+      {"old": "DWORD *pSource;\n            int nBikes;\n            DWORD *pDestination;", "new": "\n\n", "count": 1},
+      {"old": "pDestination = g_aSaveFileImage + 10;\n        nBikes = RACER_SPEC_COUNT;", "new": "rr95_save_racer_attitudes(g_aSaveFileImage + 10, g_bSelectedRacerIndex);\n#if 0", "count": 1},
+      {"old": "            pSource = g_aSaveFileImage + 10;\n            nBikes = RACER_SPEC_COUNT;", "new": "            rr95_load_racer_attitudes(g_aSaveFileImage + 10, g_bSelectedRacerIndex);\n#if 0", "count": 1},
+      {"old": "} while (--nBikes);", "new": "#endif", "count": 2}
+    ]
+  },
+  "src/game/SAVEGAME.H": [
+    {"old": "UINT CALLBACK SaveFileDialogHookProc", "new": "UINT_PTR CALLBACK SaveFileDialogHookProc", "count": 1}
+  ],
+  "src/game/RESTROOM.C": [
+    {"old": "UINT CALLBACK SaveFileDialogHookProc", "new": "UINT_PTR CALLBACK SaveFileDialogHookProc", "count": 1},
+    {"old": "DWORD *pSongId;", "new": "", "count": 1},
+    {"old": "pSongId = &pSongs[1].dwCtrlId;", "new": "", "count": 1},
+    {"old": "if (*pSongId - *(volatile int *)&g_dwCurrentSongIndex == FIRST_MUSIC_TRACK)", "new": "if (pSongs[nRow].dwCtrlId - *(volatile int *)&g_dwCurrentSongIndex == FIRST_MUSIC_TRACK)", "count": 1},
+    {"old": "pSongId += sizeof(MenuControl) / sizeof(DWORD);", "new": "", "count": 1}
+  ],
+  "src/game/SERIAL.H": [
+    {"old": "#pragma pack(push, 1)", "new": "#pragma pack(push, 8)", "count": 2},
+    {"old": "sizeof(SerialPort) == 0x178", "new": "sizeof(SerialPort) == 0x198 && offsetof(SerialPort, overlapped) == 0x150 && offsetof(SerialPort, pQueuedData) == 0x188", "count": 1},
+    {"old": "sizeof(SerialErrorEntry) == 8", "new": "sizeof(SerialErrorEntry) == 0x10 && offsetof(SerialErrorEntry, pszText) == 0x08", "count": 1}
+  ],
+  "src/game/ROSTERUI.H": [
+    {"old": "#pragma pack(push, 1)", "new": "#pragma pack(push, 8)", "count": 1},
+    {"old": "sizeof(RosterNode) == 0x40", "new": "sizeof(RosterPacket) == 0x39 && sizeof(RosterNode) == 0x48 && offsetof(RosterNode, pNext) == 0x40", "count": 1},
+    {"old": "sizeof(IpxHostNode) == 0x6c", "new": "sizeof(IpxHostNode) == 0x70 && offsetof(IpxHostNode, pNext) == 0x68", "count": 1},
+    {"old": "BOOL CALLBACK RosterDialogProc", "new": "INT_PTR CALLBACK RosterDialogProc", "count": 1},
+    {"old": "BOOL CALLBACK HostEntryDialogProc", "new": "INT_PTR CALLBACK HostEntryDialogProc", "count": 1},
+    {"old": "UINT nTimer, DWORD dwTime", "new": "UINT_PTR nTimer, DWORD dwTime", "count": 1}
+  ],
+  "src/game/ROSTERUI.C": [
+    {"old": "BOOL CALLBACK RosterDialogProc", "new": "INT_PTR CALLBACK RosterDialogProc", "count": 1},
+    {"old": "BOOL CALLBACK HostEntryDialogProc", "new": "INT_PTR CALLBACK HostEntryDialogProc", "count": 1},
+    {"old": "UINT nTimer, DWORD dwTime", "new": "UINT_PTR nTimer, DWORD dwTime", "count": 1},
+    {"old": "(TIMERPROC)RosterTimerCallback", "new": "RosterTimerCallback", "count": 1}
+  ],
+  "src/game/CHATSTATE.H": [
+    {"old": "#pragma pack(push, 1)", "new": "#pragma pack(push, 8)", "count": 1},
+    {"old": "sizeof(ChatRegistryState) == 0x1e4", "new": "sizeof(ChatRegistryState) == 0x1e8 && offsetof(ChatRegistryState, pfnCallback) == 0x1e0", "count": 1}
+  ],
+  "src/game/PHONEBOOK.H": [
+    {"old": "#pragma pack(push, 1)", "new": "#pragma pack(push, 8)", "count": 1},
+    {"old": "sizeof(PhonebookNode) == 0x1d4", "new": "sizeof(PhonebookNode) == 0x1d8 && offsetof(PhonebookNode, pNext) == 0x1d0", "count": 1}
+  ],
+  "src/game/TAPIDIAL.H": [
+    {"old": "#pragma pack(push, 1)", "new": "#pragma pack(push, 8)", "count": 1},
+    {"old": "sizeof(DialToken) == 0x10", "new": "sizeof(DialToken) == 0x18 && offsetof(DialToken, pszToken) == 0x08", "count": 1}
+  ],
+  "src/game/KEYCOMMAND.H": [
+    {"old": "#pragma pack(push, 1)", "new": "#pragma pack(push, 8)", "count": 1},
+    {"old": "sizeof(KeyCommand) == 0x10", "new": "sizeof(KeyCommand) == 0x20 && offsetof(KeyCommand, nOffset) == 0x18", "count": 1}
+  ],
+  "src/game/SOUND.H": [
+    {"old": "#pragma pack(push, 1)", "new": "#pragma pack(push, 8)", "count": 1},
+    {"old": "sizeof(SoundEffect) == 0x28", "new": "sizeof(SoundEffect) == 0x38 && offsetof(SoundEffect, pWaveFormat) == 0x10 && offsetof(SoundEffect, pSoundBuffer) == 0x30", "count": 1},
+    {"old": "sizeof(SoundStreamTable) == 0x115", "new": "sizeof(SoundStreamTable) == 0x230 && offsetof(SoundStreamTable, bMidiLoaded) == 0x228", "count": 1}
+  ],
+  "src/game/SOUND.C": [
+    {"old": "sizeof(DSBUFFERDESC) == 0x14", "new": "sizeof(DSBUFFERDESC) == 0x18 && offsetof(DSBUFFERDESC, lpwfxFormat) == 0x10", "count": 1},
+    {"old": "dwResult = (DWORD)pTrack->pSoundBuffer;", "new": "dwResult = 0;", "count": 1},
+    {"old": "((SoundStopFn *)g_pRacePrimaryBuffer->lpVtbl)[18](g_pRacePrimaryBuffer);", "new": "if (g_pRacePrimaryBuffer) ((SoundStopFn *)g_pRacePrimaryBuffer->lpVtbl)[18](g_pRacePrimaryBuffer);", "count": 1},
+    {"old": "            GlobalUnlock(GlobalHandle(*ppRelease));\n            GlobalFree(GlobalHandle(*ppRelease));", "new": "            GlobalFree((*ppRelease)->pWaveFormat); GlobalFree((*ppRelease)->pSampleData);\n            GlobalUnlock(GlobalHandle(*ppRelease)); GlobalFree(GlobalHandle(*ppRelease)); *ppRelease = 0;", "count": 1}
+  ],
+  "src/game/RACESOUND.C": [
+    {"old": "*(BYTE *)(g_pPlayerRacer->pStepToTile + 0x3c) == 3", "new": "g_pPlayerRacer->pStepToTile && ((const struct RoadTile *)g_pPlayerRacer->pStepToTile)->bShape == 3", "count": 1},
+    {"old": "*(BYTE *)(pRacer->pTile + 0x36)", "new": "((const struct RoadTile *)pRacer->pTile)->bLaneFlags", "count": 2},
+    {"old": "*(BYTE *)(g_pPlayerRacer->pTile + 0x36)", "new": "((const struct RoadTile *)g_pPlayerRacer->pTile)->bLaneFlags", "count": 2},
+    {"old": "*(struct RingSegment **)(pEntity->pTile + 0x28)", "new": "((const struct RoadTile *)pEntity->pTile)->pSegment", "count": 1}
+  ],
+  "src/game/MUSICTHREAD.C": {
+    "headers": ["music_stream_native.h"],
+    "edits": [
+      {"old": "typedef struct MusicStream {", "new": "#if 0", "count": 1},
+      {"old": "} MusicStream;", "new": "#endif", "count": 1},
+      {"old": "sizeof(DSBUFFERDESC) == 0x14", "new": "sizeof(DSBUFFERDESC) == 0x18 && offsetof(DSBUFFERDESC, lpwfxFormat) == 0x10", "count": 1},
+      {"old": "sizeof(MusicStream) == 0x48", "new": "sizeof(MusicStream) == 0x58 && offsetof(MusicStream, nSegmentsLeft) == 0x50", "count": 1},
+      {"old": "DWORD dwUser, DWORD dw1, DWORD dw2)", "new": "DWORD_PTR dwUser, DWORD_PTR dw1, DWORD_PTR dw2)", "count": 2}
+    ]
+  },
+  "src/game/bss/MUSICTHREADBSS.CPP": {
+    "headers": ["music_stream_native.h"],
+    "edits": [
+      {"old": "BYTE g_MusicStream[72];", "new": "MusicStream g_MusicStream;", "count": 1},
+      {"old": "void *g_pMusicBuffer;", "new": "LPDIRECTSOUNDBUFFER g_pMusicBuffer;", "count": 1}
+    ]
+  },
+  "src/game/MIXERUI.H": [
+    {"old": "BOOL CALLBACK MixerDialogProc", "new": "INT_PTR CALLBACK MixerDialogProc", "count": 1}
+  ],
+  "src/game/MIXERUI.C": [
+    {"old": "BOOL CALLBACK MixerDialogProc", "new": "INT_PTR CALLBACK MixerDialogProc", "count": 1}
+  ],
+  "src/game/RACEFADE.H": [
+    {"old": "DWORD dwSemaphore, DWORD dw1, DWORD dw2)", "new": "DWORD_PTR dwSemaphore, DWORD_PTR dw1, DWORD_PTR dw2)", "count": 2}
+  ],
+  "src/game/RACEFADE.C": [
+    {"old": "DWORD dwSemaphore, DWORD dw1, DWORD dw2)", "new": "DWORD_PTR dwSemaphore, DWORD_PTR dw1, DWORD_PTR dw2)", "count": 2},
+    {"old": "(DWORD)hSemaphore, TIME_PERIODIC", "new": "(DWORD_PTR)hSemaphore, TIME_PERIODIC", "count": 1}
+  ],
+  "src/game/NETSEND.CPP": [
+    {"old": "UINT nMessage, DWORD dwUser,\n                                    DWORD dwReserved1, DWORD dwReserved2)", "new": "UINT nMessage, DWORD_PTR dwUser,\n                                    DWORD_PTR dwReserved1, DWORD_PTR dwReserved2)", "count": 1}
+  ],
+  "src/game/VIDEO.H": [
+    {"old": "sizeof(MCI_DGV_OPEN_PARMS) == 0x1c", "new": "sizeof(MCI_DGV_OPEN_PARMS) == 0x30 && offsetof(MCI_DGV_OPEN_PARMS, hWndParent) == 0x28", "count": 1},
+    {"old": "sizeof(MCI_DGV_WINDOW_PARMS) == 0x10", "new": "sizeof(MCI_DGV_WINDOW_PARMS) == 0x1c && offsetof(MCI_DGV_WINDOW_PARMS, hWnd) == 0x08", "count": 1},
+    {"old": "sizeof(MCI_DGV_RECT_PARMS) == 0x14", "new": "sizeof(MCI_DGV_RECT_PARMS) == 0x18 && offsetof(MCI_DGV_RECT_PARMS, rc) == 0x08", "count": 1},
+    {"old": "sizeof(MCI_DGV_STATUS_PARMS) == 0x18", "new": "sizeof(MCI_DGV_STATUS_PARMS) == 0x24 && offsetof(MCI_DGV_STATUS_PARMS, dwReturn) == 0x08", "count": 1}
+  ],
+  "src/game/VIDEO.C": [
+    {"old": "DWORD aCue[2];", "new": "MCI_DGV_CUE_PARMS cue = {0};", "count": 1},
+    {"old": "aCue[0] = (DWORD)g_hVideoWindow & 0xffff;\n        play.dwCallback = aCue[0];", "new": "cue.dwCallback = (DWORD_PTR)g_hVideoWindow & 0xffff;\n        play.dwCallback = cue.dwCallback;", "count": 1},
+    {"old": "(DWORD)&", "new": "(DWORD_PTR)&", "count": 13},
+    {"old": "(DWORD)aCue", "new": "(DWORD_PTR)&cue", "count": 1},
+    {"old": "MCI_GENERIC_PARMS resume;\n    MCI_GENERIC_PARMS pause;", "new": "MCI_GENERIC_PARMS resume = {(DWORD_PTR)g_hVideoWindow & 0xffff};\n    MCI_GENERIC_PARMS pause = {0};", "count": 1}
+  ],
+  "src/game/MIDI.H": [
+    {"old": "#pragma pack(push, 1)", "new": "#pragma pack(push, 8)", "count": 1},
+    {"old": "sizeof(MidiState) == 0x24", "new": "sizeof(MidiState) == 0x30 && offsetof(MidiState, pHeaders) == 0x10 && offsetof(MidiState, hStream) == 0x18", "count": 1}
+  ],
+  "src/game/MIDIPLAY.H": [
+    {"old": "DWORD dwInstance,", "new": "DWORD_PTR dwInstance,", "count": 1},
+    {"old": "DWORD dwParam1, DWORD dwParam2);", "new": "DWORD_PTR dwParam1, DWORD_PTR dwParam2);", "count": 1}
+  ],
+  "src/game/MIDIMUSIC.C": {
+    "headers": ["mids_native.h"],
+    "edits": [
+      {"old": "sizeof(MIDIHDR) == 0x40", "new": "sizeof(MIDIHDR) == 0x70 && offsetof(MIDIHDR, dwUser) == 0x10", "count": 1},
+      {"old": "(DWORD)MidiStreamProc", "new": "(DWORD_PTR)MidiStreamProc", "count": 1},
+      {"old": "DWORD dwInstance, DWORD dwParam1, DWORD dwParam2)", "new": "DWORD_PTR dwInstance, DWORD_PTR dwParam1, DWORD_PTR dwParam2)", "count": 1},
+      {"old": "pHeader = (MIDIHDR *)((BYTE *)pHeader + sizeof(MIDIHDR) + pHeader->dwBufferLength);", "new": "pHeader = rr95_midi_next_header(pHeader);", "count": 1},
+      {"old": "midiOutUnprepareHeader((HMIDIOUT)pState->hStream, pHeader, 0x40);", "new": "if ((pHeader->dwFlags & MHDR_PREPARED) && midiOutUnprepareHeader((HMIDIOUT)pState->hStream, pHeader, sizeof(*pHeader))) return MIDI_WINMM_FAILED;", "count": 1},
+      {"old": "pHeader = (MIDIHDR *)((BYTE *)pHeader + pHeader->dwBufferLength + 0x40);", "new": "pHeader = rr95_midi_next_header(pHeader);", "count": 1},
+      {"old": "midiStreamClose(pState->hStream);", "new": "if (midiStreamClose(pState->hStream)) return MIDI_WINMM_FAILED;", "count": 1},
+      {"old": "pState->dwFlags = 0;\n            return 0;", "new": "pState->dwFlags = pState->nQueuedHeaders = 0;\n            return 0;", "count": 1},
+      {"old": "if (pState->hStream) StopMidiStream(pState);", "new": "if (pState->hStream && StopMidiStream(pState)) return MIDI_WINMM_FAILED;", "count": 1},
+      {"old": "if (g_SoundEffectTable.bMidiLoaded && g_pMidiSong) {\n        StopMidiStream(g_pMidiSong->pState);\n        FreeMidiState(g_pMidiSong->pState);", "new": "if (g_pMidiSong) {\n        if (FreeMidiState(g_pMidiSong->pState)) return;\n        g_SoundEffectTable.bMidiLoaded = 0;", "count": 1},
+      {"old": "int nResult;\n\n    if (g_pMidiSong) ShutdownMidiMusic();", "new": "int nResult = MIDI_SONG_LOAD_FAILED;\n\n    if (g_pMidiSong) { ShutdownMidiMusic(); if (g_pMidiSong) return nResult; }", "count": 1},
+      {"old": "                nResult = 0;\n            }\n        } else {\n            free(g_pMidiSong);", "new": "                nResult = 0;\n            } else ShutdownMidiMusic();\n        } else {\n            free(g_pMidiSong);", "count": 1},
+      {"old": "int __fastcall ParseMidiFile(MidiState *pState, const DWORD *pData, DWORD dwBytes)\n{", "new": "#if 0\n{", "count": 1},
+      {"old": "    if (nResult && pState->pHeaders) {\n        GlobalUnlock(GlobalHandle(pState->pHeaders));\n        GlobalFree(GlobalHandle(pState->pHeaders));\n    }\n    return nResult;\n}", "new": "\n\n\n\n\n#endif", "count": 1},
+      {"old": "char __fastcall InitializeMusicSystem(int nCourse)\n{", "new": "#if 0\n{", "count": 1},
+      {"old": "return AweManager(g_dwAweDevice, AWE_LOAD_BANK, wBank, (DWORD)&path) != 0;\n}", "new": "\n#endif", "count": 1},
+      {"old": "#pragma pack(push, 1)", "new": "#if !defined(_WIN64)", "count": 1},
+      {"old": "STATIC_ASSERT(sizeof(SoundBankPath) == 0x10, SoundBankPathSize);", "new": "#endif", "count": 1}
+    ]
+  },
+  "src/game/ARCHIVE.H": [
+    {"old": "DWORD adwTail[2];", "new": "DWORD adwTail[2]; void *pDerived; void (*pReleaseDerived)(void *);", "count": 1}
+  ],
+  "src/game/RENDERREC.H": [
+    {"old": "struct RenderNode {\n    DWORD dwFlags;", "new": "struct RenderNode {\n    DWORD dwFlags; DWORD dwPaletteCount;", "count": 1},
+    {"old": "int nKey;", "new": "int nKey; ULONGLONG qwArtEpoch;", "count": 1},
+    {"old": "DWORD dwPlut;", "new": "WORD *pPalette;", "count": 1},
+    {"old": "DWORD dwFrameOrResource;", "new": "DWORD dwFrameIndex;", "count": 1},
+    {"old": "struct QuadQueueNode queue;", "new": "struct PglcResource *pResource; struct QuadQueueNode queue;", "count": 1}
+  ],
+  "src/game/RENDERNODE.H": [
+    {"old": "DWORD dwNode;", "new": "struct RenderNode *pNode;", "count": 1},
+    {"old": "DWORD dwPlut;", "new": "WORD *pPalette;", "count": 1},
+    {"old": "DWORD dwPreamble;", "new": "const DWORD *pPreamble;", "count": 1},
+    {"old": "struct PglcLayout layout;", "new": "struct PglcLayout layout; struct RR95PglcCell *pCells; BYTE bArchPrefix;", "count": 1}
+  ],
+  "src/game/DYNFRAME.H": [
+    {"old": "BYTE *pPixels;", "new": "BYTE *pPixels; BYTE **ppMipPixels;", "count": 1}
+  ],
+  "src/game/SPRITESTATE.H": [
+    {"old": "DWORD dwPlut;", "new": "WORD *pPalette;", "count": 1}
+  ],
+  "src/game/ANIMREC.H": [
+    {"old": "struct AnimShape {", "new": "struct AnimShape; struct LegacyAnimShape {", "count": 1}
+  ],
+  "src/game/ANIMLOOK.C": {
+    "headers": ["cans_native.h"],
+    "edits": [
+      {"old": "int anStart[ANIM_VARIANT_COUNT];", "new": "int anStart[ANIM_VARIANT_COUNT] = {-1, -1, -1};", "count": 1},
+      {"old": "int anEnd[ANIM_VARIANT_COUNT];", "new": "int anEnd[ANIM_VARIANT_COUNT] = {-1, -1, -1};", "count": 1},
+      {"old": "if (nId < 0) nId = -nId;", "new": "if (nId == INT_MIN) return 0; if (nId < 0) nId = -nId;", "count": 1},
+      {"old": "pEntries = GetAnimEntryTableBase(pChunks, 0);", "new": "if (!pChunks || !(pEntries = GetAnimEntryTableBase(pChunks, 0))) return 0; int nGroups = rr95_cans_group_count(pChunks->pCans);", "count": 1},
+      {"old": "if (pEntries[anEnd[bVariant]].nId != nId) break;", "new": "if (anEnd[bVariant] >= nGroups || pEntries[anEnd[bVariant]].nId != nId) break;", "count": 1},
+      {"old": "pGroup = FindAnimGroupByIndex(pChunks, anStart[1]);", "new": "pGroup = FindAnimGroupByIndex(pChunks, anStart[1]); if (!pGroup) return 0;", "count": 1},
+      {"old": "struct AnimGroup *__fastcall FindAnimGroupByIndex(AnimChunkPair *pChunks, int nIndex)\n{", "new": "#if 0 /* See cans_native.c. */\n{", "count": 1},
+      {"old": "char __fastcall BuildAnimTableFromIdList(AnimChunkPair *pChunks, const int *pIds, AnimFrame *pFrames, int nCount)\n{", "new": "#endif\nchar __fastcall BuildAnimTableFromIdList(AnimChunkPair *pChunks, const int *pIds, AnimFrame *pFrames, int nCount) {", "count": 1},
+      {"old": "*pFlags = GetAnimFrameFlags(pChunks, nIndex, nFrame);", "new": "if (!pRecord) return 0; *pFlags = GetAnimFrameFlags(pChunks, nIndex, nFrame);", "count": 1},
+      {"old": "struct AnimCel *__fastcall GetAnimFrameRecord(AnimChunkPair *pChunks, int nIndex, int nFrame)\n{", "new": "#if 0 /* Frame access uses the bounded CANS/RRAN views; TDPR has no x64 caller. */\n{", "count": 1},
+      {"old": "return (struct AnimHeadRecord *)pChunk->anBody + nIndex;\n    return 0;\n}", "new": "return (struct AnimHeadRecord *)pChunk->anBody + nIndex;\n}\n#endif", "count": 1}
+    ]
+  },
+  "src/game/RACERVIS.C": {
+    "headers": ["animation_archive_native.h"],
+    "edits": [
+      {"old": "void LoadRacerAnimations(void)\n{\n    signed char bKind;\n", "new": "void LoadRacerAnimations(void)\n{\n    extern void *g_pGlobalRscArchive; if (!rr95_bind_racer_animation_pairs(g_pGlobalRscArchive, g_adwRacerAnimChunks, g_adwRacerShadowChunks)) return;\n#if 0", "count": 1},
+      {"old": "    }\n\n    BuildAnimTableFromIdList(&g_adwRacerAnimChunks[0], g_aRacerAnimIdsSml1", "new": "    }\n#endif\n    BuildAnimTableFromIdList(&g_adwRacerAnimChunks[0], g_aRacerAnimIdsSml1", "count": 1},
+      {"old": "if (pBike->dwShapePlut) pSprite->pShape->dwPlut = pBike->dwShapePlut;", "new": "if (pBike->pShapePalette) { pSprite->pShape->pPalette = pBike->pShapePalette; pSprite->pShape->dwPaletteCount = 0; }", "count": 1},
+      {"old": "if (pRider->dwShapePlut) pSprite->pShape->dwPlut = pRider->dwShapePlut;", "new": "if (pRider->pShapePalette) { pSprite->pShape->pPalette = pRider->pShapePalette; pSprite->pShape->dwPaletteCount = 0; }", "count": 1},
+      {"old": "if (!*(DWORD *)pSprite) return;", "new": "if (!pSprite->pShape) return;", "count": 1},
+      {"old": "if (!pSprite->pShape) return;\n    ApplyRacerShadowRemap", "new": "if (pSprite->pShape) {\n    ApplyRacerShadowRemap", "count": 1},
+      {"old": "    pBike->pDrawAnim = pAnimation;\n    SelectRacerAnimFrame", "new": "    } pBike->pDrawAnim = pAnimation;\n    SelectRacerAnimFrame", "count": 1},
+      {"old": "    ApplyRacerShadowRemap((struct Entity *)pRider);", "new": "    if (pSprite->pShape) { ApplyRacerShadowRemap((struct Entity *)pRider);", "count": 1},
+      {"old": "    pRider->pDrawAnim = pAnimation;", "new": "    } pRider->pDrawAnim = pAnimation;", "count": 1}
+    ]
+  },
+  "src/game/CARANIM.C": [
+    {"old": "void LoadCourseTrafficArt(void)\n{", "new": "#if 0 /* See traffic_art_native.c. */\n{", "count": 1},
+    {"old": "DWORD __fastcall GetTrafficVehicleFlags(char bType)\n{", "new": "#endif\nDWORD __fastcall GetTrafficVehicleFlags(char bType) {", "count": 1},
+    {"old": "void ClearTrafficArtSlots(void)\n{", "new": "#if 0\n{", "count": 1},
+    {"old": "void __fastcall InitializeTrafficVehicleAnim(AnimChannel *pChannel, signed char bType)\n{", "new": "#endif\nvoid __fastcall InitializeTrafficVehicleAnim(AnimChannel *pChannel, signed char bType) {", "count": 1},
+    {"old": "pChannel->chunks = *(AnimChunkPair *)g_aTrafficArtRecords[bType];", "new": "if (bType < 0 || bType >= g_nTrafficTypeCount) return; pChannel->chunks = g_aTrafficArtRecords[(unsigned)bType];", "count": 1}
+  ],
+  "src/game/DISPCEL.C": {
+    "headers": ["texture_image_native.h"],
+    "edits": [
+      {"old": "pTemplate->dwPlut = 0;", "new": "pTemplate->pPalette = 0; pTemplate->dwPaletteCount = 0;", "count": 1},
+      {"old": "pNext[-1].dwPlut = RENDER_LIST_END;", "new": "", "count": 1},
+      {"old": "STATIC_ASSERT(sizeof(struct RenderDataPair) == 8 && sizeof(struct RenderDataTriple) == 12, RenderDataSize);", "new": "STATIC_ASSERT(offsetof(struct RenderNode, nHddy) + sizeof(int) - offsetof(struct RenderNode, nX) == POOL_NODE_QUAD_BYTES, NativeRenderQuadSpan);", "count": 1},
+      {"old": "STATIC_ASSERT(sizeof(struct PoolNode) == 0xa8, PoolNodeSize);", "new": "", "count": 1},
+      {"old": "#define COPY_NODE_SOURCE(pTo, pFrom) (((struct PoolNode *)(pTo))->source = ((struct PoolNode *)(pFrom))->source)", "new": "#define COPY_NODE_SOURCE(pTo, pFrom) do { (pTo)->pSource = (pFrom)->pSource; (pTo)->pPalette = (pFrom)->pPalette; (pTo)->dwPaletteCount = (pFrom)->dwPaletteCount; (pTo)->pResource = (pFrom)->pResource; } while (0)", "count": 1},
+      {"old": "#define COPY_NODE_PIXC(pTo, pFrom) (((struct PoolNode *)(pTo))->pixc = ((struct PoolNode *)(pFrom))->pixc)", "new": "#define COPY_NODE_PIXC(pTo, pFrom) do { (pTo)->dwPixc = (pFrom)->dwPixc; (pTo)->dwFrameIndex = (pFrom)->dwFrameIndex; (pTo)->dwRemapIndex = (pFrom)->dwRemapIndex; } while (0)", "count": 1},
+      {"old": "memcpy(&pNode->dwPixc, &pSource->dwPixc, POOL_NODE_PIXC_BYTES);", "new": "COPY_NODE_PIXC(pNode, pSource); pNode->nWidth = pSource->nWidth; pNode->nHeight = pSource->nHeight;", "count": 2},
+      {"old": "#define POOL_NODE_STEP_BYTES 36", "new": "#define POOL_NODE_STEP_BYTES (offsetof(struct RenderNode, nWidth) - offsetof(struct RenderNode, nHdx))", "count": 1},
+      {"old": "nBytes = nCount * sizeof(struct RenderNode);", "new": "if (nCount <= 0 || (unsigned)nCount > UINT32_MAX / sizeof(struct RenderNode)) return 0; nBytes = (unsigned)nCount * sizeof(struct RenderNode);", "count": 1},
+      {"old": "if (!pNode) return 1;\n    return *((struct DynamicFrame *)pNode->pSource)->pPixels == 0;", "new": "BYTE *pixels = pNode ? rr95_texture_level((const struct DynamicFrame *)pNode->pSource, 0) : 0;\n    return !pixels || !*pixels;", "count": 1}
+    ]
+  },
+  "src/game/RENDERLIST.C": [
+    {"old": "sizeof(struct RenderNode) == 0xa8", "new": "sizeof(struct RenderNode) == 0xc8 && offsetof(struct RenderNode, dwPaletteCount) == 4", "count": 1},
+    {"old": "sizeof(struct QuadQueueNode) == 0x40", "new": "sizeof(struct QuadQueueNode) == 0x48", "count": 1},
+    {"old": "offsetof(struct RenderNode, queue) == 0x68", "new": "offsetof(struct RenderNode, queue) == 0x80", "count": 1},
+    {"old": "offsetof(struct RenderNode, aCorners) == 0x44", "new": "offsetof(struct RenderNode, aCorners) == 0x54", "count": 1},
+    {"old": "offsetof(struct QuadQueueNode, aPoints) == 0x18", "new": "offsetof(struct QuadQueueNode, aPoints) == 0x20", "count": 1},
+    {"old": "if (pEntry->dwPlut != RENDER_LIST_END)", "new": "if (!(pEntry->dwFlags & RENDER_LIST_END))", "count": 1},
+    {"old": "if (pEntry->dwPlut == RENDER_LIST_END)", "new": "if (pEntry->dwFlags & RENDER_LIST_END)", "count": 1},
+    {"old": "pEntry->dwFrameOrResource", "new": "pEntry->dwFrameIndex", "count": 1}
+  ],
+  "src/game/TEXVIEW.C": {
+    "headers": ["texture_image_native.h"],
+    "edits": [
+      {"old": "g_pTextureLineSource = (&pTexture->pPixels)[nMipY * DYNAMIC_FRAME_RECORD_DWORDS];", "new": "g_pTextureLineSource = rr95_texture_level(pTexture, (unsigned)nMipY); if (!g_pTextureLineSource) return;", "count": 1},
+      {"old": "g_pTextureLineSource = pTexture->pPixels;", "new": "g_pTextureLineSource = rr95_texture_level(pTexture, 0); if (!g_pTextureLineSource) return;", "count": 1}
+    ]
+  },
+  "src/game/BIKERLOAD.C": {
+    "headers": ["texture_image_native.h"],
+    "edits": [
+      {"old": "struct DynamicFrame *pSheet = 0;", "new": "return rr95_load_sprite_sheet_mip(pszPath, bPreferVxd, pRecord);", "count": 1},
+      {"old": "    DWORD dwLength;", "new": "#if 0", "count": 1},
+      {"old": "    return pSheet;", "new": "#endif", "count": 1}
+    ]
+  },
+  "src/game/MAF.C": {
+    "headers": ["maf_runtime_native.h", "pglc_native.h"],
+    "edits": [
+      {"old": "int __fastcall FixupRelativePointers(DWORD *pChunk)\n{", "new": "#if 0 /* Native resource offsets are decoded within their owner. */\n{", "count": 1},
+      {"old": "pFrameChunk->aFrames[11].pSource = pFrameChunk->aFrames[10].pSource = pFrameChunk->aFrames[9].pSource;\n        }\n    }\n}", "new": "pFrameChunk->aFrames[11].pSource = pFrameChunk->aFrames[10].pSource = pFrameChunk->aFrames[9].pSource; }\n    }\n}\n#endif", "count": 1},
+      {
+        "old": "void LoadRootMafFamily(void)\n{",
+        "new": "void LoadRootMafFamily(void)\n{ rr95_maf_load_root(); return;",
+        "count": 1
+      },
+      {
+        "old": "void ReleaseRootMafFamily(void)\n{",
+        "new": "void ReleaseRootMafFamily(void)\n{ rr95_maf_release_root(); return;",
+        "count": 1
+      },
+      {
+        "old": "void ShutdownMafArchive(void)\n{",
+        "new": "void ShutdownMafArchive(void)\n{ rr95_maf_shutdown_streams(); rr95_maf_release_root(); ReleaseFamiliesArchive(); return;",
+        "count": 1
+      },
+      {
+        "old": "void __fastcall InitializeMafStreams(struct ResidencyChunk *pCourse)\n{",
+        "new": "void __fastcall InitializeMafStreams(struct ResidencyChunk *pCourse)\n{ rr95_maf_init_streams(pCourse); return;",
+        "count": 1
+      },
+      {
+        "old": "void ShutdownMafStreams(void)\n{",
+        "new": "void ShutdownMafStreams(void)\n{ rr95_maf_shutdown_streams(); return;",
+        "count": 1
+      },
+      {
+        "old": "int __fastcall LoadMafBankSync(int nFamily, int nBank)\n{",
+        "new": "int __fastcall LoadMafBankSync(int nFamily, int nBank)\n{ return rr95_maf_load_bank_sync(nFamily, nBank);",
+        "count": 1
+      },
+      {
+        "old": "return (int)MafStreamLoad(&request);",
+        "new": "return MafStreamLoad(&request) ? 0 : 2;",
+        "count": 1
+      },
+      {
+        "old": "void DrainMafBankRequestRing(void)\n{",
+        "new": "void DrainMafBankRequestRing(void)\n{ rr95_maf_drain_requests(); return;",
+        "count": 1
+      },
+      {
+        "old": "void __fastcall PostMafBankRequest(int nFamily, int nBank, int nKind)\n{",
+        "new": "void __fastcall PostMafBankRequest(int nFamily, int nBank, int nKind)\n{ rr95_maf_post_request(nFamily, nBank, nKind); return;",
+        "count": 1
+      },
+      {
+        "old": "return g_adwMafBankSize[nBank];",
+        "new": "return (unsigned)nBank < MAF_STREAM_BANKS ? g_adwMafBankSize[nBank] : 0;",
+        "count": 1
+      },
+      {"old": "void __fastcall FixupGridImagePointers(struct PglcResource *pChunk)\n{\n    int nColumnOffset;", "new": "void __fastcall FixupGridImagePointers(struct PglcResource *pChunk)\n{ (void)pChunk;\n#if 0", "count": 1},
+      {"old": "    } while (nColumn <= pLayout->bLastColumn);", "new": "#endif", "count": 1},
+      {"old": "void __fastcall FixupMipImagePointers(struct PglcResource *pChunk)\n{\n    struct RenderNode *pNode;", "new": "void __fastcall FixupMipImagePointers(struct PglcResource *pChunk)\n{ (void)pChunk;\n#if 0", "count": 1},
+      {"old": "        pDimensions += 2;\n    }\n}", "new": "\n#endif\n}", "count": 1},
+      {"old": "PrepareResourceNode(struct PglcResource *pResource, int nWidth, int nHeight)\n{\n    struct PglcLayout *pLayout;", "new": "PrepareResourceNode(struct PglcResource *pResource, int nWidth, int nHeight)\n{ return rr95_pglc_prepare(pResource, nWidth, nHeight);\n#if 0", "count": 1},
+      {"old": "    default: return 0;\n    }\n}", "new": "\n#endif\n}", "count": 1},
+      {"old": "SelectSpriteMipLevel(struct PglcResource *pResource, int nWidth, int nHeight)\n{\n    struct PglcLayout *pLayout;", "new": "SelectSpriteMipLevel(struct PglcResource *pResource, int nWidth, int nHeight)\n{ return rr95_pglc_select_mip(pResource, nWidth, nHeight);\n#if 0", "count": 1},
+      {"old": "BindFirstSpriteCell(struct PglcResource *pResource)\n{\n    struct RenderNode *pNode;", "new": "BindFirstSpriteCell(struct PglcResource *pResource)\n{ return rr95_pglc_first_cell(pResource);\n#if 0", "count": 1},
+      {"old": "SelectSpriteGridCell(struct PglcResource *pResource, int nWidth, int nHeight)\n{\n    struct RenderNode *pNode;", "new": "SelectSpriteGridCell(struct PglcResource *pResource, int nWidth, int nHeight)\n{ (void)nWidth; (void)nHeight; return rr95_pglc_last_cell(pResource);\n#if 0", "count": 1},
+      {"old": "    return pNode;\n}", "new": "#endif\n}", "count": 3},
+      {"old": "RelocateResourceChunkTree(DWORD *pChunk)\n{\n    DWORD dwTagOrCount;", "new": "RelocateResourceChunkTree(DWORD *pChunk)\n{ (void)pChunk; return 0;\n#if 0", "count": 1},
+      {"old": "    return pChunk + 1;\n}", "new": "#endif\n}", "count": 1}
+    ]
+  },
+  "src/game/ROADSIDESPRITE.C": {
+    "headers": ["pglc_native.h"],
+    "edits": [
+      {"old": "FixupPackedImagePointers(DWORD *pData)\n{", "new": "FixupPackedImagePointers(DWORD *pData)\n{ return;", "count": 1},
+      {"old": "ParseDataChunks(DWORD *pChunk, DWORD *pPaletteOut)\n{\n    DWORD *pData = 0;", "new": "ParseDataChunks(DWORD *pChunk, DWORD *pPaletteOut)\n{ (void)pChunk; if (pPaletteOut) *pPaletteOut = 0; return 0;\n#if 0", "count": 1},
+      {"old": "    return pRecord;\n}", "new": "#endif\n}", "count": 1},
+      {"old": "if (!pResource) pResource = GetRootFamilyEntry(GetRandomInt() & 3);", "new": "if (!rr95_pglc_is_resource(pResource)) pResource = GetRootFamilyEntry(GetRandomInt() & 3);", "count": 1},
+      {"old": "if (pResource) {\n                pView->pBucket->apRowShape[nSide] = pResource;", "new": "if (rr95_pglc_is_resource(pResource)) {\n                pView->pBucket->apRowShape[nSide] = pResource;", "count": 1}
+    ]
+  },
+  "src/game/ROADEDGE.C": {
+    "headers": ["pglc_native.h"],
+    "edits": [
+      {"old": "if (pNode != g_pDefaultRenderTemplate && nPixc != EDGE_SHADE_FULL) BindFirstSpriteCell((struct PglcResource *)pNode->dwFrameOrResource);", "new": "if (pNode && pNode != g_pDefaultRenderTemplate && nPixc != EDGE_SHADE_FULL) BindFirstSpriteCell(pNode->pResource);", "count": 1},
+      {"old": "if (nGroup == 1 && (!pLeaf || *(DWORD *)(pLeaf - 8) != RESOURCE_MAGIC))", "new": "if (nGroup == 1 && !rr95_pglc_has_arch_prefix(pLeaf))", "count": 1},
+      {"old": "if (!pResource) return;", "new": "if (!rr95_pglc_is_resource(pResource)) return;", "count": 2},
+      {"old": "if (aSpan[2] > g_nMinRenderSlotClipY || aSpan[2] > TERRAIN_HORIZON_Y) {", "new": "if (g_pTerrainStripCel && (aSpan[2] > g_nMinRenderSlotClipY || aSpan[2] > TERRAIN_HORIZON_Y)) {", "count": 1},
+      {"old": "if (bEmit) {\n        aQuad[0].y = aQuad[2].y;\n        g_pRoadsideFillCel->dwPixc", "new": "if (bEmit && g_pRoadsideFillCel) {\n        aQuad[0].y = aQuad[2].y;\n        g_pRoadsideFillCel->dwPixc", "count": 1},
+      {"old": "if (((struct DynamicFrame *)pNode->pSource)->dwMagic == EDGE_DYNAMIC_FRAME)", "new": "if (pNode->pSource && ((struct DynamicFrame *)pNode->pSource)->dwMagic == EDGE_DYNAMIC_FRAME)", "count": 4}
+    ]
+  },
+  "src/game/ROADSURFACE.C": [
+    {"old": "pFrame->nBottom = pFrame->nTop + nRows - 1;\n                if (pFrame->nBottom >= pFrame->nHeight) pFrame->nBottom = pFrame->nHeight - 1;", "new": "if (pFrame && pFrame->dwMagic == DYNAMIC_FRAME_MAGIC) { pFrame->nBottom = pFrame->nTop + nRows - 1;\n                if (pFrame->nBottom >= pFrame->nHeight) pFrame->nBottom = pFrame->nHeight - 1; }", "count": 2}
+  ],
+  "src/game/HILLBANDS.C": {
+    "headers": ["pglc_native.h"],
+    "edits": [
+      {"old": "if (!pResource) return;", "new": "if (!rr95_pglc_is_resource(pResource)) return;", "count": 1},
+      {"old": "nHeight = ((1 << pResource->layout.bLogHeight) << pResource->layout.bLastRow) * 4;", "new": "if (pResource->layout.bLogHeight + pResource->layout.bLastRow >= 10) return; nHeight = (1 << (pResource->layout.bLogHeight + pResource->layout.bLastRow)) * 4;", "count": 1}
+    ]
+  },
+  "src/game/RACELOAD.C": [
+    {
+      "old": "WaitForSingleObject(g_hMafLoaderThread, INFINITE);\n    CloseHandle(g_hMafLoaderThread);",
+      "new": "\n",
+      "count": 1
+    }
+  ],
+  "src/game/COURSE.C": {
+    "headers": ["course_runtime_native.h", "course_assets_native.h"],
+    "edits": [
+      {"old": "    int i;\n\n    pszPath = BuildAssetPath(", "new": "    int error; if (g_pGlobalRscArchive) ShutdownGlobalAssets();\n\n    pszPath = BuildAssetPath(", "count": 1},
+      {"old": "g_pGlobalRscArchive = LoadPreparedArchive(pszPath, g_bPreferVxdAllocation);", "new": "g_pGlobalRscArchive = pszPath ? LoadPreparedArchive(pszPath, g_bPreferVxdAllocation) : 0;", "count": 1},
+      {"old": "if (!g_pGlobalRscArchive) {\n        ReleaseGameResources(g_nResourceOpenError);", "new": "if (!g_pGlobalRscArchive) {\n        ReleaseGameResources(pszPath ? g_nResourceOpenError : ERROR_FILE_NOT_FOUND); return;", "count": 1},
+      {"old": "    LoadRacerAnimations();\n    LoadRoadsideCelPair();", "new": "    error = rr95_load_asset_table(g_pGlobalRscArchive, g_aCelAssetTable, 1); if (!error) { LoadRacerAnimations(); error = g_nResourceOpenError; } if (error) { ShutdownGlobalAssets(); g_nResourceOpenError = error; ReleaseGameResources(error); return; }\n    LoadRoadsideCelPair();", "count": 1},
+      {"old": "    if (g_aCelAssetTable[0].ppDest) {", "new": "#if 0", "count": 1},
+      {"old": "    }\n    LoadBikerSpriteData();", "new": "#endif\n    LoadBikerSpriteData();", "count": 1},
+      {"old": "void LoadRoadsideCelPair(void)\n{\n    DWORD *pChunk;", "new": "void LoadRoadsideCelPair(void)\n{ g_pRoadsideFillCel = rr95_load_roadside_cel(g_pGlobalRscArchive, ROADSIDE_CEL_FIRST, CEL_FLAG_ROADSIDE); g_pTerrainStripCel = rr95_load_roadside_cel(g_pGlobalRscArchive, ROADSIDE_CEL_FIRST + 1, CEL_FLAG_ROADSIDE);\n#if 0", "count": 1},
+      {"old": "        g_pTerrainStripCel = 0;\n    }\n}", "new": "\n#endif\n}", "count": 1},
+      {"old": "void ShutdownGlobalAssets(void)\n{\n    int i;", "new": "void ShutdownGlobalAssets(void)\n{\n    rr95_clear_asset_table(g_aCelAssetTable); g_apCrossStreetRoadShapes[1] = 0;", "count": 1},
+      {"old": "    if (g_aCelAssetTable[0].pResource) {", "new": "#if 0", "count": 1},
+      {"old": "    }\n    g_pRoadsideFillCel = 0;", "new": "#endif\n    g_pRoadsideFillCel = 0;", "count": 1},
+      {"old": "    ClearRacerAnimChunks();\n    FreeAssetCache(g_pGlobalRscArchive);", "new": "    if (!g_pGlobalRscArchive) return; ClearRacerAnimChunks();\n    FreeAssetCache(g_pGlobalRscArchive); g_pGlobalRscArchive = 0;", "count": 1},
+      {"old": "    int i;\n    int j;", "new": "    int error;\n    if (g_pCourseArchive) FreeCourseData();", "count": 1},
+      {"old": "g_pCourseArchive = LoadPreparedArchive(pszPath, g_bPreferVxdAllocation);", "new": "g_pCourseArchive = pszPath ? LoadPreparedArchive(pszPath, g_bPreferVxdAllocation) : 0;", "count": 1},
+      {"old": "if (!g_pCourseArchive) {\n        ReleaseGameResources(g_nResourceOpenError);\n    }", "new": "if (!g_pCourseArchive) {\n        ReleaseGameResources(pszPath ? g_nResourceOpenError : ERROR_FILE_NOT_FOUND); return 0;\n    }", "count": 1},
+      {"old": "    }\n    if (g_aCourseAssetTable[0].ppDest) {", "new": "    } error = rr95_load_asset_table(g_pCourseArchive, g_aCourseAssetTable, 0); if (error) { FreeCourseData(); g_nResourceOpenError = error; ReleaseGameResources(error); return 0; }\n#if 0", "count": 1},
+      {"old": "    }\n    return g_pCourseTree = FinalizeCourseTree();", "new": "#endif\n    g_pCourseTree = FinalizeCourseTree(); if (!g_pCourseTree) { DWORD status = g_nResourceOpenError; FreeCourseData(); g_nResourceOpenError = status; ReleaseGameResources(status); } return g_pCourseTree;", "count": 1},
+      {"old": "void FreeCourseData(void)\n{\n    int i;", "new": "void FreeCourseData(void)\n{\n    rr95_release_course_runtime(); rr95_clear_asset_table(g_aCourseAssetTable);", "count": 1},
+      {"old": "    if (g_aCourseAssetTable[0].pResource) {", "new": "#if 0", "count": 1},
+      {"old": "    }\n    FreeAssetCache(g_pCourseArchive);", "new": "#endif\n    if (g_pCourseArchive) FreeAssetCache(g_pCourseArchive); g_pCourseArchive = 0; g_pCourseTree = 0; g_pCourseSgsChunk = 0; g_pCourseNodChunk = 0;", "count": 1}
+    ]
+  },
+  "src/game/TILENODE.H": [
+    {
+      "old": "BYTE abUnused1A[2];",
+      "new": "BYTE abUnused1A[2]; struct RoadTile *apRejoinEdge[2];",
+      "count": 1
+    },
+    {
+      "old": "#define TILE_NODE_REJOIN_EDGE(pNode, n) (((struct RoadTile **)(pNode)->abBranch)[n])",
+      "new": "#define TILE_NODE_REJOIN_EDGE(pNode, n) ((pNode)->apRejoinEdge[n])",
+      "count": 1
+    }
+  ],
+  "src/game/COURSETREE.C": {
+    "headers": ["course_runtime_native.h"],
+    "edits": [
+      {
+        "old": "PoolAlloc(sizeof(struct ShoulderChunk) + sizeof(struct ShoulderRecord))",
+        "new": "rr95_course_alloc_shoulders()",
+        "count": 1
+      },
+      {
+        "old": "g_pCourseNodChunk->pRoot = RelocateCourseTreeNode((BYTE *)g_pCourseNodChunk, (DWORD)g_pCourseNodChunk->pRoot);\n    RelocatePointers(g_pCourseSgsChunk);\n    g_nSegmentNodeVisits = 0;\n    BindCourseTreeSegments(g_pCourseNodChunk->pRoot, g_pCourseSgsChunk);\n    return g_pCourseNodChunk->pRoot;",
+        "new": "return rr95_finalize_course_runtime();\n\n\n\n",
+        "count": 1
+      },
+      {
+        "old": "struct CourseSegment *pSegment = (struct CourseSegment *)PoolAlloc(sizeof(struct CourseSegment));\n    DWORD **ppChunk;",
+        "new": "return rr95_clone_course_segment(pSource);\n#if 0",
+        "count": 1
+      },
+      {
+        "old": "        }\n    }\n    return pSegment;",
+        "new": "        }\n    }\n#endif",
+        "count": 1
+      }
+    ]
+  },
+  "src/game/ASSETTAB.H": [
+    {
+      "old": "sizeof(AssetTableEntry) == 0x14",
+      "new": "sizeof(AssetTableEntry) == 0x20",
+      "count": 1
+    }
+  ],
+  "src/game/common/ROADBUCKETCOMMON.C": [
+    {
+      "old": "sizeof(struct CrossStreetShapes) == 0x14",
+      "new": "sizeof(struct CrossStreetShapes) == 0x28",
+      "count": 1
+    },
+    {
+      "old": "offsetof(struct CrossStreetShapes, pUnused) == 0x04",
+      "new": "offsetof(struct CrossStreetShapes, pUnused) == 0x08",
+      "count": 1
+    },
+    {
+      "old": "offsetof(struct CrossStreetShapes, apStripShapeTable) == 0x08",
+      "new": "offsetof(struct CrossStreetShapes, apStripShapeTable) == 0x10",
+      "count": 1
+    }
+  ],
+  "src/game/DECODECTX.H": [
+    {
+      "old": "sizeof(struct DecodeContext) == 0x20",
+      "new": "sizeof(struct DecodeContext) == 0x28",
+      "count": 1
+    }
+  ],
+  "src/game/HUFFMAN.C": [
+    {
+      "old": "#include <windows.h>",
+      "new": "#include \"codec_workspace.h\"",
+      "count": 1
+    },
+    {
+      "old": "sizeof(HuffmanState) == 0x3134",
+      "new": "sizeof(HuffmanState) == RR95_HUFFMAN_WORKSPACE_SIZE",
+      "count": 1
+    },
+    {
+      "old": "offsetof(HuffmanState, abInput) == 0x2234",
+      "new": "offsetof(HuffmanState, abInput) == 0x2240",
+      "count": 1
+    },
+    {
+      "old": "(DWORD)*(BYTE *)((DWORD)pState->abInput + pState->dwInputPos++)",
+      "new": "(DWORD)pState->abInput[pState->dwInputPos++]",
+      "count": 1
+    }
+  ],
+  "src/game/IMPLODE.C": [
+    {
+      "old": "#include <windows.h>",
+      "new": "#include \"codec_workspace.h\"",
+      "count": 1
+    },
+    {
+      "old": "sizeof(ImplodeState) == 0x8dd8",
+      "new": "sizeof(ImplodeState) == RR95_IMPLODE_WORKSPACE_SIZE",
+      "count": 1
+    },
+    {
+      "old": "offsetof(ImplodeState, abWindow) == 0x27cc",
+      "new": "offsetof(ImplodeState, abWindow) == 0x27d8",
+      "count": 1
+    }
+  ],
+  "src/game/DECOMPRESS.C": [
+    {
+      "old": "#include \"INPUT.H\"",
+      "new": "#include \"codec_workspace.h\"",
+      "count": 1
+    },
+    {
+      "old": "extern BYTE g_abHuffmanWorkspace[0x3134];",
+      "new": "extern BYTE g_abHuffmanWorkspace[RR95_HUFFMAN_WORKSPACE_SIZE];",
+      "count": 1
+    },
+    {
+      "old": "malloc(CMP_BUFFER_SIZE)",
+      "new": "malloc(RR95_IMPLODE_WORKSPACE_SIZE)",
+      "count": 1
+    }
+  ],
+  "src/game/bss/RACERSBSS.CPP": [
+    {
+      "old": "#include <windows.h>",
+      "new": "#include \"codec_workspace.h\"",
+      "count": 1
+    },
+    {
+      "old": "BYTE g_abHuffmanWorkspace[0x3134];",
+      "new": "BYTE g_abHuffmanWorkspace[RR95_HUFFMAN_WORKSPACE_SIZE];",
+      "count": 1
+    }
+  ],
+  "src/game/ANIMCHAN.H": [
+    {
+      "old": "sizeof(AnimFrame) == 0x14",
+      "new": "sizeof(AnimFrame) == 0x18",
+      "count": 1
+    }
+  ],
+  "src/game/SKINBLIT.H": [
+    {
+      "old": "sizeof(BikerFrame) == 8",
+      "new": "sizeof(BikerFrame) == 0xc",
+      "count": 1
+    }
+  ],
+  "src/game/TRAFFICART.H": [
+    {"old": "#define g_aTrafficArtRecords (g_TrafficAnimRequestCar2 + 1)", "new": "extern AnimChunkPair g_aTrafficArtRecords[15];", "count": 1},
+    {
+      "old": "BYTE _pad14[0x20 - 0x14];",
+      "new": "BYTE _pad18[0x20 - 0x18];",
+      "count": 1
+    }
+  ],
+  "src/game/OBJPOOL.H": [
+    {
+      "old": "sizeof(ObjNode) == 0x0c",
+      "new": "sizeof(ObjNode) == 0x18",
+      "count": 1
+    },
+    {
+      "old": "sizeof(ObjList) == 0x24",
+      "new": "sizeof(ObjList) == 0x48",
+      "count": 1
+    }
+  ],
+  "src/game/TILECORE.H": [
+    {
+      "old": "sizeof(RejoinEdgeNode) == 0x18",
+      "new": "sizeof(RejoinEdgeNode) == 0x28",
+      "count": 1
+    },
+    {
+      "old": "extern DWORD *g_pFinishWalkOrigin;",
+      "new": "extern struct TileNode *g_pFinishWalkOrigin;",
+      "count": 1
+    }
+  ],
+  "src/game/bss/TRACKGRAPHBSS.CPP": [
+    {
+      "old": "DWORD *g_pFinishWalkOrigin;",
+      "new": "struct TileNode *g_pFinishWalkOrigin;",
+      "count": 1
+    }
+  ],
+  "src/game/TRAFFIC.C": {
+    "headers": [
+      "entity_template_native.h"
+    ],
+    "edits": [
+      {
+        "old": "CreateObjectPool(0x210, 16, 0)",
+        "new": "CreateObjectPool(sizeof(struct TrafficVehicle), 16, 0)",
+        "count": 1
+      },
+      {
+        "old": "DWORD g_adwTrafficEntityTemplate[0x68 / 4]",
+        "new": "EntityTemplate g_adwTrafficEntityTemplate[1]",
+        "count": 1
+      },
+      {
+        "old": "(DWORD)DrawTrafficVehicleSprite",
+        "new": "(RR95EntityDraw)DrawTrafficVehicleSprite",
+        "count": 1
+      },
+      {
+        "old": "(DWORD)UpdateTrafficVehicle",
+        "new": "(RR95EntityUpdate)UpdateTrafficVehicle",
+        "count": 1
+      },
+      {
+        "old": "(DWORD)UpdatePassiveEntityMotion",
+        "new": "(RR95EntityUpdate)UpdatePassiveEntityMotion",
+        "count": 1
+      },
+      {
+        "old": "(DWORD)HandleTrafficVehicleCollision",
+        "new": "(RR95EntityUpdate)HandleTrafficVehicleCollision",
+        "count": 5
+      },
+      {
+        "old": "DWORD g_aTrafficTypeTemplateRows[4][6]",
+        "new": "RR95TrafficTuning g_aTrafficTypeTemplateRows[4]",
+        "count": 1
+      },
+      {
+        "old": "memcpy(g_adwTrafficEntityTemplate + TRAFFIC_TEMPLATE_ROW, g_aTrafficTypeTemplateRows[dwDirection],\n           sizeof(g_aTrafficTypeTemplateRows[0]));",
+        "new": "rr95_apply_traffic_tuning(g_adwTrafficEntityTemplate, &g_aTrafficTypeTemplateRows[dwDirection]);\n",
+        "count": 1
+      },
+      {
+        "old": "memcpy(g_adwTrafficEntityTemplate + TRAFFIC_TEMPLATE_ROW, g_aTrafficTypeTemplateRows[(signed char)bKind],\n           sizeof(g_aTrafficTypeTemplateRows[0]));",
+        "new": "rr95_apply_traffic_tuning(g_adwTrafficEntityTemplate, &g_aTrafficTypeTemplateRows[(signed char)bKind]);\n",
+        "count": 1
+      },
+      {
+        "old": "DWORD dwEntity = (DWORD)pEntity;",
+        "new": "struct TrafficVehicle *dwEntity = pEntity;",
+        "count": 1
+      }
+    ]
+  },
+  "src/game/TRAFFICLIGHT.C": {
+    "headers": [
+      "entity_template_native.h"
+    ],
+    "edits": [
+      {
+        "old": "CreateObjectPool(0x108, 40, 0)",
+        "new": "CreateObjectPool(sizeof(struct TrafficLight), 40, 0)",
+        "count": 1
+      },
+      {
+        "old": "CreateObjectPool(0x114, 10, 0)",
+        "new": "CreateObjectPool(sizeof(struct TrafficLightSet), 10, 0)",
+        "count": 1
+      },
+      {
+        "old": "DWORD g_adwTrafficLightSetTemplate[7]",
+        "new": "EntityTemplate g_adwTrafficLightSetTemplate[1]",
+        "count": 1
+      },
+      {
+        "old": "DWORD g_adwTrafficLightTemplate[7]",
+        "new": "EntityTemplate g_adwTrafficLightTemplate[1]",
+        "count": 1
+      },
+      {
+        "old": "(DWORD)UpdateTrafficLightPhase",
+        "new": "(RR95EntityUpdate)UpdateTrafficLightPhase",
+        "count": 1
+      },
+      {
+        "old": "(DWORD)RetireTrafficLightSet",
+        "new": "(RR95EntityLeave)RetireTrafficLightSet",
+        "count": 1
+      },
+      {
+        "old": "(DWORD)DrawTrafficLight",
+        "new": "(RR95EntityDraw)DrawTrafficLight",
+        "count": 1
+      },
+      {
+        "old": "(DWORD)HandleTrafficLightDespawnNull",
+        "new": "(RR95EntityLeave)HandleTrafficLightDespawnNull",
+        "count": 1
+      },
+      {
+        "old": "g_adwTrafficLightTemplate[LIGHT_TEMPLATE_KIND]",
+        "new": "g_adwTrafficLightTemplate[0].dwKind",
+        "count": 1
+      },
+      {"old": "((WORD *)((struct RenderNode *)g_pTrafficLightPoleShape)->dwPlut)[LIGHT_POLE_CLEARED_ENTRY] = 0;", "new": "struct RenderNode *pole = g_pTrafficLightPoleShape; if (pole->pPalette && pole->dwPaletteCount > LIGHT_POLE_CLEARED_ENTRY) pole->pPalette[LIGHT_POLE_CLEARED_ENTRY] = 0;", "count": 1}
+    ]
+  },
+  "src/game/OBJLIST.C": [
+    {
+      "old": "pList = InitializeList(pList);\n    if (!pList) {\n        return 0;\n    }\n    pList->pBlock = pBlock;",
+      "new": "pList = InitializeList(pList);\n    if (!pList) {\n        PoolFree(pBlock); return 0;\n    }\n    pList->pBlock = pBlock;",
+      "count": 1
+    }
+  ],
+  "src/game/TILEFORK.H": [
+    {
+      "old": "extern int g_TileStripReverseTraversal[STRIP_BUFFER_SIZE / 4];\nextern int g_TileStripForwardTraversal[STRIP_BUFFER_SIZE / 4];",
+      "new": "extern struct TileStrip g_TileStripReverseTraversal;\nextern struct TileStrip g_TileStripForwardTraversal;",
+      "count": 1
+    }
+  ],
+  "src/game/TILESTATE.C": {
+    "headers": [
+      "entity_template_native.h", "track_runtime_native.h"
+    ],
+    "edits": [
+      {
+        "old": "CreateObjectPool(0xec, 20, 0)",
+        "new": "CreateObjectPool(FIELD_OFFSET(struct Entity, nSpeed), 20, 0)",
+        "count": 1
+      },
+      {
+        "old": "DWORD g_adwTilePlacementTemplate[7]",
+        "new": "EntityTemplate g_adwTilePlacementTemplate[1]",
+        "count": 1
+      },
+      {
+        "old": "sizeof(struct TileNode) == 0x20",
+        "new": "sizeof(struct TileNode) == 0x40",
+        "count": 1
+      },
+      {
+        "old": "((DWORD *)pTile->pNode)[6] = (DWORD)pTile;",
+        "new": "TILE_NODE_REJOIN_EDGE((struct TileNode *)pTile->pNode, 0) = pTile;",
+        "count": 1
+      },
+      {
+        "old": "((DWORD *)pTile->pNode)[7] = (DWORD)pTile;",
+        "new": "TILE_NODE_REJOIN_EDGE((struct TileNode *)pTile->pNode, 1) = pTile;",
+        "count": 1
+      },
+      {
+        "old": "STRIP_CHANNEL_SIZE",
+        "new": "sizeof(struct StripChannel)",
+        "count": 9
+      },
+      {
+        "old": "link = *(StripLink *)&pStrip->aChannels[nActive].pNode;",
+        "new": "link = (StripLink){pStrip->aChannels[nActive].pNode, pStrip->aChannels[nActive].nPosition};",
+        "count": 2
+      },
+      {
+        "old": "link = *(StripLink *)&pStrip->aChannels[pStrip->nActive].pNode;",
+        "new": "link = (StripLink){pStrip->aChannels[pStrip->nActive].pNode, pStrip->aChannels[pStrip->nActive].nPosition};",
+        "count": 2
+      },
+      {
+        "old": "link = *(StripLink *)&pStrip->aChannels[0].pNode;",
+        "new": "link = (StripLink){pStrip->aChannels[0].pNode, pStrip->aChannels[0].nPosition};",
+        "count": 2
+      },
+      {
+        "old": "*(TileStatePair *)pTile = *(TileStatePair *)&pState->pNode;\n    pTile->nNodePosition &= 0xffffff00;",
+        "new": "pTile->pNode = pState->pNode;\n    pTile->nNodePosition = pState->nPosition & 0xffffff00;",
+        "count": 1
+      },
+      {
+        "old": "((void (__fastcall *)(struct ResidencyState *))TileResidencyStub)(&pState->residency);",
+        "new": "TileResidencyStub();",
+        "count": 1
+      },
+      {
+        "old": "if (pStrip) {\n        pStrip->nPosition = 0;",
+        "new": "if (pStrip) {\n        memset(pStrip, 0, sizeof(*pStrip));",
+        "count": 1
+      },
+      {
+        "old": "pNode->pSegment->pScenery, bStart",
+        "new": "RR95_NONEMPTY_TRACK_CHUNK(pNode->pSegment->pScenery), bStart",
+        "count": 1
+      },
+      {
+        "old": "pNode->pSegment->pResidency, pState->nPosition",
+        "new": "RR95_NONEMPTY_TRACK_CHUNK(pNode->pSegment->pResidency), pState->nPosition",
+        "count": 1
+      },
+      {
+        "old": "InitEventState(&pState->event, pNode->pSegment->pEvents, bStart);",
+        "new": "InitEventState(&pState->event, RR95_NONEMPTY_TRACK_CHUNK(pNode->pSegment->pEvents), bStart); if (!pState->event.pChunk) { pState->event.pRecord = NULL; pState->event.nType = 0; }",
+        "count": 1
+      },
+      {
+        "old": "pNode->pSegment->pHazards, pNode->pSegment->nLength",
+        "new": "RR95_NONEMPTY_TRACK_CHUNK(pNode->pSegment->pHazards), pNode->pSegment->nLength",
+        "count": 1
+      },
+      {
+        "old": "pPair = &pChunk->abTile[(pState->nPosition & ~0x80) >> 7];",
+        "new": "pPair = rr95_track_path_pair(pChunk, pState->nPosition);",
+        "count": 1
+      },
+      {
+        "old": "pState->pSpritePairs + ((pState->nPosition & ~0x80) >> 7)",
+        "new": "rr95_track_sprite_pair(pState)",
+        "count": 2
+      },
+      {
+        "old": "while (pRecord && ((pRecord->dwPacked & TILE_HAZARD_POSITION_MASK) >> 16) == (DWORD)nPosition)",
+        "new": "while (pRecord < (TileHazardRecord *)pTable->adwRecord + pTable->nCount && ((pRecord->dwPacked & TILE_HAZARD_POSITION_MASK) >> 16) == (DWORD)nPosition)",
+        "count": 1
+      },
+      {
+        "old": "nIndex = pState->nIndex;\n        pRecord = (TileHazardRecord *)pChunk->adwRecord + nIndex;",
+        "new": "nIndex = pState->nIndex; if (nStep < 0 && nIndex == pChunk->nCount && nIndex > 0) pState->nIndex = --nIndex;\n        pRecord = (TileHazardRecord *)pChunk->adwRecord + nIndex;",
+        "count": 1
+      },
+      {
+        "old": "if (link.pNode->nLength - (pFork->nLength >> 8) == link.nPosition >> 8) {",
+        "new": "if (pFork->pSnapshot && link.pNode->nLength - (pFork->nLength >> 8) == link.nPosition >> 8) {",
+        "count": 1
+      },
+      {
+        "old": "if (!((pFork->nLength ^ link.nPosition) & ~255)) {",
+        "new": "if (pFork->pSnapshot && !((pFork->nLength ^ link.nPosition) & ~255)) {",
+        "count": 1
+      },
+      {
+        "old": "if (pStorage < 0) {\n        PoolFree(pStorage);\n        return 0;\n    }",
+        "new": "\n\n\n",
+        "count": 1
+      },
+      {
+        "old": "pNode->nLength = 0x5100;",
+        "new": "pNode->nLength = RR95_FORK_SPAN_TILES * 256;",
+        "count": 3
+      },
+      {
+        "old": "nDirection <<= 8;",
+        "new": "nDirection *= 256;",
+        "count": 1
+      },
+      {
+        "old": "} while (nTile < 81);",
+        "new": "} while (nTile < RR95_FORK_SPAN_TILES);",
+        "count": 1
+      },
+      {
+        "old": "void __fastcall ReleaseTreeSnapshots(struct TileNode *pNode)\n{\n    struct TileNode *pWalk;\n\n    if (!pNode) {",
+        "new": "void __fastcall ReleaseTreeSnapshots(struct TileNode *pNode)\n{\n    rr95_track_release_nodes(pNode);\n#if 0\n    if (!pNode) {",
+        "count": 1
+      },
+      {
+        "old": "} while (pNode);\n}\n\n",
+        "new": "} while (pNode);\n#endif\n}\n",
+        "count": 1
+      },
+      {
+        "old": "DestroyObjectPool(g_pTilePool);",
+        "new": "if (g_pTilePool) DestroyObjectPool(g_pTilePool);",
+        "count": 1
+      },
+      {
+        "old": "ReleaseTreeSnapshots(g_pTileTreeRoot);\n    g_pTileTreeRoot = 0;",
+        "new": "ReleaseTreeSnapshots(g_pTileTreeRoot);\n    rr95_track_reset_traversal();",
+        "count": 1
+      },
+      {
+        "old": "g_nFinishLinePosition = 0;\n    g_pTileTreeRoot = pCourseTree;",
+        "new": "if (!rr95_track_validate_forks(pCourseTree)) { ReleaseGameResources(ERROR_INVALID_DATA); return; }\n    g_nFinishLinePosition = 0; g_pTileTreeRoot = pCourseTree;",
+        "count": 1
+      },
+      {
+        "old": "g_bTrackWalkCompleted = 0;\n    WalkTileTrackTree(pCourseTree);",
+        "new": "g_bTrackWalkCompleted = g_bTileRenderingReady = g_bTileRenderingInitialized = 0;\n    if (!g_pTilePool || !WalkTileTrackTree(pCourseTree)) { rr95_track_allocation_failed(); return; }",
+        "count": 1
+      },
+      {
+        "old": "InitializeRejoinEdges();\n    CreateStrip(",
+        "new": "InitializeRejoinEdges(); if (!g_pRejoinEdgeNodePool || !g_apRejoinEdges[0] || !g_apRejoinEdges[1]) { rr95_track_allocation_failed(); return; }\n    CreateStrip(",
+        "count": 1
+      }
+    ]
+  },
+  "src/game/RECORDS.H": {
+    "headers": [
+      "entity_records_native.h"
+    ],
+    "edits": [
+      {
+        "old": "#define ENTITY_POSITION_BYTES 20",
+        "new": "#define ENTITY_POSITION_BYTES sizeof(RR95EntityPosition)",
+        "count": 2
+      },
+      {
+        "old": "#define ENTITY_ANIM_BYTES 28",
+        "new": "#define ENTITY_ANIM_BYTES sizeof(AnimChannel)",
+        "count": 1
+      },
+      {
+        "old": "DWORD dwAnimCans;",
+        "new": "void *dwAnimCans;",
+        "count": 1
+      },
+      {
+        "old": "DWORD dwAnimAnim;",
+        "new": "void *dwAnimAnim;",
+        "count": 1
+      },
+      {
+        "old": "DWORD ppAnimSequences;",
+        "new": "AnimFrame **ppAnimSequences;",
+        "count": 1
+      },
+      {
+        "old": "DWORD pAnimFrame;",
+        "new": "AnimFrame *pAnimFrame;",
+        "count": 1
+      },
+      {
+        "old": "DWORD ppDrawSequences;",
+        "new": "AnimFrame **ppDrawSequences;",
+        "count": 1
+      },
+      {
+        "old": "DWORD pDrawFrame;",
+        "new": "AnimFrame *pDrawFrame;",
+        "count": 1
+      },
+      {"old": "DWORD dwShapePlut;", "new": "WORD *pShapePalette;", "count": 1},
+      {
+        "old": "BYTE abAnimPad89[3];",
+        "new": "BYTE abAnimPad89[7];",
+        "count": 1
+      },
+      {
+        "old": "BYTE abDrawPadA5[3];",
+        "new": "BYTE abDrawPadA5[7];",
+        "count": 1
+      },
+      {
+        "old": "BYTE abWalkFrames[120];",
+        "new": "AnimFrame abWalkFrames[6];",
+        "count": 1
+      },
+      {
+        "old": "BYTE abStandFrames[20];",
+        "new": "AnimFrame abStandFrames[1];",
+        "count": 1
+      },
+      {
+        "old": "BYTE abShakeFrames[40];",
+        "new": "AnimFrame abShakeFrames[2];",
+        "count": 1
+      },
+      {
+        "old": "BYTE abFallFrames[120];",
+        "new": "AnimFrame abFallFrames[6];",
+        "count": 1
+      },
+      {
+        "old": "BYTE abAttackFrames[40];",
+        "new": "AnimFrame abAttackFrames[2];",
+        "count": 1
+      },
+      {
+        "old": "BYTE abRunFrames[120];",
+        "new": "AnimFrame abRunFrames[6];",
+        "count": 1
+      },
+      {
+        "old": "BYTE abFlagFrames[120];",
+        "new": "AnimFrame abFlagFrames[6]; ULONGLONG qwArtVersion;",
+        "count": 1
+      },
+      {"old": "DWORD dwUnused204;", "new": "DWORD dwAnimArt;", "count": 1}
+    ]
+  },
+  "src/game/OBJSCHED.C": {
+    "headers": [
+      "entity_template_native.h",
+      "race_finish_entry.h"
+    ],
+    "edits": [
+      {"old": "typedef struct RaceFinishEntry {", "new": "#if 0 /* See race_finish_entry.h. */", "count": 1},
+      {"old": "} RaceFinishEntry;", "new": "#endif", "count": 1},
+      {"old": "pEntity->dwShapePlut", "new": "pEntity->pShapePalette", "count": 1},
+      {
+        "old": "typedef struct EntityTemplate {",
+        "new": "/* Native template declaration is supplied by entity_template_native.h. */",
+        "count": 1
+      },
+      {
+        "old": "BYTE bFlags;",
+        "new": "",
+        "count": 1
+      },
+      {
+        "old": "BYTE abPad01[3];",
+        "new": "",
+        "count": 1
+      },
+      {
+        "old": "DWORD dwKind;",
+        "new": "",
+        "count": 1
+      },
+      {
+        "old": "int nInterval;",
+        "new": "",
+        "count": 1
+      },
+      {
+        "old": "void (__fastcall *pfnDraw)(BYTE *, void *);",
+        "new": "",
+        "count": 1
+      },
+      {
+        "old": "void (__fastcall *pfnUpdate)(struct Entity *);",
+        "new": "",
+        "count": 1
+      },
+      {
+        "old": "void (__fastcall *pfnMove)(struct Entity *);",
+        "new": "",
+        "count": 1
+      },
+      {
+        "old": "void (__fastcall *pfnLeave)(struct Entity *, int);",
+        "new": "",
+        "count": 1
+      },
+      {
+        "old": "int nGrip;",
+        "new": "",
+        "count": 1
+      },
+      {
+        "old": "int nSlideGrip;",
+        "new": "",
+        "count": 1
+      },
+      {
+        "old": "int nAirDrag;",
+        "new": "",
+        "count": 1
+      },
+      {
+        "old": "int nRollDrag;",
+        "new": "",
+        "count": 1
+      },
+      {
+        "old": "int nGroundContact;",
+        "new": "",
+        "count": 1
+      },
+      {
+        "old": "int nBounceSpeed;",
+        "new": "",
+        "count": 1
+      },
+      {
+        "old": "int nContactSlack;",
+        "new": "",
+        "count": 1
+      },
+      {
+        "old": "int nGravity;",
+        "new": "",
+        "count": 1
+      },
+      {
+        "old": "int nRiseLimit;",
+        "new": "",
+        "count": 1
+      },
+      {
+        "old": "int nBounceScale;",
+        "new": "",
+        "count": 1
+      },
+      {
+        "old": "int nHalfWidth;",
+        "new": "",
+        "count": 1
+      },
+      {
+        "old": "int nHalfLength;",
+        "new": "",
+        "count": 1
+      },
+      {
+        "old": "int nHalfHeight;",
+        "new": "",
+        "count": 1
+      },
+      {
+        "old": "int nImpulseScale;",
+        "new": "",
+        "count": 1
+      },
+      {
+        "old": "int nMass;",
+        "new": "",
+        "count": 1
+      },
+      {
+        "old": "void (__fastcall *pfnCollide)(struct Entity *);",
+        "new": "",
+        "count": 1
+      },
+      {
+        "old": "DWORD adwUnusedTuning[2];",
+        "new": "",
+        "count": 1
+      },
+      {
+        "old": "BYTE abPad64[4];",
+        "new": "",
+        "count": 1
+      },
+      {
+        "old": "} EntityTemplate;",
+        "new": "/* end original template declaration */",
+        "count": 1
+      },
+      {
+        "old": "sizeof(EntityPlace) == 0x14",
+        "new": "sizeof(EntityPlace) == 0x18",
+        "count": 1
+      },
+      {
+        "old": "sizeof(EntityTemplate) == 0x68",
+        "new": "sizeof(EntityTemplate) == 0x88",
+        "count": 1
+      }
+    ]
+  },
+  "src/game/RACERS.C": {
+    "headers": [
+      "entity_template_native.h",
+      "racer_data_native.h"
+    ],
+    "edits": [
+      {"old": "    *(struct TrackCursor *)&pBike->pCourseNode = *(struct TrackCursor *)pBike->pTile;", "new": "    pBike->pCourseNode = pTile->pNode; pBike->nCourseOffset = pTile->nNodePosition;", "count": 1},
+      {"old": "(struct RiderStats *)g_abRiderStatsTable + bRacer", "new": "&rr95_rider_stats[(unsigned char)bRacer]", "count": 2},
+      {"old": "->dwShapePlut", "new": "->pShapePalette", "count": 6},
+      {
+        "old": "DWORD g_adwAiBikeTemplate[26]",
+        "new": "EntityTemplate g_adwAiBikeTemplate[1]",
+        "count": 2
+      },
+      {
+        "old": "DWORD g_adwAiRiderTemplate[26]",
+        "new": "EntityTemplate g_adwAiRiderTemplate[1]",
+        "count": 2
+      },
+      {
+        "old": "DWORD g_adwHumanBikeTemplate[26]",
+        "new": "EntityTemplate g_adwHumanBikeTemplate[1]",
+        "count": 2
+      },
+      {
+        "old": "DWORD g_adwHumanRiderTemplate[26]",
+        "new": "EntityTemplate g_adwHumanRiderTemplate[1]",
+        "count": 2
+      },
+      {
+        "old": "(DWORD)DrawBikeSpritePasses",
+        "new": "(RR95EntityDraw)DrawBikeSpritePasses",
+        "count": 2
+      },
+      {
+        "old": "(DWORD)UpdateBikeAnimation",
+        "new": "(RR95EntityUpdate)UpdateBikeAnimation",
+        "count": 2
+      },
+      {
+        "old": "(DWORD)UpdateRacerMovement",
+        "new": "(RR95EntityUpdate)UpdateRacerMovement",
+        "count": 2
+      },
+      {
+        "old": "(DWORD)HandleRacerBikeLeaveWorld",
+        "new": "(RR95EntityLeave)HandleRacerBikeLeaveWorld",
+        "count": 2
+      },
+      {
+        "old": "(DWORD)HandleBikeCollisionResponse",
+        "new": "(RR95EntityUpdate)HandleBikeCollisionResponse",
+        "count": 2
+      },
+      {
+        "old": "(DWORD)DrawRiderSpriteAndHazardEffect",
+        "new": "(RR95EntityDraw)DrawRiderSpriteAndHazardEffect",
+        "count": 2
+      },
+      {
+        "old": "(DWORD)UpdateRacerStateMachine",
+        "new": "(RR95EntityUpdate)UpdateRacerStateMachine",
+        "count": 1
+      },
+      {
+        "old": "(DWORD)UpdateRacerPhysicsFrame",
+        "new": "(RR95EntityUpdate)UpdateRacerPhysicsFrame",
+        "count": 2
+      },
+      {
+        "old": "(DWORD)ClampRiderToWorldEdge",
+        "new": "(RR95EntityLeave)ClampRiderToWorldEdge",
+        "count": 2
+      },
+      {
+        "old": "(DWORD)HandleRiderCollisionResponse",
+        "new": "(RR95EntityUpdate)HandleRiderCollisionResponse",
+        "count": 2
+      },
+      {
+        "old": "(DWORD)HandlePlayerRacerInput",
+        "new": "(RR95EntityUpdate)HandlePlayerRacerInput",
+        "count": 1
+      }
+    ]
+  },
+  "src/game/BIKEMOVE.C": {
+    "headers": [
+      "entity_template_native.h",
+      "racer_data_native.h"
+    ],
+    "edits": [
+      {"old": "    int nOffset = 0;\n    DWORD *pRecord;\n    int nBase;", "new": "    extern BYTE g_abRiderStatsTable[1024];\n    rr95_initialize_racer_data(g_abRacerSpecTemplate, g_abRiderStatsTable, GetRandomInt);\n#if 0", "count": 1},
+      {"old": "    } while (pRecord < g_adwJitteredRacerSpecs + JITTERED_SPEC_COUNT * RACER_SPEC_DWORDS);", "new": "#endif", "count": 1},
+      {"old": "    *(struct TrackCursor *)&pBike->pCourseNode = *(struct TrackCursor *)pTile;", "new": "    pBike->pCourseNode = pTile->pNode; pBike->nCourseOffset = pTile->nNodePosition;", "count": 1},
+      {"old": "BYTE bFork = pRider->pTile[0x36];", "new": "BYTE bFork = pRider->pTile ? ((struct RoadTile *)pRider->pTile)->bLaneFlags : 0;", "count": 1},
+      {"old": "pRival->pTile[0x36]", "new": "((struct RoadTile *)pRival->pTile)->bLaneFlags", "count": 1},
+      {"old": "    BYTE *pNode;", "new": "    const struct TileNode *pNode, *pPlayerNode;", "count": 1},
+      {"old": "            pNode = pBike->pCourseNode;\n            if (*(DWORD *)(pNode + 4) & *(DWORD *)((BYTE *)g_pPlayerRacer->pCourseNode + 4) & 0xc0) bEligible = 1;\n            else bEligible = *(int *)(*(BYTE **)(pNode + 0x10) + 0x20) !=\n                             *(int *)(*(BYTE **)((BYTE *)g_pPlayerRacer->pCourseNode + 0x10) + 0x20);", "new": "            pNode = pBike->pCourseNode; pPlayerNode = g_pPlayerRacer->pCourseNode;\n            bEligible = pNode && pPlayerNode && pNode->pSegment && pPlayerNode->pSegment &&\n                        ((pNode->dwFlags & pPlayerNode->dwFlags & 0xc0) ||\n                         pNode->pSegment->pFork != pPlayerNode->pSegment->pFork);", "count": 1},
+      {"old": "PoolAlloc(RACER_SPEC_BYTES)", "new": "PoolAlloc(sizeof(*pRider->pOwnedSpec))", "count": 1},
+      {"old": "memcpy(pRider->pOwnedSpec, (struct RacerSpec *)g_abBikeSpecDataTable + bRacer, RACER_SPEC_BYTES);", "new": "*pRider->pOwnedSpec = rr95_racer_specs[(unsigned char)bRacer];", "count": 1},
+      {"old": "(struct RacerSpec *)g_abBikeSpecDataTable + bRacer;", "new": "&rr95_racer_specs[(unsigned char)bRacer];", "count": 1},
+      {"old": "(struct RacerSpec *)g_abBikeSpecDataTable + 9;", "new": "&rr95_racer_specs[9];", "count": 1},
+      {"old": "(struct RacerSpec *)g_adwJitteredRacerSpecs + (bRacer - 9);", "new": "&rr95_jittered_specs[bRacer - 9];", "count": 1},
+      {
+        "old": "DWORD g_adwCopBikeTemplate[26]",
+        "new": "EntityTemplate g_adwCopBikeTemplate[1]",
+        "count": 1
+      },
+      {
+        "old": "DWORD g_adwCopRiderTemplate[26]",
+        "new": "EntityTemplate g_adwCopRiderTemplate[1]",
+        "count": 1
+      },
+      {
+        "old": "(DWORD)DrawBikeSpritePasses",
+        "new": "(RR95EntityDraw)DrawBikeSpritePasses",
+        "count": 1
+      },
+      {
+        "old": "(DWORD)UpdateBikeAnimation",
+        "new": "(RR95EntityUpdate)UpdateBikeAnimation",
+        "count": 1
+      },
+      {
+        "old": "(DWORD)UpdateRacerMovement",
+        "new": "(RR95EntityUpdate)UpdateRacerMovement",
+        "count": 1
+      },
+      {
+        "old": "(DWORD)HandleRacerBikeLeaveWorld",
+        "new": "(RR95EntityLeave)HandleRacerBikeLeaveWorld",
+        "count": 1
+      },
+      {
+        "old": "(DWORD)HandleBikeCollisionResponse",
+        "new": "(RR95EntityUpdate)HandleBikeCollisionResponse",
+        "count": 1
+      },
+      {
+        "old": "(DWORD)DrawRiderSpriteAndHazardEffect",
+        "new": "(RR95EntityDraw)DrawRiderSpriteAndHazardEffect",
+        "count": 1
+      },
+      {
+        "old": "(DWORD)UpdateRacerStateMachine",
+        "new": "(RR95EntityUpdate)UpdateRacerStateMachine",
+        "count": 1
+      },
+      {
+        "old": "(DWORD)UpdateRacerPhysicsFrame",
+        "new": "(RR95EntityUpdate)UpdateRacerPhysicsFrame",
+        "count": 1
+      },
+      {
+        "old": "(DWORD)ClampRiderToWorldEdge",
+        "new": "(RR95EntityLeave)ClampRiderToWorldEdge",
+        "count": 1
+      },
+      {
+        "old": "(DWORD)HandleRiderCollisionResponse",
+        "new": "(RR95EntityUpdate)HandleRiderCollisionResponse",
+        "count": 1
+      }
+    ]
+  },
+  "src/game/PEDSTRN.C": {
+    "headers": [
+      "entity_template_native.h",
+      "scene_art_native.h"
+    ],
+    "edits": [
+      {"old": "BYTE bResident;", "new": "BYTE bResident; rr95_hazard_art_current(pActor);", "count": 1},
+      {"old": "if (bResident && pActor->bAnimReady) {", "new": "if (bResident && pActor->bAnimReady) { rr95_hazard_draw_snapshot(pActor);", "count": 1},
+      {"old": "if (!pActor->bAnimReady) return;", "new": "if (!rr95_hazard_art_current(pActor) || !pActor->bAnimReady) return;", "count": 1},
+      {"old": "    if (g_pPlayerRacer) nLeadingZ", "new": "    rr95_hazard_art_current(pActor); if (g_pPlayerRacer) nLeadingZ", "count": 1},
+      {"old": "if (*(DWORD *)pChannel->chunks.pAnim == HAZARD_ANIM_TAG)", "new": "if (rr95_hazard_art_current(pActor))", "count": 1},
+      {
+        "old": "DWORD g_adwHazardActorTemplate[26]",
+        "new": "EntityTemplate g_adwHazardActorTemplate[1]",
+        "count": 1
+      },
+      {
+        "old": "(DWORD)DrawHazardActor",
+        "new": "(RR95EntityDraw)DrawHazardActor",
+        "count": 1
+      },
+      {
+        "old": "(DWORD)UpdateHazardActor",
+        "new": "(RR95EntityUpdate)UpdateHazardActor",
+        "count": 1
+      },
+      {
+        "old": "(DWORD)MoveHazardActor",
+        "new": "(RR95EntityUpdate)MoveHazardActor",
+        "count": 1
+      },
+      {
+        "old": "(DWORD)HandleHazardActorImpact",
+        "new": "(RR95EntityUpdate)HandleHazardActorImpact",
+        "count": 1
+      },
+      {
+        "old": "sizeof(struct HazardActor) == 0x468",
+        "new": "sizeof(struct HazardActor) == 0x580",
+        "count": 1
+      }
+    ]
+  },
+  "src/game/PLAYERINPUT.C": {
+    "headers": [
+      "entity_template_native.h"
+    ],
+    "edits": [
+      {
+        "old": "DWORD g_adwAiBikeTemplate[26]",
+        "new": "EntityTemplate g_adwAiBikeTemplate[1]",
+        "count": 1
+      },
+      {
+        "old": "DWORD g_adwAiRiderTemplate[26]",
+        "new": "EntityTemplate g_adwAiRiderTemplate[1]",
+        "count": 1
+      },
+      {
+        "old": "DWORD g_adwHumanBikeTemplate[26]",
+        "new": "EntityTemplate g_adwHumanBikeTemplate[1]",
+        "count": 1
+      },
+      {
+        "old": "DWORD g_adwHumanRiderTemplate[26]",
+        "new": "EntityTemplate g_adwHumanRiderTemplate[1]",
+        "count": 1
+      }
+    ]
+  },
+  "src/game/RACERFLOW.H": {
+    "headers": [
+      "entity_template_native.h"
+    ],
+    "edits": [
+      {
+        "old": "DWORD g_adwCopBikeTemplate[26]",
+        "new": "EntityTemplate g_adwCopBikeTemplate[1]",
+        "count": 1
+      },
+      {
+        "old": ", g_adwCopRiderTemplate[26]",
+        "new": ", g_adwCopRiderTemplate[1]",
+        "count": 1
+      }
+    ]
+  },
+  "src/game/LIGHTBUILD.H": {
+    "headers": [
+      "entity_template_native.h"
+    ],
+    "edits": [
+      {
+        "old": "DWORD g_adwTrafficLightTemplate[7]",
+        "new": "EntityTemplate g_adwTrafficLightTemplate[1]",
+        "count": 1
+      },
+      {
+        "old": ", g_adwTrafficLightSetTemplate[7]",
+        "new": ", g_adwTrafficLightSetTemplate[1]",
+        "count": 1
+      }
+    ]
+  },
+  "src/game/TRAFFICBUILD.H": {
+    "headers": [
+      "entity_template_native.h"
+    ],
+    "edits": [
+      {
+        "old": "DWORD g_adwTrafficEntityTemplate[0x68 / 4]",
+        "new": "EntityTemplate g_adwTrafficEntityTemplate[1]",
+        "count": 1
+      },
+      {
+        "old": "DWORD g_aTrafficTypeTemplateRows[4][6]",
+        "new": "RR95TrafficTuning g_aTrafficTypeTemplateRows[4]",
+        "count": 1
+      }
+    ]
+  },
+  "src/features/opponents_race.c": {
+    "headers": [
+      "entity_template_native.h",
+      "racer_data_native.h"
+    ],
+    "edits": [
+      {"old": "(struct RacerSpec *)g_abBikeSpecDataTable + id", "new": "&rr95_racer_specs[id]", "count": 1},
+      {"old": "(struct RacerSpec *)g_adwJitteredRacerSpecs + (id - 9)", "new": "&rr95_jittered_specs[id - 9]", "count": 1},
+      {"old": "(struct RiderStats *)g_abRiderStatsTable + id", "new": "&rr95_rider_stats[id]", "count": 1},
+      {
+        "old": "DWORD g_adwAiBikeTemplate[26]",
+        "new": "EntityTemplate g_adwAiBikeTemplate[1]",
+        "count": 1
+      },
+      {
+        "old": "DWORD g_adwAiRiderTemplate[26]",
+        "new": "EntityTemplate g_adwAiRiderTemplate[1]",
+        "count": 1
+      }
+    ]
+  },
+  "src/game/OBJQUERY.C": [
+    {
+      "old": "DWORD dwEntity = (DWORD)pEntity;",
+      "new": "struct Entity *dwEntity = pEntity;",
+      "count": 1
+    }
+  ],
+  "src/game/BIKEDAMAGE.C": [
+    {"old": "#define ENTITY_POSITION_SIZE (5 * sizeof(int))", "new": "#include \"RENDERREC.H\"", "count": 1},
+    {"old": "ENTITY_POSITION_SIZE);", "new": "ENTITY_POSITION_BYTES);", "count": 4},
+    {"old": "*(int *)&pBike->pAnimFrame = 0;", "new": "pBike->pAnimFrame = 0;", "count": 1},
+    {"old": "*(int *)((int)pRider + FIELD_OFFSET(struct Rider, nSpeed))", "new": "pRider->nSpeed", "count": 4},
+    {"old": "*(int *)((int)pBike + FIELD_OFFSET(struct Racer, nSpeed))", "new": "pBike->nSpeed", "count": 1},
+    {"old": "*(struct Entity **)((int)pBike + FIELD_OFFSET(struct Racer, pCollider))", "new": "pBike->pCollider", "count": 2},
+    {"old": "*(int *)((int)pBike + FIELD_OFFSET(struct Racer, nRise))", "new": "pBike->nRise", "count": 1},
+    {"old": "*(int *)((int)pBike + FIELD_OFFSET(struct Racer, nLeanLimit))", "new": "pBike->nLeanLimit", "count": 1},
+    {"old": "BYTE *pHazard;", "new": "const struct TileHazard *pHazard;", "count": 1},
+    {"old": "pHazard = pOther->pHazard;", "new": "pHazard = (const struct TileHazard *)pOther->pHazard;", "count": 1},
+    {"old": "pHazard[2]", "new": "pHazard->bKind", "count": 1},
+    {"old": "pHazard[0]", "new": "pHazard->bShape", "count": 1},
+    {"old": "bThrown = 0;\n    if (!(pOther", "new": "bThrown = 0; nReference = nDamage;\n    if (!(pOther", "count": 1}
+  ],
+  "src/game/GAMETICK.C": {
+    "headers": ["maf_runtime_native.h", "scene_art_native.h"],
+    "edits": [
+      {"old": "    ProcessActiveEntities(0);", "new": "    rr95_maf_render_begin(); ProcessActiveEntities(0); rr95_maf_render_end();", "count": 1},
+      {"old": "    ShutdownTileRenderer();", "new": "    rr95_scene_clear_collision(); ShutdownTileRenderer();", "count": 1}
+    ]
+  },
+  "src/game/BIKEPHYSICS.C": [
+    {"old": "        DWORD *pSnapshot = (DWORD *)&((struct Racer *)pRacer)->pCourseNode;\n        DWORD dwFirst = (DWORD)pFirst->pNode;\n        DWORD dwSecond;", "new": "        struct Racer *pBike = (struct Racer *)pRacer;\n        pBike->pCourseNode = pFirst->pNode;\n        pBike->nCourseOffset = pFirst->nNodePosition;", "count": 1},
+    {"old": "        pFirst = (struct RoadTile *)&pFirst->nNodePosition;\n        dwSecond = *(DWORD *)pFirst;\n        pSnapshot[0] = dwFirst;\n        pSnapshot[1] = dwSecond;", "new": "\n\n\n", "count": 1},
+    {"old": "if (pFrame->bHasRoll && (signed char)pFrame->bRollSteps > 1)", "new": "if (pFrame->bHasRoll && pFrame->bRollRange && (signed char)pFrame->bRollSteps > 1)", "count": 1},
+    {"old": "        pFlags = pFrame->pFlagList;\n        dwFlags = pFlags[(pFlags[0] + 1) * nYaw + nRoll + 1];", "new": "        dwFlags = GetAnimFrameFlags((AnimChunkPair *)&pEntity->pDrawCans, pFrame->nGroup + nYaw, nRoll);\n", "count": 1},
+    {
+      "old": "sizeof(struct Entity) == 0x1c0",
+      "new": "sizeof(struct Entity) == 0x238",
+      "count": 1
+    }
+  ],
+  "src/game/SCENEPROJ.C": {
+    "headers": ["scene_art_native.h"],
+    "edits": [
+    {"old": "*(struct ShapeFrame **)((BYTE *)pView->pBucket->apHazardCache + nIndex * 12U)", "new": "pView->pBucket->apHazardCache[nIndex * 3]", "count": 2},
+    {"old": "            pList->bBoxCount = (BYTE)pRecord->nBoxCount;\n            pList->pBoxes = pRecord->pBoxes;\n            pChunk = (struct DynamicFrame *)pRecord->pSource;\n            if (pChunk->dwMagic == SHAPE_DYNAMIC_FRAME) {\n                pList->dwFrameFlags = pChunk->dwFlags;\n                pList->pFrameData = (int *)pChunk->adwFrameData;\n            }\n            pList->bFlags |= SCENERY_BOXES_KNOWN;", "new": "            rr95_scene_copy_collision(pView->pTile, (unsigned)nIndex, bResolved, pList, pRecord);\n\n\n\n\n\n\n", "count": 1},
+    {"old": "if (pChunk->dwMagic == SHAPE_DYNAMIC_FRAME)", "new": "if (pChunk && pChunk->dwMagic == SHAPE_DYNAMIC_FRAME && (unsigned)(pChunk->nRight - pChunk->nLeft) < 1024 && (unsigned)(pChunk->nBottom - pChunk->nTop) < 1024)", "count": 2},
+    {"old": "    pNext = pView->apNext[0];\n    nX =", "new": "    const POINT origin = {0}; const POINT *pAnchor = pRecord->pAnchor ? pRecord->pAnchor : &origin;\n    pNext = pView->apNext[0]; nX =", "count": 1},
+    {"old": "pRecord->pAnchor->", "new": "pAnchor->", "count": 3},
+    {"old": "struct SceneryList aList;", "new": "struct SceneryList aList = {0};", "count": 1},
+    {"old": "i < pTile->bHazardCount;", "new": "i < pTile->bHazardCount && i < 2;", "count": 1},
+    {"old": "sizeof(TileHazard) == 0x10", "new": "sizeof(TileHazard) == 0x18 && offsetof(TileHazard, pBoxes) == 0x08 && offsetof(TileHazard, nLane) == 0x10", "count": 1},
+    {"old": "sizeof(((struct RoadTile *)0)->aHazard) == 0x20", "new": "sizeof(((struct RoadTile *)0)->aHazard) == 0x30", "count": 1},
+    {"old": "sizeof(struct SpriteState) == 0x18", "new": "sizeof(struct SpriteState) == 0x20", "count": 1},
+    {"old": "if (!pShape) return;\n    pDescriptor =", "new": "if (!pShape || !pShape->pSource) return;\n    pDescriptor =", "count": 1},
+    {"old": "if (pDescriptor->dwMagic == SPRITE_DYNAMIC_FRAME && !(pDescriptor->dwFlags & SPRITE_FRAME_FIXED_SIZE)) {", "new": "if (pDescriptor->dwMagic == SPRITE_DYNAMIC_FRAME && !(pDescriptor->dwFlags & SPRITE_FRAME_FIXED_SIZE) && (unsigned)(pDescriptor->nRight - pDescriptor->nLeft) < 1024 && (unsigned)(pDescriptor->nBottom - pDescriptor->nTop) < 1024) {", "count": 1},
+    {"old": "nScale = ((g_nAutoScaleSpriteWidth * 0x270 >> 8) * nFactor) / nSize;", "new": "if (!nSize) return; nScale = ((g_nAutoScaleSpriteWidth * 0x270 >> 8) * nFactor) / nSize;", "count": 1}
+    ]
+  },
+  "src/game/LEVELRENDER.C": {
+    "headers": ["maf_runtime_native.h"],
+    "edits": [
+    {
+      "old": "BYTE abUnk00[0x44];",
+      "new": "BYTE abUnk00[0x58];",
+      "count": 1
+    },
+    {
+      "old": "BYTE abUnk58[0x84];",
+      "new": "BYTE abUnk70[0xb0];",
+      "count": 1
+    },
+    {
+      "old": "BYTE abUnkE0[0xe0];",
+      "new": "BYTE abUnk128[0x110];",
+      "count": 1
+    },
+    {
+      "old": "sizeof(struct EntityDraw) == 0x1c0",
+      "new": "sizeof(struct EntityDraw) == 0x238",
+      "count": 1
+    },
+    {"old": "UpdateLevelRender();", "new": "rr95_maf_render_begin(); UpdateLevelRender();", "count": 1},
+    {"old": "FlushRenderPool();", "new": "FlushRenderPool(); rr95_maf_render_end();", "count": 1},
+    {"old": "if (pView->pOwner->nTile != pView->pBucket->nKey && pView->pBucket->nKey >= 0) {", "new": "ULONGLONG artEpoch = rr95_maf_render_epoch(); if (pView->pBucket->qwArtEpoch != artEpoch || (pView->pOwner->nTile != pView->pBucket->nKey && pView->pBucket->nKey >= 0)) {", "count": 1},
+    {"old": "pView->pBucket->nKey = pView->pOwner->nTile;", "new": "pView->pBucket->nKey = pView->pOwner->nTile; pView->pBucket->qwArtEpoch = artEpoch;", "count": 1}
+    ]
+  },
+  "src/game/AISTATE.C": [
+    {"old": "*(int *)(((BYTE *)pBike) + 0x1d0 + pBike->nGear * 16)", "new": "pBike->aanGear[pBike->nGear][1]", "count": 1},
+    {
+      "old": "sizeof(struct Entity) == 0x1c0",
+      "new": "sizeof(struct Entity) == 0x238",
+      "count": 1
+    },
+    {
+      "old": "offsetof(struct Entity, nZ) == 0x1c",
+      "new": "offsetof(struct Entity, nZ) == 0x28",
+      "count": 1
+    },
+    {
+      "old": "offsetof(struct Entity, nRise) == 0x20",
+      "new": "offsetof(struct Entity, nRise) == 0x2c",
+      "count": 1
+    },
+    {
+      "old": "offsetof(struct Entity, nLane) == 0x28",
+      "new": "offsetof(struct Entity, nLane) == 0x34",
+      "count": 1
+    }
+  ]
+}

@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
-"""Audit packaged PE imports and run tests without compiler DLLs or compiler PATH."""
+"""Audit PE imports and run the game or tests without compiler DLLs or compiler PATH."""
 
 import argparse
 import os
 from pathlib import Path
-import re
 import shutil
 import subprocess
+import sys
 import tempfile
 
-COMPILER_DLL = re.compile(r"^lib(?:gcc_s.*|stdc\+\+.*|winpthread.*|ssp.*)\.dll$", re.I)
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from scripts.windows_runtime import PE_FORMATS, PLAYER_BINARIES, read_pe_imports
+
 SETTINGS_FILE_TESTS = {
     "rr95_draw_distance_tests.exe": "draw-distance.ini",
     "rr95_menu_help_shadow_tests.exe": "menu-help-shadow.ini",
@@ -18,22 +20,41 @@ SETTINGS_FILE_TESTS = {
 }
 
 
-def check_package(directory, objdump, executables, language_fixtures=None, mp4_fixture=None, mp4_wide_fixture=None):
-    directory = Path(directory)
-    binaries = sorted(path for path in directory.iterdir() if path.suffix.lower() in {".exe", ".dll"})
+def report_imports(binaries, objdump, arch=None):
     if not binaries:
         raise RuntimeError("package contains no PE binaries")
     for path in binaries:
-        if COMPILER_DLL.fullmatch(path.name):
-            raise RuntimeError(f"compiler runtime was packaged: {path.name}")
-        result = subprocess.run([str(objdump), "-p", str(path)], capture_output=True, text=True, check=True)
-        imports = re.findall(r"DLL Name:\s*(\S+)", result.stdout, re.I)
-        if not imports:
-            raise RuntimeError(f"could not read PE imports: {path.name}")
-        unwanted = [name for name in imports if COMPILER_DLL.fullmatch(name)]
-        if unwanted:
-            raise RuntimeError(f"{path.name} imports compiler runtimes: {unwanted}")
+        imports = read_pe_imports(path, objdump, arch)
         print(f"{path.name}: {', '.join(imports)}", flush=True)
+
+
+def system_only_environment():
+    environment = os.environ.copy()
+    windows = Path(environment.get("SystemRoot", "C:/Windows"))
+    environment["PATH"] = os.pathsep.join((str(windows / "System32"), str(windows)))
+    return environment
+
+
+def check_player(directory, objdump, arch):
+    binaries = [directory / name for name in PLAYER_BINARIES]
+    report_imports(binaries, objdump, arch)
+    with tempfile.TemporaryDirectory(prefix="rr95-player-") as temporary:
+        isolated = Path(temporary)
+        for binary in binaries:
+            shutil.copy2(binary, isolated / binary.name)
+        command = [str(isolated / "rr95.exe"), "--help"]
+        result = subprocess.run(command, cwd=isolated, env=system_only_environment(),
+                                capture_output=True, text=True, timeout=30)
+        output = result.stdout + result.stderr
+        if result.returncode or "usage: rr95 " not in output:
+            raise RuntimeError(f"Clean-folder rr95.exe --help failed ({result.returncode}):\n{output}")
+    print(f"{arch} player starts in a clean folder without compiler runtime DLLs.")
+
+
+def check_package(directory, objdump, executables, language_fixtures=None, mp4_fixture=None, mp4_wide_fixture=None, arch=None):
+    directory = Path(directory)
+    binaries = sorted(path for path in directory.iterdir() if path.suffix.lower() in {".exe", ".dll"})
+    report_imports(binaries, objdump, arch)
     with tempfile.TemporaryDirectory(prefix="rr95-package-") as temporary:
         isolated = Path(temporary)
         for binary in binaries:
@@ -44,9 +65,7 @@ def check_package(directory, objdump, executables, language_fixtures=None, mp4_f
             shutil.copy2(mp4_fixture, isolated / "mp4-fixture.mp4")
         if mp4_wide_fixture:
             shutil.copy2(mp4_wide_fixture, isolated / "mp4-sidebars.mp4")
-        environment = os.environ.copy()
-        windows = Path(environment.get("SystemRoot", "C:/Windows"))
-        environment["PATH"] = str(windows / "System32") + os.pathsep + str(windows)
+        environment = system_only_environment()
         for name in executables:
             if Path(name).name != name or not (isolated / name).is_file():
                 raise RuntimeError(f"missing or invalid test executable: {name}")
@@ -85,13 +104,22 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bin", type=Path, required=True)
     parser.add_argument("--objdump", type=Path, required=True)
-    parser.add_argument("--executables", nargs="+", required=True)
+    parser.add_argument("--arch", choices=PE_FORMATS, help="Require these PE machine types")
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--executables", nargs="+")
+    mode.add_argument("--player", action="store_true", help="Check only rr95.exe and SDL3.dll")
     parser.add_argument("--language-fixtures", type=Path)
     parser.add_argument("--mp4-fixture", type=Path)
     parser.add_argument("--mp4-wide-fixture", type=Path)
     args = parser.parse_args()
+    if args.player and args.arch is None:
+        parser.error("--player requires --arch")
     try:
-        check_package(args.bin, args.objdump, args.executables, args.language_fixtures, args.mp4_fixture, args.mp4_wide_fixture)
+        if args.player:
+            check_player(args.bin, args.objdump, args.arch)
+        else:
+            check_package(args.bin, args.objdump, args.executables, args.language_fixtures,
+                          args.mp4_fixture, args.mp4_wide_fixture, args.arch)
     except (RuntimeError, OSError, subprocess.SubprocessError) as error:
         parser.exit(1, f"{error}\n")
 

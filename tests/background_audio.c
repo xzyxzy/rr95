@@ -132,6 +132,14 @@ int main(int argc, char **argv)
     check_pcm(false);
     check_volumes(0, rr_midi_scale_volume(100, 0x8000));
     check_volumes(1, 100);
+    CHECK(midiOutSetVolume((HMIDIOUT)(UINT_PTR)MIDI_MAPPER, 0x80008000) == MMSYSERR_NOERROR);
+    check_volumes(1, rr_midi_scale_volume(100, 0x8000));
+    CHECK(midiOutSetVolume((HMIDIOUT)-1, 0xffffffff) == MMSYSERR_NOERROR);
+#ifdef _WIN64
+    CHECK(midiOutSetVolume((HMIDIOUT)(UINT_PTR)0x1ffffffffULL, 0) == MMSYSERR_INVALHANDLE);
+#endif
+    check_volumes(0, 100);
+    check_volumes(1, 100);
     focus(false);
     rr95_background_audio_allow(true);
     check_pcm(false);
