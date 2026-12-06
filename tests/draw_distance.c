@@ -1,5 +1,8 @@
 #include "../src/features/draw_distance.h"
 #include "draw_distance_bridge.h"
+#if defined(__x86_64__)
+#include "maf_family_native.h"
+#endif
 #include "RENDERVIEW.H"
 #include "CAMERAFRAME.H"
 #include "TRAFFICVIEW.H"
@@ -60,6 +63,12 @@ DWORD g_adwReciprocalTable[1024];
 BYTE g_abFloorLog2[257];
 static uint64_t art_epoch;
 uint64_t rr95_maf_render_epoch(void) { return art_epoch; }
+static int far_passes;
+void rr95_far_texture_colors_maf_family(int family, const RR95MafFamily *bound)
+{
+    CHECK(bound && bound->image_size == 72 && ((const DWORD *)bound->image)[10] == (DWORD)family);
+    ++far_passes;
+}
 
 int rr95_maf_image_sizes(int id, DWORD *decoded, DWORD *packed)
 {
@@ -315,6 +324,10 @@ int main(int argc, char **argv)
         rr95_draw_buckets[0].pSceneryShape = &course;
         ResetRenderBuckets();
         CHECK(rr95_draw_tiles == tiles[mode] && loads == (mode == RR_DRAW_NORMAL ? 0 : 2));
+#if defined(__x86_64__)
+        CHECK(far_passes == loads);
+        far_passes = 0;
+#endif
         CHECK(!rr95_draw_buckets[0].pSceneryShape);
         int count = tiles[mode] + 1;
         for (int b = 0; b < 2; ++b) {
@@ -340,8 +353,12 @@ int main(int argc, char **argv)
     CHECK(!rr95_draw_distance_select(RR_DRAW_DISTANCE_COUNT));
     CHECK(rr95_draw_distance_select(RR_DRAW_VERY_HIGH));
     fail_art = true;
+    loads = 0;
     ResetRenderBuckets();
     CHECK(rr95_draw_tiles == 32 && rr95_draw_distance_choice() == RR_DRAW_VERY_HIGH);
+#if defined(__x86_64__)
+    CHECK(loads == 1 && far_passes == 1);
+#endif
     CHECK(rr_settings_close(store) == RR_OK);
     rr95_draw_distance_end();
     remove(argv[1]);

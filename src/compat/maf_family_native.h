@@ -42,5 +42,7 @@ void *rr95_maf_bank_group_leaf(unsigned bank, size_t table, size_t entry,
                                size_t group, size_t leaf);
 void *rr95_maf_bank_group_leaf_item(unsigned bank, size_t table, size_t entry,
                                     size_t group, size_t leaf, size_t item);
+const RR95MafFamily *rr95_maf_root_family(void);
+const RR95MafFamily *rr95_maf_bank_family(unsigned bank);
 
 #endif

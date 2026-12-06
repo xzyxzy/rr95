@@ -659,6 +659,14 @@ if(BUILD_TESTING)
         LIBRARIES rr95_settings ARGS "${CMAKE_CURRENT_BINARY_DIR}/far-texture-colors-test")
     set_source_files_properties(tests/far_texture_colors.c src/features/far_texture_colors.c
         src/features/far_texture_colors_race.c PROPERTIES COMPILE_OPTIONS -Werror)
+    if(RR95_ARCH STREQUAL "x64")
+        rr95_add_unit_test(rr95_far_texture_maf_tests NAME far_texture_maf GAME_OBJECTS
+            SOURCES tests/far_texture_maf.c src/features/far_texture_colors.c src/features/far_texture_colors_race.c
+                src/compat/maf_family_native.c src/compat/maf_tree_native.c ${RR95_SPRITE_NATIVE_SOURCES}
+            LIBRARIES rr95_settings ARGS "${CMAKE_CURRENT_BINARY_DIR}/far-texture-maf")
+        set_source_files_properties(tests/far_texture_maf.c PROPERTIES COMPILE_OPTIONS -Werror)
+        target_link_options(rr95_far_texture_maf_tests PRIVATE -Wl,--gc-sections)
+    endif()
     rr95_add_unit_test(rr95_course_map_tests NAME course_map GAME_OBJECTS
         SOURCES tests/course_map.c src/features/course_map.c
         LIBRARIES rr95_port_core rr95_settings ARGS "${CMAKE_CURRENT_BINARY_DIR}/course-map.ini")
@@ -994,6 +1002,9 @@ if(BUILD_TESTING)
         rr95_midi_runtime_tests rr95_background_audio_tests rr95_video_runtime_tests rr95_mci_shim_test
         rr95_native120_tests rr95_frame_limit_tests rr95_rrm_tests rr95_sdl_backend_test rr95_ddraw_shim_test
         rr95_sync_shim_test rr95_joystick_shim_test)
+    if(RR95_ARCH STREQUAL "x64")
+        list(APPEND portability_targets rr95_far_texture_maf_tests)
+    endif()
     foreach(target IN LISTS portability_targets)
         get_target_property(test_name ${target} RR95_TEST_NAME)
         set_tests_properties(${test_name} PROPERTIES LABELS portability)

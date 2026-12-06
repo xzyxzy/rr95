@@ -16,5 +16,7 @@ void *rr95_sprite_asset_find(const struct RR95SpriteAssets *assets, size_t offse
 int rr95_sprite_asset_add(struct RR95SpriteAssets **assets, size_t offset,
                           enum RR95SpriteAssetKind kind, void *object, void (*release)(void *));
 void rr95_sprite_assets_destroy(struct RR95SpriteAssets *assets);
+void rr95_sprite_assets_visit(const struct RR95SpriteAssets *assets, enum RR95SpriteAssetKind kind,
+                              void (*visit)(void *object, void *context), void *context);
 
 #endif

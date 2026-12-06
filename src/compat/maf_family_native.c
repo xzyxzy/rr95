@@ -216,3 +216,13 @@ void *rr95_maf_bank_group_leaf_item(unsigned bank, size_t table, size_t entry,
         rr95_maf_family_get_group_leaf_item(&bank_families[bank], table, entry,
                                              group, leaf, item) : NULL;
 }
+
+const RR95MafFamily *rr95_maf_root_family(void)
+{
+    return &root_family;
+}
+
+const RR95MafFamily *rr95_maf_bank_family(unsigned bank)
+{
+    return bank < RR95_MAF_FAMILY_BANKS ? &bank_families[bank] : NULL;
+}

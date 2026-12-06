@@ -16,6 +16,7 @@
 #include "cel_fixture.h"
 #if defined(_WIN64)
 #include "RENDERREC.H"
+#include "maf_family_native.h"
 #endif
 
 #define REQUIRE(x) do { if (!(x)) { fprintf(stderr, "line %d: %s\n", __LINE__, #x); exit(1); } } while (0)
@@ -296,9 +297,22 @@ static void normal_loads(int mode)
 }
 
 #if defined(_WIN64)
-enum { MAF_REQUEST_PREPARE = 1 };
+enum { MAF_REQUEST_PREPARE = 1, PASS_LIMIT = 16 };
 static HANDLE entered_read, continue_read, entered_shutdown, entered_prepare, continue_prepare;
 static volatile LONG paused_family = -1, paused_prepare = -1, reading, record_prepares, prepare_count, fail_at;
+static volatile LONG pass_count;
+static struct { int family; const void *image; size_t size; void *sprite; } passes[PASS_LIMIT];
+
+void rr95_far_texture_colors_maf_family(int family, const RR95MafFamily *bound)
+{
+    LONG index = InterlockedIncrement(&pass_count) - 1;
+    REQUIRE(bound && bound->image);
+    if (index >= PASS_LIMIT) return;
+    passes[index].family = family;
+    passes[index].image = bound->image;
+    passes[index].size = bound->image_size;
+    passes[index].sprite = rr95_maf_family_get_entry(bound, 1, 0);
+}
 static int prepares[MAF_REQUEST_COUNT];
 static struct { BYTE *base, *data; size_t size; } guarded[8];
 static unsigned guarded_live;
@@ -506,6 +520,37 @@ static void prepare_keeps_bank(void)
     REQUIRE(!pool_live && !guarded_live && !g_pIndexedArchiveList);
 }
 
+static void far_texture_passes(void)
+{
+    DWORD sizes[MAF_STREAM_BANKS] = {SPRITE_BYTES, FAMILY_BYTES}, start;
+    int status;
+    InterlockedExchange(&pass_count, 0);
+    g_adwReciprocalTable[16] = 0x80000004u;
+    open_mode(2);
+    REQUIRE(pass_count == 1 && passes[0].family == ROOT_FAMILY && passes[0].size == FAMILY_BYTES);
+    StoreMafStreamSizes(sizes, 4096);
+    InitializeMafStreams(&course);
+    REQUIRE(!LoadMafBankSync(SPRITES, 0) && pass_count == 2);
+    REQUIRE(passes[1].family == SPRITES && passes[1].size == SPRITE_BYTES);
+    REQUIRE(passes[1].sprite && passes[1].sprite == GetMafEntry(0, 1));
+    PostMafBankRequest(NEXT_SPRITES, 0, MAF_REQUEST_LOAD);
+    start = GetTickCount();
+    while (rr95_maf_resident_family(0) != NEXT_SPRITES && GetTickCount() - start < 5000) {
+        DrainMafBankRequestRing();
+        Sleep(1);
+    }
+    REQUIRE(pass_count == 3 && passes[2].family == NEXT_SPRITES && passes[2].image == passes[1].image);
+    REQUIRE(passes[2].sprite && passes[2].sprite == GetMafEntry(0, 1));
+    start = GetTickCount();
+    do {
+        status = LoadMafBankSync(BAD_SPRITES, 0);
+        if (status == 1) Sleep(1);
+    } while (status == 1 && GetTickCount() - start < 5000);
+    REQUIRE(status == 2 && pass_count == 3);
+    ShutdownMafArchive();
+    REQUIRE(!pool_live && !guarded_live && !g_pIndexedArchiveList);
+}
+
 static DWORD WINAPI close_active_archive(void *unused)
 {
     (void)unused;
@@ -599,6 +644,7 @@ int main(void)
     sprite_stream();
     active_worker();
     prepare_keeps_bank();
+    far_texture_passes();
     REQUIRE(CloseHandle(entered_read) && CloseHandle(continue_read) && CloseHandle(entered_shutdown));
     REQUIRE(CloseHandle(entered_prepare) && CloseHandle(continue_prepare));
     startup_failures();

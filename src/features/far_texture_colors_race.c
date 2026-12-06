@@ -4,6 +4,8 @@
 #if defined(_WIN64)
 #include "texture_image_native.h"
 #include "rran_native.h"
+#include "maf_family_native.h"
+#include "sprite_assets_native.h"
 #else
 #include "MIPIMAGE.H"
 #endif
@@ -215,6 +217,29 @@ void rr95_far_texture_colors_shape(void *data)
         if (shape->aFrames[i].pSource) rr95_far_texture_colors_image(shape->aFrames[i].pSource);
 #endif
 }
+
+#if defined(_WIN64)
+static void fix_frame(void *frame, void *unused)
+{
+    (void)unused;
+    rr95_far_texture_colors_image(frame);
+}
+
+static void fix_shape(void *shape, void *unused)
+{
+    (void)unused;
+    rr95_far_texture_colors_shape(shape);
+}
+
+void rr95_far_texture_colors_maf_family(int family, const RR95MafFamily *bound)
+{
+    if (!rr95_far_texture_colors_enabled() || !bound || !bound->image) return;
+    rr95_far_texture_colors_begin_sized(family, (void *)bound->image, bound->image_size);
+    rr95_sprite_assets_visit(bound->sprites, RR95_SPRITE_FRAME, fix_frame, NULL);
+    rr95_sprite_assets_visit(bound->sprites, RR95_SPRITE_RRAN, fix_shape, NULL);
+    rr95_far_texture_colors_family(family);
+}
+#endif
 
 void rr95_far_texture_colors_family(int family)
 {

@@ -142,6 +142,7 @@ static bool load_course_art(void)
                 free(data);
                 return false;
             }
+            rr95_far_texture_colors_maf_family((int)id, &families[id]);
 #else
             const DWORD *header = GetFamilyChunkHeader(id);
             if (!header) return false;

@@ -62,6 +62,16 @@ int rr95_sprite_asset_add(struct RR95SpriteAssets **owner, size_t offset,
     return 1;
 }
 
+void rr95_sprite_assets_visit(const struct RR95SpriteAssets *assets, enum RR95SpriteAssetKind kind,
+                              void (*visit)(void *object, void *context), void *context)
+{
+    if (!assets || (unsigned)kind >= RR95_SPRITE_KIND_COUNT) return;
+    for (size_t i = 0; i < assets->capacity; ++i) {
+        const struct SpriteAssetSlot *slot = &assets->slots[i];
+        if (slot->object && slot->key % RR95_SPRITE_KIND_COUNT == (size_t)kind) visit(slot->object, context);
+    }
+}
+
 void rr95_sprite_assets_destroy(struct RR95SpriteAssets *assets)
 {
     if (!assets) return;

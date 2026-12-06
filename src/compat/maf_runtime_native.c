@@ -1,5 +1,6 @@
 #include "maf_runtime_native.h"
 #include "archive_native.h"
+#include "far_texture_colors_bridge.h"
 #include "maf_family_native.h"
 #include "MAFREQ.H"
 #include "MAFSTREAM.H"
@@ -96,6 +97,7 @@ void rr95_maf_load_root(void)
         free(image);
         return;
     }
+    rr95_far_texture_colors_maf_family((int)g_dwMafFamilyChunkCount, rr95_maf_root_family());
     stream.root_image = image;
     ++stream.root_version;
 }
@@ -172,6 +174,7 @@ static int load_locked(unsigned bank, int family)
     rr95_maf_drop_bank(bank);
     if (rr95_archive_read_family(g_pFamiliesArchive, family, target->image, target->capacity, &written) ||
         !rr95_maf_bind_bank(bank, target->image, written)) return LOAD_FAILED;
+    rr95_far_texture_colors_maf_family(family, rr95_maf_bank_family(bank));
     target->family = family;
     return LOAD_OK;
 }
