@@ -1364,7 +1364,8 @@
       "UpdateTrafficSpawnTimers"
     ],
     "network_runtime": ["UpdateRacerReadyState", "ReassignRacerOwner",
-      "InitializeNetworkBuffer", "AcquireNetworkPacket", "ReturnNetworkPacketToPool", "FreeNetworkPacketPool"]
+      "InitializeNetworkBuffer", "AcquireNetworkPacket", "ReturnNetworkPacketToPool", "FreeNetworkPacketPool",
+      "QueueNetworkEvent"]
   },
   "implementations": [
     "src/compat/texture_spans.c",

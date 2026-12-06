@@ -22,10 +22,13 @@ WORD g_awClientInWorldMasks[NETWORK_CLIENT_COUNT];
 signed char g_abNetworkRacerOwner[RACER_SLOT_COUNT];
 void *g_pNetworkPacketPool;
 extern DWORD *g_pNetworkPacketAvailableList;
+DWORD g_adwSendQueueHead[NETWORK_CLIENT_COUNT], g_adwSendQueueTail[NETWORK_CLIENT_COUNT];
+DWORD g_adwSendMsgCount[NETWORK_CLIENT_COUNT];
 
 DWORD *AcquireNetworkPacket(void);
 void InitializeNetworkBuffer(void);
 void FreeNetworkPacketPool(void);
+int __fastcall QueueNetworkEvent(int client, const void *data, DWORD tag, DWORD size, DWORD flags);
 void *__real_malloc(size_t bytes);
 void __real_free(void *allocation);
 
@@ -242,10 +245,65 @@ static void packet_pool(void)
     pool_armed = 0;
 }
 
+static void require_apart(const void *address, size_t bytes)
+{
+    const BYTE *first = address, *ring = (const BYTE *)g_adwSendQueueRings;
+    size_t ring_bytes = NETWORK_CLIENT_COUNT * XMIT_RING_SIZE * sizeof(struct XmitQueueEntry);
+    REQUIRE(first + bytes <= ring || first >= ring + ring_bytes);
+}
+
+static void send_queue_rings(void)
+{
+    enum { QUEUED = XMIT_RING_SIZE - 1, CALLBACK_ONLY = 4, COUNTERS = 3 };
+    static BYTE payload[NETWORK_CLIENT_COUNT][QUEUED];
+    struct { void *address; size_t bytes; BYTE fill; } neighbors[] = {
+        {g_adwSendQueueHead, sizeof g_adwSendQueueHead, 0},
+        {g_adwSendQueueTail, sizeof g_adwSendQueueTail, 0},
+        {g_adwSendMsgCount, sizeof g_adwSendMsgCount, 0},
+        {g_adwSendNextFragment, sizeof g_adwSendNextFragment, 0x11},
+        {g_abAckQueueSeq, sizeof g_abAckQueueSeq, 0x22},
+        {&g_pNetworkPacketAvailableList, sizeof g_pNetworkPacketAvailableList, 0x33},
+        {g_adwRecvLastFragment, sizeof g_adwRecvLastFragment, 0x44},
+        {g_adwSendWindowBase, sizeof g_adwSendWindowBase, 0x55}
+    };
+    enum { NEIGHBORS = sizeof(neighbors) / sizeof(neighbors[0]) };
+    int client, slot, i;
+    size_t byte;
+    REQUIRE((uintptr_t)g_adwSendQueueRings % _Alignof(struct XmitQueueEntry) == 0);
+    for (i = 0; i < NEIGHBORS; ++i) {
+        require_apart(neighbors[i].address, neighbors[i].bytes);
+        memset(neighbors[i].address, neighbors[i].fill, neighbors[i].bytes);
+    }
+    for (client = 0; client < NETWORK_CLIENT_COUNT; ++client) {
+        for (slot = 0; slot < QUEUED; ++slot) {
+            REQUIRE(QueueNetworkEvent(client, &payload[client][slot], 0x100 * client + slot, slot + 1, CALLBACK_ONLY)
+                    == slot + 1);
+        }
+        REQUIRE(!QueueNetworkEvent(client, payload[client], 1, 1, CALLBACK_ONLY));
+    }
+    for (client = 0; client < NETWORK_CLIENT_COUNT; ++client) {
+        REQUIRE(g_adwSendQueueHead[client] == QUEUED && !g_adwSendQueueTail[client]);
+        REQUIRE(g_adwSendMsgCount[client] == QUEUED);
+        for (slot = 0; slot < QUEUED; ++slot) {
+            const struct XmitQueueEntry *entry = &g_adwSendQueueRings[client * XMIT_RING_SIZE + slot];
+            REQUIRE(entry->pPacket == &payload[client][slot] && entry->dwTag == (DWORD)(0x100 * client + slot));
+            REQUIRE(entry->dwSize == (DWORD)slot + 1 && entry->dwFlags == CALLBACK_ONLY);
+        }
+    }
+    for (i = COUNTERS; i < NEIGHBORS; ++i) {
+        for (byte = 0; byte < neighbors[i].bytes; ++byte) {
+            REQUIRE(((const BYTE *)neighbors[i].address)[byte] == neighbors[i].fill);
+        }
+    }
+    g_pNetworkPacketAvailableList = NULL;
+}
+
 int main(void)
 {
     ownership();
     packet_pool();
-    printf("Network ownership and the 20-packet pool passed (%u-bit pointers).\n", (unsigned)(8 * sizeof(void *)));
+    send_queue_rings();
+    printf("Network ownership, the 20-packet pool and all eight send rings passed (%u-bit pointers).\n",
+           (unsigned)(8 * sizeof(void *)));
     return 0;
 }

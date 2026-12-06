@@ -191,6 +191,16 @@
     {"old": "g_pNetworkPacketAvailableList = (DWORD *)*pPacket;", "new": "memcpy(&g_pNetworkPacketAvailableList, pPacket, sizeof(g_pNetworkPacketAvailableList));", "count": 1},
     {"old": "*pPacket = (DWORD)g_pNetworkPacketAvailableList;", "new": "memcpy(pPacket, &g_pNetworkPacketAvailableList, sizeof(g_pNetworkPacketAvailableList));", "count": 1}
   ],
+  "src/game/NETXMIT.H": {
+    "headers": ["xmit_queue_native.h"],
+    "edits": [
+      {"old": "extern DWORD g_adwSendQueueRings[];", "new": "extern DWORD g_adwSendQueueRings[RR95_XMIT_QUEUE_DWORDS(NETWORK_CLIENT_COUNT * XMIT_RING_SIZE)];", "count": 1},
+      {"old": "extern struct XmitQueueEntry g_adwSendQueueRings[NETWORK_CLIENT_COUNT * XMIT_RING_SIZE];", "new": "extern struct XmitQueueEntry g_adwSendQueueRings[NETWORK_CLIENT_COUNT * XMIT_RING_SIZE]; STATIC_ASSERT(sizeof(struct XmitQueueEntry) * NETWORK_CLIENT_COUNT * XMIT_RING_SIZE == sizeof(DWORD) * RR95_XMIT_QUEUE_DWORDS(NETWORK_CLIENT_COUNT * XMIT_RING_SIZE), XmitQueueRingStorage);", "count": 1}
+    ]
+  },
+  "src/game/bss/NETLAYERBSS2.CPP": [
+    {"old": "DWORD g_adwSendQueueRings[NETWORK_CLIENT_COUNT * XMIT_RING_SIZE * 5];", "new": "DWORD g_adwSendQueueRings[RR95_XMIT_QUEUE_DWORDS(NETWORK_CLIENT_COUNT * XMIT_RING_SIZE)];", "count": 1}
+  ],
   "src/game/VIDEO.H": [
     {"old": "sizeof(MCI_DGV_OPEN_PARMS) == 0x1c", "new": "sizeof(MCI_DGV_OPEN_PARMS) == 0x30 && offsetof(MCI_DGV_OPEN_PARMS, hWndParent) == 0x28", "count": 1},
     {"old": "sizeof(MCI_DGV_WINDOW_PARMS) == 0x10", "new": "sizeof(MCI_DGV_WINDOW_PARMS) == 0x1c && offsetof(MCI_DGV_WINDOW_PARMS, hWnd) == 0x08", "count": 1},
