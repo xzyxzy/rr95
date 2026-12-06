@@ -1,4 +1,5 @@
 #include "anim_fixture.h"
+#include "render_template_check.h"
 #include "archive_native.h"
 #include "TRAFFICART.H"
 #include "ANIMREC.H"
@@ -149,6 +150,7 @@ static void check_riders(void)
         REQUIRE(step.nGroup == 0 && step.bTicks == 2 && step.bTransition == 1 && step.pFlagList[0] == 2);
         struct ShapeFrame *body = ResolveAnimFrameCel(&riders[i], step.nGroup, 0, &flags);
         REQUIRE(body && flags == 0x10000000 && body->pNode->nWidth == (int)g_adwReciprocalTable[16]);
+        REQUIRE(!pglc_test_template_mismatch(body->pNode, 0));
         struct ShapeFrame *shadow = ResolveAnimFrameCel(&shadows[i], step.nGroup, 1, &flags);
         REQUIRE(shadow && flags == 0x20000000 && shadow->pNode != body->pNode && shadow->nBoxCount == 1);
         REQUIRE(body->pAnchor->x == -3 && body->pAnchor->y == 7 && shadow->pAnchor->y == 9);

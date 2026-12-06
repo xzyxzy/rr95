@@ -17,6 +17,7 @@
 #if defined(_WIN64)
 #include "RENDERREC.H"
 #include "maf_family_native.h"
+#include "render_template_check.h"
 #endif
 
 #define REQUIRE(x) do { if (!(x)) { fprintf(stderr, "line %d: %s\n", __LINE__, #x); exit(1); } } while (0)
@@ -457,6 +458,7 @@ static BYTE *check_sprite(int family)
     struct RenderNode *node = PrepareResourceNode(sprite, 0, 0);
     struct DynamicFrame *frame;
     REQUIRE(sprite && node && node->pResource == sprite && *node->pPalette == 0xabcd);
+    REQUIRE(!pglc_test_template_mismatch(node, 1));
     REQUIRE((DWORD)node->nWidth == 0x80000004u && (DWORD)node->nHeight == 0x80000004u);
     frame = (struct DynamicFrame *)node->pSource;
     REQUIRE(frame->dwMagic == DYNAMIC_FRAME_MAGIC && (uintptr_t)frame->pPixels > UINT32_MAX);
@@ -471,6 +473,7 @@ static void check_cel_bank(void)
     REQUIRE(node && node == GetMafEntry(0, 1) && rr95_maf_resident_family(0) == CEL_FAMILY);
     REQUIRE(node->dwPaletteCount == 32 && node->pPalette[29] == 0x231d && !node->pNext);
     REQUIRE(node->nWidth == (int)g_adwReciprocalTable[16] && node->dwPixc == 0x11ad0033);
+    REQUIRE(!pglc_test_template_mismatch(node, 1));
     frame = (struct DynamicFrame *)node->pSource;
     REQUIRE(frame && frame->dwMagic == DYNAMIC_FRAME_MAGIC && (uintptr_t)frame->pPixels > UINT32_MAX);
     REQUIRE(*frame->pPixels == 90 && *frame->ppMipPixels[1] == 154);

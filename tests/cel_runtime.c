@@ -1,6 +1,7 @@
 /* Load real synthetic RSC entries through the game asset tables, then draw
  * their native nodes. The retained x86 parser supplies the wire reference. */
 #include "cel_fixture.h"
+#include "render_template_check.h"
 #include "archive_native.h"
 #include "codec_workspace.h"
 #include "ASSETTAB.H"
@@ -221,8 +222,10 @@ static void check_image(struct RenderNode *node, BYTE marker, DWORD flags, unsig
 {
     struct DynamicFrame *frame;
     struct QuadQueueNode quad = {0};
-    REQUIRE(node && node->nWidth == (int)g_adwReciprocalTable[16] && node->nHeight == (int)g_adwReciprocalTable[12]);
+    REQUIRE(node && node->nWidth == (int)g_adwReciprocalTable[16]);
+    REQUIRE(node->nHeight == (int)g_adwReciprocalTable[CEL_TEST_HEIGHT_INDEX]);
     REQUIRE(node->dwPixc == 0x11ad0033 && node->nX == 0x20000 && node->dwRemapIndex == 17);
+    REQUIRE(!pglc_test_template_mismatch(node, 1));
     frame = (struct DynamicFrame *)node->pSource;
     REQUIRE(frame && frame->dwMagic == DYNAMIC_FRAME_MAGIC && frame->dwFlags == flags);
     REQUIRE(*frame->pPixels == marker && frame->nFrameCount == 2 && *palette(node) == 0x2300);
@@ -232,10 +235,12 @@ static void check_image(struct RenderNode *node, BYTE marker, DWORD flags, unsig
     REQUIRE(node->dwPaletteCount == colors && *rr95_texture_level(frame, 1) == marker + 0x40);
 #else
     (void)colors;
+    REQUIRE(node->dwFrameOrResource == PGLC_TEST_FRAME);
     REQUIRE(*((struct MipImage *)&frame->dwMipBase)->aFrames[1].pPixels == marker + 0x40);
 #endif
     LinkRenderNode(node, &quad);
     REQUIRE(quad.pTexture == frame && quad.nSrcLeft == 2 && quad.nSrcTop == 3 && quad.nSrcRight == 15 && quad.nSrcBottom == 15);
+    REQUIRE(quad.bFlipX == pglc_test_template_byte(0) && quad.bFlipY == pglc_test_template_byte(1));
     g_pRenderPoolFirstEmptySlot = &slot;
     REQUIRE(ReserveRenderPoolSlot(node) == &slot && slot.pSource == node->pSource && palette(&slot) == palette(node));
 #if defined(_WIN64)
@@ -264,6 +269,7 @@ static void check_aacl(void)
 #endif
         REQUIRE(node && palette(node) == colors && colors[31] == 0x231f);
         REQUIRE(!node->pSource && node->nWidth == (int)g_adwReciprocalTable[16]);
+        REQUIRE(node->nHeight == (int)g_adwReciprocalTable[CEL_TEST_HEIGHT_INDEX] && !pglc_test_template_mismatch(node, 1));
 #if defined(_WIN64)
         rr95_cel_destroy(cel);
 #endif
@@ -288,6 +294,7 @@ static void check_retail_ccb(void)
     struct RenderNode *node = ParseDataChunks((DWORD *)data, NULL);
 #endif
     REQUIRE(node && node->nWidth == (int)g_adwReciprocalTable[16] && *palette(node) == 0x2300);
+    REQUIRE(!pglc_test_template_mismatch(node, 0));
     const struct DynamicFrame *frame = (const struct DynamicFrame *)node->pSource;
     REQUIRE(frame && *frame->pPixels == 0x27);
 #if defined(_WIN64)

@@ -1,4 +1,5 @@
 #include "pglc_fixture.h"
+#include "render_template_check.h"
 #include "RENDERVIEW.H"
 #include "RENDERPOOL.H"
 #include "TEXTURE.H"
@@ -200,6 +201,7 @@ static void selection(BYTE *wire)
     REQUIRE(CEL_SIZE(node->nWidth) == 16 && CEL_SIZE(node->nHeight) == 16);
     REQUIRE(*pixels(node, 0) == 3 && *pixels(node, 1) == 0x43 && !IsFirstPixelZero(node));
     REQUIRE(node->dwPixc == 0x11ad0033 && node->dwRemapIndex == 17 && node->nX == 0x20000);
+    REQUIRE(!pglc_test_template_mismatch(node, 1));
 #if defined(_WIN64)
     REQUIRE((uintptr_t)node > UINT32_MAX && node->pResource == art[0] && node->dwFrameIndex == 123);
     REQUIRE(node->pPalette == (WORD *)(wire + PREFIX + PGLC_TEST_PALETTE) && *node->pPalette == 0xabcd);

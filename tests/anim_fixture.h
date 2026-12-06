@@ -25,6 +25,7 @@ static inline size_t anim_test_shape(BYTE *out, unsigned count, int dynamic)
     anim_put(out, 20, ANIM_TEST_RRFD); anim_put(out, 24, 8 + count * 28);
     anim_put(out, info, ANIM_TEST_ANIM); anim_put(out, info + 4, 48); anim_put(out, info + 16, count);
     anim_put(out, ccb, ANIM_TEST_CCB); anim_put(out, ccb + 4, 0x50); anim_put(out, ccb + 12, 0x7fa70200);
+    pglc_test_template(out + ccb + 12, 0);
     anim_put(out, plut, ANIM_TEST_PLUT); anim_put(out, plut + 4, 20); anim_put(out, plut + 8, 4);
     pglc_test_put16(out, plut + 12, 0x1234);
     anim_put(out, box, (DWORD)-8); anim_put(out, box + 8, 8); anim_put(out, box + 12, 32);

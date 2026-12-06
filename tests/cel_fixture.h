@@ -6,19 +6,17 @@
 enum {
     CEL_TEST_CCB = 0x43434220, CEL_TEST_PLUT = 0x504c5554, CEL_TEST_AACL = 0x4141434c,
     CEL_TEST_PDAT = 0x50444154, CEL_TEST_RPDT = 0x52504454, CEL_TEST_RRPD = 0x52525044,
-    CEL_TEST_CCB_BYTES = 0xb4, CEL_TEST_FRAME_BYTES = 0x190, CEL_TEST_CAPACITY = 0x300
+    CEL_TEST_CCB_BYTES = 0xb4, CEL_TEST_FRAME_BYTES = 0x190, CEL_TEST_CAPACITY = 0x300,
+    CEL_TEST_HEIGHT = 0x1234012c, CEL_TEST_HEIGHT_INDEX = 0x12c
 };
 
 static inline void cel_test_template(BYTE *wire, DWORD flags)
 {
     pglc_test_put32(wire, 0, flags);
     pglc_test_put32(wire, 4, 0xbad00004);
-    pglc_test_put32(wire, 0x10, 0x20000);
-    pglc_test_put32(wire, 0x30, 0x11ad0033);
-    pglc_test_put32(wire, 0x34, 123);
-    pglc_test_put32(wire, 0x38, 17);
+    pglc_test_template(wire, 1);
     pglc_test_put32(wire, 0x3c, 0x80000004);
-    pglc_test_put32(wire, 0x40, 0x1234020c);
+    pglc_test_put32(wire, 0x40, CEL_TEST_HEIGHT);
     pglc_test_put32(wire, 0x68, 0xbad00068);
 }
 

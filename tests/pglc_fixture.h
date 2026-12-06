@@ -26,6 +26,38 @@ static inline void pglc_test_put32(BYTE *out, size_t offset, DWORD value)
     pglc_test_put16(out, offset + 2, (WORD)(value >> 16));
 }
 
+enum { PGLC_TEST_X = 0x20000, PGLC_TEST_PIXC = 0x11ad0033, PGLC_TEST_FRAME = 123, PGLC_TEST_REMAP = 17 };
+
+static inline int pglc_test_step(unsigned index)
+{
+    return 0x31000 + 0x1011 * (int)index;
+}
+
+static inline int pglc_test_corner(unsigned index)
+{
+    return (index & 1 ? 0x2400 : -0x1500) + 0x67 * (int)index;
+}
+
+static inline BYTE pglc_test_template_byte(unsigned index)
+{
+    static const BYTE bytes[4] = {1, 2, 0, 0x5b};
+    return bytes[index];
+}
+
+/* Every render template word gets its own value; short templates end before the corners. */
+static inline void pglc_test_template(BYTE *node, int corners)
+{
+    unsigned i;
+    pglc_test_put32(node, 0x10, PGLC_TEST_X);
+    for (i = 0; i < 7; ++i) pglc_test_put32(node, 0x14 + 4 * i, (DWORD)pglc_test_step(i));
+    pglc_test_put32(node, 0x30, PGLC_TEST_PIXC);
+    pglc_test_put32(node, 0x34, PGLC_TEST_FRAME);
+    pglc_test_put32(node, 0x38, PGLC_TEST_REMAP);
+    if (!corners) return;
+    for (i = 0; i < 8; ++i) pglc_test_put32(node, 0x44 + 4 * i, (DWORD)pglc_test_corner(i));
+    for (i = 0; i < 4; ++i) node[0x64 + i] = pglc_test_template_byte(i);
+}
+
 static inline void pglc_test_frame(BYTE *wire, int width, int height, BYTE marker)
 {
     pglc_test_put32(wire, 0, DYNAMIC_FRAME_MAGIC);
@@ -69,10 +101,7 @@ static inline void pglc_test_make(BYTE *wire, enum PglcFixtureKind kind, BYTE ma
     pglc_test_put32(node, 4, 0xbad00004);  /* Never publish serialized link/source words. */
     pglc_test_put32(node, 8, 0xbad00008);
     pglc_test_put32(node, 12, 0xbad0000c);
-    pglc_test_put32(node, 0x10, 0x20000);
-    pglc_test_put32(node, 0x30, 0x11ad0033);
-    pglc_test_put32(node, 0x34, 123);
-    pglc_test_put32(node, 0x38, 17);
+    pglc_test_template(node, 1);
     pglc_test_put32(node, 0x68, 0xbad00068);
     pglc_test_put16(wire, PGLC_TEST_PALETTE, 0xabcd);
     pglc_test_put32(wire, PGLC_TEST_PRE, 0x1234);
