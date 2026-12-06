@@ -5,6 +5,7 @@
 #include <string.h>
 #include <windows.h>
 #include "../src/compat/maf_tree_native.h"
+#include "maf_lookup_fixture.h"
 
 #define REQUIRE(condition) do { \
     if (!(condition)) { \
@@ -200,12 +201,56 @@ static void lookup_tests(void)
     rr95_maf_destroy_tree(&tree);
 }
 
+static void *path_item(const RR95MafArray *root, unsigned path, unsigned depth)
+{
+    const RR95MafArray *array = root;
+    void *item = NULL;
+    unsigned level;
+    for (level = 0; level < depth; ++level) {
+        REQUIRE(array && array->count == 2);
+        item = array->items[maf_lookup_index(path, level)];
+        array = (const RR95MafArray *)item;
+    }
+    return item;
+}
+
+static void group_leaf_tests(void)
+{
+    unsigned char *image = (unsigned char *)high_memory(MAF_LOOKUP_BYTES);
+    struct ResolverState resolver = {UINT32_MAX, 0};
+    RR95MafTree tree = {0};
+    unsigned path;
+
+    maf_lookup_make(image);
+    REQUIRE(rr95_maf_decode_tree(image, MAF_LOOKUP_BYTES, 0, resolve_chunk, &resolver, &tree) == RR95_MAF_DECODE_OK);
+    REQUIRE(resolver.calls == MAF_LOOKUP_PATHS);
+    for (path = 0; path < MAF_LOOKUP_PATHS; ++path) {
+        unsigned t = maf_lookup_index(path, 0), e = maf_lookup_index(path, 1), g = maf_lookup_index(path, 2);
+        unsigned l = maf_lookup_index(path, 3), i = maf_lookup_index(path, 4);
+        unsigned char *chunk = image + maf_lookup_chunk(path);
+        const RR95MafArray *leaves = (const RR95MafArray *)rr95_maf_get_group_leaf(&tree, t, e, g, l);
+        REQUIRE(path_item(tree.root, path, 5) == chunk && read_u32(chunk, 4) == maf_lookup_marker(path));
+        REQUIRE(rr95_maf_get_group_leaf_item(&tree, t, e, g, l, i) == chunk);
+        REQUIRE(leaves && leaves == path_item(tree.root, path, 4) && rr95_maf_array_get(leaves, i) == chunk);
+        REQUIRE(rr95_maf_get_leaf(&tree, t, e, g) == path_item(tree.root, path, 3));
+        REQUIRE(rr95_maf_get_entry(&tree, t, e) == path_item(tree.root, path, 2));
+    }
+    REQUIRE(rr95_maf_get_group_leaf(&tree, 1, 0, 0, 1) != rr95_maf_get_group_leaf(&tree, 1, 0, 1, 0));
+    REQUIRE(rr95_maf_get_group_leaf(&tree, 0, 1, 1, 0) != rr95_maf_get_group_leaf(&tree, 1, 0, 1, 0));
+    REQUIRE(!rr95_maf_get_entry(&tree, 2, 0) && !rr95_maf_get_entry(&tree, 0, 2));
+    REQUIRE(!rr95_maf_get_leaf(&tree, 1, 1, 2) && !rr95_maf_get_group_leaf(&tree, 1, 1, 2, 0));
+    REQUIRE(!rr95_maf_get_group_leaf(&tree, 1, 1, 0, 2) && !rr95_maf_get_group_leaf_item(&tree, 1, 1, 1, 1, 2));
+    rr95_maf_destroy_tree(&tree);
+    free_high_memory(image);
+}
+
 int main(void)
 {
     decode_fixture_tests();
     shared_array_tests();
     invalid_tree_tests();
     lookup_tests();
+    group_leaf_tests();
     puts("MAF fixed-width offset trees decode into native pointer arrays safely.");
     return 0;
 }

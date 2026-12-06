@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "../src/compat/maf_family_native.h"
+#include "maf_lookup_fixture.h"
 
 #if defined(_WIN64)
 #include <windows.h>
@@ -103,10 +104,53 @@ static void bound_slot_tests(void)
     REQUIRE(!rr95_maf_root_entry(0));
 }
 
+static void *nested(void *array, unsigned path, unsigned first, unsigned last)
+{
+    unsigned level;
+    for (level = first; level <= last; ++level)
+        array = rr95_maf_array_get((const RR95MafArray *)array, maf_lookup_index(path, level));
+    return array;
+}
+
+static void group_leaf_tests(void)
+{
+    static unsigned char image[MAF_LOOKUP_BYTES];
+    RR95MafFamily family = {0};
+    unsigned path;
+
+    maf_lookup_make(image);
+    REQUIRE(rr95_maf_family_bind(&family, image, sizeof image) == RR95_MAF_DECODE_OK);
+    REQUIRE(rr95_maf_bind_bank(1, image, sizeof image));
+    for (path = 0; path < MAF_LOOKUP_PATHS; ++path) {
+        unsigned t = maf_lookup_index(path, 0), e = maf_lookup_index(path, 1), g = maf_lookup_index(path, 2);
+        unsigned l = maf_lookup_index(path, 3), i = maf_lookup_index(path, 4);
+        unsigned char *chunk = image + maf_lookup_chunk(path);
+        void *entry = rr95_maf_family_get_entry(&family, t, e);
+        REQUIRE(entry && entry == nested(family.tree.root, path, 0, 1));
+        REQUIRE(nested(entry, path, 2, 4) == chunk && maf_lookup_get(chunk, 4) == maf_lookup_marker(path));
+        REQUIRE(nested(rr95_maf_family_get_leaf(&family, t, e, g), path, 3, 4) == chunk);
+        REQUIRE(nested(rr95_maf_family_get_group_leaf(&family, t, e, g, l), path, 4, 4) == chunk);
+        REQUIRE(rr95_maf_family_get_group_leaf_item(&family, t, e, g, l, i) == chunk);
+        REQUIRE(nested(rr95_maf_bank_entry(1, t, e), path, 2, 4) == chunk);
+        REQUIRE(nested(rr95_maf_bank_leaf(1, t, e, g), path, 3, 4) == chunk);
+        REQUIRE(nested(rr95_maf_bank_group_leaf(1, t, e, g, l), path, 4, 4) == chunk);
+        REQUIRE(rr95_maf_bank_group_leaf_item(1, t, e, g, l, i) == chunk);
+    }
+    REQUIRE(rr95_maf_family_get_group_leaf(&family, 1, 1, 0, 1) != rr95_maf_family_get_group_leaf(&family, 1, 1, 1, 0));
+    REQUIRE(rr95_maf_bank_group_leaf(1, 0, 1, 0, 1) != rr95_maf_bank_group_leaf(1, 0, 1, 1, 0));
+    REQUIRE(!rr95_maf_family_get_group_leaf(&family, 0, 1, 2, 0) && !rr95_maf_family_get_group_leaf(&family, 0, 1, 0, 2));
+    REQUIRE(!rr95_maf_bank_group_leaf(1, 1, 0, 2, 0) && !rr95_maf_bank_group_leaf(1, 1, 0, 0, 2));
+    REQUIRE(!rr95_maf_bank_group_leaf_item(1, 1, 0, 1, 1, 2) && !rr95_maf_bank_entry(1, 2, 0));
+    rr95_maf_drop_bank(1);
+    REQUIRE(!rr95_maf_bank_group_leaf(1, 0, 0, 0, 0));
+    rr95_maf_family_destroy(&family);
+}
+
 int main(void)
 {
     family_view_tests();
     bound_slot_tests();
+    group_leaf_tests();
     puts("MAF family bindings preserve serialized offsets and reject unsafe fixups.");
     return 0;
 }

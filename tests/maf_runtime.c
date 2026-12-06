@@ -23,10 +23,11 @@
 
 enum { STORED = 1, COMPRESSED, TOO_LARGE, UNPORTED, BAD_CRC, BAD_TREE, SPRITES, NEXT_SPRITES,
        BAD_SPRITES, CEL_FAMILY, BAD_CEL, ROOT_FAMILY };
-enum { FAMILY_BYTES = 192, SPRITE_BYTES = FAMILY_BYTES + PGLC_TEST_BYTES,
+enum { TABLES = 5, FAMILY_BYTES = 656, SPRITE_BYTES = FAMILY_BYTES + PGLC_TEST_BYTES,
        CEL_FAMILY_BYTES = FAMILY_BYTES + CEL_TEST_CAPACITY,
        FAM_TAG = 0x46414d20, ANIM = 0x414e494d, PLUT = 0x504c5554,
        OFST = 0x4f465354, FORM = 0x464f524d, OFSS = 0x4f465353 };
+static struct { unsigned next, tables[TABLES], chunks[TABLES][16]; } layout;
 static char path[MAX_PATH];
 static struct ResidencyChunk course = {.bStreamCount = 3};
 static unsigned pool_live;
@@ -117,42 +118,60 @@ static void put32(BYTE *out, size_t offset, DWORD value)
     for (i = 0; i < 4; ++i) out[offset + i] = (BYTE)(value >> (i * 8));
 }
 
-static DWORD marker(int family, unsigned table) { return (DWORD)family * 100 + table; }
+static DWORD marker(int family, unsigned table, unsigned path) { return (DWORD)family * 1000 + table * 100 + path; }
 static void link_at(BYTE *image, unsigned array, unsigned index, unsigned child)
 {
     put32(image, array + 4 * (index + 1), child - array);
 }
 
+static unsigned place(unsigned bytes)
+{
+    unsigned offset = layout.next;
+    layout.next += bytes;
+    REQUIRE(layout.next <= FAMILY_BYTES);
+    return offset;
+}
+
+/* Every table level has two children; each path ends in its own marked chunk. */
+static unsigned make_branch(BYTE *image, int family, unsigned table, unsigned depth, unsigned path)
+{
+    static const DWORD tags[TABLES] = {ANIM, PLUT, OFST, FORM, FORM};
+    static const unsigned bytes[TABLES] = {8, 16, 16, 8, 8};
+    unsigned offset, i;
+    if (!depth) {
+        offset = place(bytes[table]);
+        put32(image, offset, table == 3 && !path && family == UNPORTED ? OFSS : tags[table]);
+        if (table == 2) put32(image, offset + 4, 12);
+        put32(image, offset + bytes[table] - 4, marker(family, table, path));
+        layout.chunks[table][path] = offset;
+        return offset;
+    }
+    offset = place(12);
+    put32(image, offset, 2);
+    for (i = 0; i < 2; ++i) link_at(image, offset, i, make_branch(image, family, table, depth - 1, path * 2 + i));
+    return offset;
+}
+
 static void make_family(BYTE *image, int family)
 {
-    static const unsigned children[] = {112, 128, 64, 72, 88};
+    static const unsigned depths[TABLES] = {1, 1, 2, 3, 4};
     unsigned table;
-    put32(image, 0, 5);
-    for (table = 0; table < 5; ++table) {
-        unsigned offset = 24 + 8 * table;
-        link_at(image, 0, table, offset);
-        put32(image, offset, 1);
-        link_at(image, offset, 0, children[table]);
+    layout.next = 0;
+    place(4 + 4 * TABLES);
+    put32(image, 0, TABLES);
+    for (table = 0; table < TABLES; ++table) {
+        layout.tables[table] = make_branch(image, family, table, depths[table], 0);
+        link_at(image, 0, table, layout.tables[table]);
     }
-    put32(image, 64, 1); link_at(image, 64, 0, 144);
-    put32(image, 72, 1); link_at(image, 72, 0, 80);
-    put32(image, 80, 1); link_at(image, 80, 0, 160);
-    put32(image, 88, 1); link_at(image, 88, 0, 96);
-    put32(image, 96, 1); link_at(image, 96, 0, 104);
-    put32(image, 104, 1); link_at(image, 104, 0, 176);
-    put32(image, 112, ANIM); put32(image, 116, marker(family, 0));
-    put32(image, 128, PLUT); put32(image, 140, marker(family, 1));
-    put32(image, 144, OFST); put32(image, 148, 12); put32(image, 156, marker(family, 2));
-    put32(image, 160, family == UNPORTED ? OFSS : FORM); put32(image, 164, marker(family, 3));
-    put32(image, 176, FORM); put32(image, 180, marker(family, 4));
     if (family == BAD_TREE) put32(image, 4, 0xffffffffu);
     if (family >= SPRITES && family <= BAD_SPRITES) {
-        link_at(image, 32, 0, FAMILY_BYTES);
+        link_at(image, layout.tables[1], 0, FAMILY_BYTES);
         pglc_test_make(image + FAMILY_BYTES, PGLC_TEST_GRID, (BYTE)(10 * family));
         if (family == BAD_SPRITES) put32(image, FAMILY_BYTES + PGLC_TEST_CELL0 + 0x38, 4);
     } else if (family == CEL_FAMILY || family == BAD_CEL) {
-        link_at(image, 24, 0, FAMILY_BYTES);
-        put32(image, 128, OFST); put32(image, 132, FAMILY_BYTES - 128);
+        unsigned palette = layout.chunks[1][0];
+        link_at(image, layout.tables[0], 0, FAMILY_BYTES);
+        put32(image, palette, OFST); put32(image, palette + 4, FAMILY_BYTES - palette);
         cel_test_make(image + FAMILY_BYTES, CEL_TEST_RRPD, 32, 90);
         if (family == BAD_CEL) put32(image, FAMILY_BYTES + CEL_TEST_CCB_BYTES + 8, 33);
     }
@@ -176,7 +195,7 @@ static void make_archive(void)
         BYTE image[SPRITE_BYTES] = {0};
         DWORD size = family >= SPRITES && family <= BAD_SPRITES ? sizeof(image) :
                      family == CEL_FAMILY || family == BAD_CEL ? CEL_FAMILY_BYTES :
-                     family == TOO_LARGE ? 256 : FAMILY_BYTES;
+                     family == TOO_LARGE ? FAMILY_BYTES + 64 : FAMILY_BYTES;
         DWORD packed = size;
         make_family(image, family);
         if (family == COMPRESSED || family == BAD_CRC || family == NEXT_SPRITES) {
@@ -195,31 +214,59 @@ static void make_archive(void)
     REQUIRE(file && fwrite(wire, 1, sizeof(wire), file) == sizeof(wire) && !fclose(file));
 }
 
+static DWORD *at(BYTE *base, unsigned table, unsigned path)
+{
+    return (DWORD *)(base + layout.chunks[table][path] + (table == 1 || table == 2 ? 12 : 0));
+}
+
 static DWORD *check_bank(unsigned bank, int family)
 {
     DWORD packed = bank << MAF_ENTRY_BANK_SHIFT;
-    DWORD *entry = GetMafEntry(packed, 0), *palette = GetMafEntry(packed, 1);
-    DWORD *leaf = GetMafLeaf(packed, 2, 0), *group = GetMafGroupLeaf(packed, 3, 0, 0);
-    DWORD *item = GetMafGroupLeafItem(packed, 4, 0, 0, 0);
-    REQUIRE(entry && entry[0] == ANIM && entry[1] == marker(family, 0));
-    REQUIRE(palette && *palette == marker(family, 1));
-    REQUIRE(leaf && *leaf == marker(family, 2));
-    REQUIRE(group && group[0] == FORM && group[1] == marker(family, 3));
-    REQUIRE(item && item[0] == FORM && item[1] == marker(family, 4));
-    REQUIRE(!GetMafEntry(packed | 1, 0) && !GetMafLeaf(packed, 2, 1));
-    REQUIRE(!GetMafGroupLeaf(packed, 3, 1, 0) && !GetMafGroupLeafItem(packed, 4, 0, 0, 1));
+    DWORD *first = GetMafEntry(packed, 0);
+    BYTE *base;
+    unsigned entry, group, leaf, item;
+    REQUIRE(first);
+    base = (BYTE *)first - layout.chunks[0][0];
+    for (entry = 0; entry < 2; ++entry) {
+        DWORD *anim = GetMafEntry(packed | entry, 0), *palette = GetMafEntry(packed | entry, 1);
+        REQUIRE(anim == at(base, 0, entry) && anim[0] == ANIM && anim[1] == marker(family, 0, entry));
+        REQUIRE(palette == at(base, 1, entry) && *palette == marker(family, 1, entry));
+        for (leaf = 0; leaf < 2; ++leaf) {
+            DWORD *offset = GetMafLeaf(packed | entry, 2, leaf);
+            REQUIRE(offset == at(base, 2, entry * 2 + leaf) && *offset == marker(family, 2, entry * 2 + leaf));
+        }
+        for (group = 0; group < 2; ++group) {
+            for (leaf = 0; leaf < 2; ++leaf) {
+                unsigned path = (entry * 2 + group) * 2 + leaf;
+                DWORD *form = GetMafGroupLeaf(packed | entry, 3, group, leaf);
+                REQUIRE(form == at(base, 3, path) && form[0] == FORM && form[1] == marker(family, 3, path));
+                for (item = 0; item < 2; ++item) {
+                    DWORD *last = GetMafGroupLeafItem(packed | entry, 4, group, leaf, item);
+                    REQUIRE(last == at(base, 4, path * 2 + item) && last[0] == FORM &&
+                            last[1] == marker(family, 4, path * 2 + item));
+                }
+            }
+        }
+        REQUIRE(!GetMafLeaf(packed | entry, 2, 2) && !GetMafGroupLeaf(packed | entry, 3, 2, 0));
+        REQUIRE(!GetMafGroupLeaf(packed | entry, 3, 0, 2) && !GetMafGroupLeafItem(packed | entry, 4, 2, 0, 0));
+        REQUIRE(!GetMafGroupLeafItem(packed | entry, 4, 0, 2, 0) && !GetMafGroupLeafItem(packed | entry, 4, 0, 0, 2));
+    }
+    REQUIRE(!GetMafEntry(packed | 2, 0) && !GetMafEntry(packed, TABLES));
 #if defined(_WIN64)
-    REQUIRE((uintptr_t)entry > UINT32_MAX && (uintptr_t)item > UINT32_MAX);
-    REQUIRE(entry[-28] == 5 && entry[-27] == 24); /* The bank still stores wire offsets. */
+    REQUIRE((uintptr_t)first > UINT32_MAX);
+    /* The bank still stores wire offsets. */
+    REQUIRE(*(DWORD *)base == TABLES && ((DWORD *)base)[1] == layout.tables[0]);
     REQUIRE(rr95_maf_resident_family(bank) == family);
 #endif
-    return entry;
+    return first;
 }
 
 static DWORD *check_root(void)
 {
     DWORD *root = GetRootFamilyEntry(0);
-    REQUIRE(root && *root == marker(ROOT_FAMILY, 1) && !GetRootFamilyEntry(1));
+    REQUIRE(root && *root == marker(ROOT_FAMILY, 1, 0));
+    REQUIRE(GetRootFamilyEntry(1) == at((BYTE *)root - layout.chunks[1][0] - 12, 1, 1));
+    REQUIRE(*(DWORD *)GetRootFamilyEntry(1) == marker(ROOT_FAMILY, 1, 1) && !GetRootFamilyEntry(2));
 #if defined(_WIN64)
     REQUIRE((uintptr_t)root > UINT32_MAX);
 #endif
