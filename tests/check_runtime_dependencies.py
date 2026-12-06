@@ -2,6 +2,7 @@
 """Audit PE imports and run the game or tests without compiler DLLs or compiler PATH."""
 
 import argparse
+import ctypes
 import os
 from pathlib import Path
 import shutil
@@ -18,6 +19,20 @@ SETTINGS_FILE_TESTS = {
     "rr95_options_shadow_tests.exe": "options-shadow.ini",
     "rr95_race_pause_tests.exe": "race-pause.ini",
 }
+SEM_FAILCRITICALERRORS = 0x0001
+SEM_NOGPFAULTERRORBOX = 0x0002
+SEM_NOOPENFILEERRORBOX = 0x8000
+
+
+def quiet_error_mode():
+    if os.name == "nt":
+        kernel32 = ctypes.WinDLL("kernel32")
+        kernel32.SetErrorMode(kernel32.GetErrorMode() | SEM_FAILCRITICALERRORS
+                              | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX)
+
+
+def exit_status(code):
+    return f"{code:#010x}" if code >= 0x80000000 else str(code)
 
 
 def report_imports(binaries, objdump, arch=None):
@@ -47,7 +62,7 @@ def check_player(directory, objdump, arch):
                                 capture_output=True, text=True, timeout=30)
         output = result.stdout + result.stderr
         if result.returncode or "usage: rr95 " not in output:
-            raise RuntimeError(f"Clean-folder rr95.exe --help failed ({result.returncode}):\n{output}")
+            raise RuntimeError(f"Clean-folder rr95.exe --help failed ({exit_status(result.returncode)}):\n{output}")
     print(f"{arch} player starts in a clean folder without compiler runtime DLLs.")
 
 
@@ -95,7 +110,7 @@ def check_package(directory, objdump, executables, language_fixtures=None, mp4_f
             result = subprocess.run(command, cwd=isolated, env=environment,
                                     capture_output=True, text=True, timeout=120)
             if result.returncode:
-                raise RuntimeError(f"isolated {name} failed ({result.returncode}):\n{result.stdout}{result.stderr}")
+                raise RuntimeError(f"isolated {name} failed ({exit_status(result.returncode)}):\n{result.stdout}{result.stderr}")
             print(f"Clean-folder run: {name}: {result.stdout.strip()}", flush=True)
     print("PE imports and clean-folder runs require no MinGW runtime DLLs.")
 
@@ -114,6 +129,7 @@ def main():
     args = parser.parse_args()
     if args.player and args.arch is None:
         parser.error("--player requires --arch")
+    quiet_error_mode()
     try:
         if args.player:
             check_player(args.bin, args.objdump, args.arch)
