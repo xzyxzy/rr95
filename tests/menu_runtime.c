@@ -311,7 +311,8 @@ char *__fastcall GetResultScreenArtName(int old, int screen, UINT art)
 { (void)old; (void)screen; (void)art; return NULL; }
 void __fastcall RestoreBackBuffer(const char *art, LPDIRECTDRAWSURFACE surface)
 { (void)art; (void)surface; }
-void __fastcall RefreshDialogFocus(HWND window) { if (window) SetFocus(window); }
+static HWND refreshed_focus;
+void __fastcall RefreshDialogFocus(HWND window) { refreshed_focus = window; if (window && IsWindow(window)) SetFocus(window); }
 void RefreshDialogMessage(void) {}
 void __fastcall HandleDialogKeyboard(HWND window, UINT message, WPARAM key)
 { (void)window; (void)message; (void)key; }
@@ -386,12 +387,18 @@ static void test_quick_chat_cursor(void)
     memset(roster, 0xc5, sizeof roster);
     memcpy(g_abSessionRoster, roster, sizeof roster);
 
+    HWND windows[3] = {g_quickChatControls[0].hWnd, selected->hWnd, editor->hWnd};
+    g_quickChatControls[0].hWnd = (HWND)(uintptr_t)0x5000;
+    selected->hWnd = (HWND)(uintptr_t)0x5003;
+    editor->hWnd = (HWND)(uintptr_t)0x500d;
     CHECK(!EditChatMessage(selected));
-    CHECK(!selected->bEnabled && editor->bEnabled);
+    CHECK(!selected->bEnabled && editor->bEnabled && refreshed_focus == editor->hWnd);
     editor->dwDrawFlags = VK_ESCAPE;
     CHECK(!SaveChatMessage(editor));
     CHECK(selected->bEnabled && !editor->bEnabled && editor->dwCtrlId == edit_id);
+    CHECK(refreshed_focus == selected->hWnd);
     CHECK(!memcmp(g_abSessionRoster, roster, unchanged));
+    g_quickChatControls[0].hWnd = windows[0]; selected->hWnd = windows[1]; editor->hWnd = windows[2];
 }
 
 void __stdcall CaptureScreen(void) {}

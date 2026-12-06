@@ -163,6 +163,7 @@ static void __fastcall leave(struct Entity *entity, int reason)
 }
 static void __fastcall collide(struct Entity *entity) { REQUIRE(entity == callback_entity); ++collide_calls; }
 void __fastcall ScheduleEntityPoolReturn(struct Entity *entity) { REQUIRE(entity == callback_entity); ++retire_calls; }
+static void __fastcall traffic_collide(struct Entity *entity) { (void)entity; REQUIRE(0); }
 
 static EntityTemplate make_template(void)
 {
@@ -588,12 +589,12 @@ int main(void)
     /* A traffic row updates only its six fields, preserving the following
      * template scalar pair despite native callback alignment. */
     {
-        RR95TrafficTuning row = {-100, 64, 123, 192, 1800, collide};
+        RR95TrafficTuning row = {-100, 64, 123, 192, 1800, traffic_collide};
         EntityTemplate before = fixture->source;
         rr95_apply_traffic_tuning(&fixture->source, &row);
         REQUIRE(fixture->source.nHalfWidth == -100 && fixture->source.nHalfHeight == 123);
         REQUIRE(fixture->source.nHalfLength == 64 && fixture->source.nImpulseScale == 192);
-        REQUIRE(fixture->source.nMass == 1800 && fixture->source.pfnCollide == collide);
+        REQUIRE(fixture->source.nMass == 1800 && fixture->source.pfnCollide == traffic_collide);
         REQUIRE(fixture->source.nGrip == before.nGrip && fixture->source.pfnMove == before.pfnMove);
         REQUIRE(!memcmp(fixture->source.adwUnusedTuning, before.adwUnusedTuning, sizeof(before.adwUnusedTuning)));
     }

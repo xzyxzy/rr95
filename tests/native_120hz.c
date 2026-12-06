@@ -851,8 +851,10 @@ static void test_collision_bank_lifetime(void)
     g_nCameraZ += 0x8000;
     prepare_collision_metadata(tile);
     CHECK(tile->scenery.bBoxCount == 1 && tile->scenery.pBoxes[0] == -4096);
+    CHECK(tile->scenery.pFrameData && tile->scenery.dwFrameFlags == 0x4000);
     rr95_native120_reset();
     CHECK(!tile->scenery.bBoxCount && !tile->scenery.pBoxes && !tile->aHazard[0].pBoxes);
+    CHECK(!tile->scenery.pFrameData);
 }
 
 static void test_bootstrap_flag_actor(void)

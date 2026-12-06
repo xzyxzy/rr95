@@ -220,6 +220,7 @@ static void runtime_tests(const char *folder)
     rr95_ps1_engines_service(); rr95_ps1_engines_service(); CHECK(voices[0].program == 4 && voices[0].tone->mode == 4);
     tile.bShape = 0;
     UpdatePlayerAudioEvents(); CHECK(!g_bPlayerInTunnel);
+    rr95_ps1_engines_service(); rr95_ps1_engines_service(); CHECK(voices[0].program == 1);
     g_adwRaceMixLevels[1] = g_adwRaceMixLevels[7] = 1;
     rr95_ps1_engines_service(); rr95_ps1_engines_service();
     CHECK(!voices[0].active && !voices[1].active && !voices[2].active);
@@ -231,6 +232,19 @@ static void runtime_tests(const char *folder)
     g_bSwapSpeakers = 1;
     rr95_ps1_engines_service(); rr95_ps1_engines_service(); CHECK(voices[0].gain[1] > voices[0].gain[0]);
     g_bSwapSpeakers = 0; player.nLane = 0;
+    {
+        struct RingSegment gap_next = {.nBranchGap = 2000}, gap = {.pNext = &gap_next, .nBranchGap = 2000};
+        struct RoadTile branch = {.pSegment = &gap, .bLaneFlags = 1};
+        unsigned camera_index = TILE_RING_INDEX(g_nCameraZ);
+        g_pSegmentTable[camera_index] = &gap;
+        first = (struct Entity *)&bike; bike.pTile = (BYTE *)&branch; tile.bLaneFlags = 2;
+        rr95_ps1_engines_service(); rr95_ps1_engines_service();
+        CHECK(voices[1].active && voices[1].gain[0] * 3 < voices[1].gain[1] * 2);
+        branch.bLaneFlags = 3; tile.bLaneFlags = 3;
+        rr95_ps1_engines_service(); rr95_ps1_engines_service();
+        CHECK(voices[1].active && voices[1].gain[0] * 3 > voices[1].gain[1] * 2);
+        first = NULL; bike.pTile = (BYTE *)&tile; g_pSegmentTable[camera_index] = NULL;
+    }
     rr95_ps1_engines_begin(); rr95_ps1_engines_service(); rr_mixer_mix(test_mixer, pcm, 4096);
     rr95_ps1_engines_begin(); rr95_ps1_engines_service();
     for (unsigned at = 0; at < 4096;) {

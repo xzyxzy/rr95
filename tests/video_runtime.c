@@ -15,7 +15,7 @@ int g_dwVideoMode, g_nVideoDriverOpen, g_nVideoPlayStarted, g_nVideoDestTopOffse
 char **g_pLocaleStrings;
 DWORD g_aMixerRows[MIXER_ROW_COUNT][6];
 static const char clip[] = "Videos/Start.AVI";
-static unsigned step;
+static unsigned step, audio_off;
 
 void __cdecl ShowErrorMessage(const char *title, const char *message, ...)
 {
@@ -36,6 +36,12 @@ static MCIERROR WINAPI shim_mciSendCommandA(MCIDEVICEID id, UINT command, DWORD_
 #if defined(_WIN64)
     REQUIRE(parameter > UINT32_MAX);
 #endif
+    if (command == MCI_SET) {
+        const MCI_SET_PARMS *set = (const MCI_SET_PARMS *)parameter;
+        REQUIRE(id == 2 && step == 7 && flags == (MCI_SET_AUDIO | MCI_SET_OFF) && set->dwAudio == MCI_SET_AUDIO_ALL);
+        ++audio_off;
+        return 0;
+    }
     switch (step++) {
     case 0: {
         MCI_DGV_OPEN_PARMSA *open = (MCI_DGV_OPEN_PARMSA *)parameter;
@@ -95,15 +101,25 @@ SHIM_IMPORT(mciGetDeviceIDA, 4);
 
 int main(void)
 {
+    unsigned row;
 #if defined(_WIN64)
     g_hVideoWindow = (HWND)(uintptr_t)UINT64_C(0x241000078);
 #else
     g_hVideoWindow = (HWND)(uintptr_t)0x41000078;
 #endif
     REQUIRE(!PlayVideoSequence(clip, VIDEO_FULLSCREEN));
-    REQUIRE(step == 8 && g_nVideoDriverOpen && g_nVideoPlayStarted && g_nVideoDestTopOffset == 20);
+    REQUIRE(step == 8 && g_nVideoDriverOpen && g_nVideoPlayStarted && g_nVideoDestTopOffset == 20 && !audio_off);
     ShutdownVideoSystem();
     REQUIRE(step == 11 && !g_nVideoDriverOpen && !g_nVideoPlayStarted);
+    for (row = 0; row < 2; ++row) {
+        step = 0;
+        g_aMixerRows[row][5] = 1;
+        REQUIRE(!PlayVideoSequence(clip, VIDEO_FULLSCREEN));
+        REQUIRE(step == 8 && audio_off == row + 1 && g_nVideoPlayStarted);
+        ShutdownVideoSystem();
+        REQUIRE(step == 11 && !g_nVideoDriverOpen && !g_nVideoPlayStarted);
+        g_aMixerRows[row][5] = 0;
+    }
     puts("Game MCI parameters, notification token and lifecycle passed.");
     return 0;
 }
