@@ -60,9 +60,13 @@ struct Entity *__fastcall AllocateEntity(ObjList *, EntityTemplate *, int, int, 
 struct Entity *__fastcall CreateEntity(ObjList *, EntityTemplate *, int, int, struct RoadTile *);
 void UpdateRenderList(void);
 
+int g_nTrackPosition, g_nRenderFarClip, g_nTrackScrollBase;
+void __fastcall UpdateEntity(struct Entity *entity, int frame, char cull);
+
 static struct Allocation { BYTE *base, *address; unsigned bytes; } allocations[48];
-static unsigned serial, live, nearest_calls, height_calls;
+static unsigned serial, live, nearest_calls, height_calls, retire_calls;
 static unsigned draw_calls, update_calls, move_calls, leave_calls, collide_calls, forget_calls;
+static unsigned detail_kind = 0x10204080;
 static struct Entity *callback_entity;
 static struct RoadTile *callback_tile;
 static void *draw_context;
@@ -72,7 +76,7 @@ static bool full_rate;
 int rr95_visible_cap(void) { return sizeof(rr95_visible_entities) / sizeof(rr95_visible_entities[0]); }
 bool rr95_race_detail_full_rate(unsigned kind)
 {
-    REQUIRE(kind == 0x10204080);
+    REQUIRE(kind == detail_kind);
     return full_rate;
 }
 void rr95_native120_forget(void *entity)
@@ -155,6 +159,7 @@ static void __fastcall leave(struct Entity *entity, int reason)
     ++leave_calls;
 }
 static void __fastcall collide(struct Entity *entity) { REQUIRE(entity == callback_entity); ++collide_calls; }
+void __fastcall ScheduleEntityPoolReturn(struct Entity *entity) { REQUIRE(entity == callback_entity); ++retire_calls; }
 
 static EntityTemplate make_template(void)
 {
@@ -407,6 +412,53 @@ static void motion_readers(void)
     PoolFree(traffic); PoolFree(entity);
 }
 
+static void racer_schedule(void)
+{
+    static const int distances[] = {0, 1, 3, 4, 10, 40, -2, -3, -9, -40};
+    enum { RACER_KIND = 0x04, STEPS = sizeof(distances) / sizeof(distances[0]) };
+    struct RingSegment segment = {0};
+    struct Entity *entity = (struct Entity *)PoolAlloc(sizeof(*entity));
+    struct RoadTile *tile = NULL;
+    unsigned moves = move_calls, i;
+#if defined(_WIN64)
+    uintptr_t high;
+    for (high = 3; high < 64 && !tile; ++high) {
+        tile = VirtualAlloc((void *)(high << 32), sizeof(*tile), MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+    }
+    REQUIRE(tile && !(DWORD)(uintptr_t)tile);
+#else
+    tile = calloc(1, sizeof(*tile));
+    REQUIRE(tile);
+#endif
+    tile->pSegment = &segment;
+    segment.nPosition = g_nTrackPosition = 0x40000;
+    entity->dwKind = RACER_KIND;
+    entity->pfnMove = move;
+    entity->pTile = (BYTE *)tile;
+    callback_entity = entity;
+    detail_kind = RACER_KIND;
+    for (i = 0; i < STEPS; ++i) {
+        int distance = distances[i], expected = 1;
+        if (distance > 3) expected = (distance + 1) / 4 + 1;
+        else if (distance < -2) expected = (-2 - distance) / 4 + 1;
+        if (expected > 8) expected = 8;
+        entity->nZ = g_nTrackPosition + distance * 256;
+        UpdateEntity(entity, 1000 + (int)i, 0);
+        REQUIRE(entity->nInterval == expected && entity->nWakeFrame == 1000 + (int)i + expected);
+    }
+    entity->pTile = NULL;
+    UpdateEntity(entity, 2000, 0);
+    REQUIRE(entity->nInterval == 30 && entity->nWakeFrame == 2030);
+    REQUIRE(move_calls == moves + STEPS + 1 && !retire_calls);
+    detail_kind = 0x10204080;
+#if defined(_WIN64)
+    REQUIRE(VirtualFree(tile, 0, MEM_RELEASE));
+#else
+    free(tile);
+#endif
+    PoolFree(entity);
+}
+
 int main(void)
 {
     struct Fixture {
@@ -479,6 +531,7 @@ int main(void)
     FreeListIfEmpty(g_pEntityList); g_pEntityList = NULL;
     hazard_animation(fixture->cans, fixture->anim);
     motion_readers();
+    racer_schedule();
     PoolFree(fixture);
     REQUIRE(!live);
     printf("Entity callbacks, snapshots, 128 hazard table combinations and 1024 collisions passed (%u-bit pointers).\n", (unsigned)(8 * sizeof(void *)));

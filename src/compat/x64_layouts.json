@@ -1216,6 +1216,11 @@
         "old": "sizeof(EntityTemplate) == 0x68",
         "new": "sizeof(EntityTemplate) == 0x88",
         "count": 1
+      },
+      {
+        "old": "if (!(DWORD)pEntity->pTile)",
+        "new": "if (!pEntity->pTile)",
+        "count": 1
       }
     ]
   },
