@@ -128,11 +128,13 @@ bool rr_rrm_decode(uint8_t *file, size_t bytes, uint8_t **mp3, size_t *mp3_bytes
 }
 
 struct RRRRMStream {
-    FILE *file;
+    FILE* file;
     uint32_t bytes, position, checksum;
     uint64_t seed, state, word, bytes_read;
-    bool failed;
+    long data_offset;   /* RR_RRM_HEADER_BYTES, or 0 for plain files */
+    bool failed, plain;
 };
+
 
 /* Powers of the linear XOR transition let even a tail probe seek without
  * unscrambling every earlier byte. The v1 file format stays unchanged. */
@@ -209,16 +211,17 @@ void rr_rrm_stream_close(RRRRMStream *stream)
     if (stream) { fclose(stream->file); free(stream); }
 }
 
-bool rr_rrm_stream_seek(RRRRMStream *stream, int64_t offset, int origin)
+bool rr_rrm_stream_seek(RRRRMStream* stream, int64_t offset, int origin)
 {
     if (!stream) return false;
     int64_t base = origin == SEEK_SET ? 0 : origin == SEEK_CUR ? (int64_t)stream->position :
-                   origin == SEEK_END ? (int64_t)stream->bytes : -1;
-    if (base < 0 || offset < -base || offset > (int64_t)stream->bytes - base) return false;
+        origin == SEEK_END ? (int64_t)stream->bytes : -1;
+    if (base < 0 || offset < -base || offset >(int64_t)stream->bytes - base) return false;
     uint32_t position = (uint32_t)(base + offset);
-    if (position == stream->position) return true;
-    if (fseek(stream->file, RR_RRM_HEADER_BYTES + (long)position, SEEK_SET)) { stream->failed = true; return false; }
+    if (!stream->plain && position == stream->position) return true;
+    if (fseek(stream->file, stream->data_offset + (long)position, SEEK_SET)) { stream->failed = true; return false; }
     stream->position = position;
+    if (stream->plain) return true;
     stream->state = jump_state(stream->seed, position / 8);
     stream->word = 0;
     if (position & 7) {
@@ -233,9 +236,11 @@ size_t rr_rrm_stream_read(RRRRMStream *stream, void *out, size_t bytes)
     if (!stream || stream->failed) return 0;
     if (bytes > stream->bytes - stream->position) bytes = stream->bytes - stream->position;
     if (!out) return rr_rrm_stream_seek(stream, (int64_t)bytes, SEEK_CUR) ? bytes : 0;
+    if (stream->plain && fseek(stream->file, (long)stream->position, SEEK_SET)) { stream->failed = true; return 0; }
     size_t read = fread(out, 1, bytes, stream->file);
     stream->bytes_read += read;
-    if (read != bytes) stream->failed = true;
+    if (read != bytes) { fprintf(stderr, "RRM short read: want %zu got %zu pos %u/%u ftell %ld\n", bytes, read, stream->position, stream->bytes, ftell(stream->file)); }
+    if (stream->plain) { stream->position += (uint32_t)read; return read; }
     uint8_t *data = out;
     for (size_t i = 0; i < read; ++i, ++stream->position) {
         if (!(stream->position & 7)) {
@@ -258,6 +263,7 @@ bool rr_rrm_stream_failed(const RRRRMStream *stream) { return !stream || stream-
 
 bool rr_rrm_stream_validate(RRRRMStream *stream, char *error, size_t error_size)
 {
+    if (stream->plain) return true;
     if (!stream || !rr_rrm_stream_seek(stream, 0, SEEK_SET)) return fail(error, error_size, "cannot read track");
     uint8_t buffer[16384];
     uint32_t table[256], crc = 0xffffffffu;
@@ -269,4 +275,30 @@ bool rr_rrm_stream_validate(RRRRMStream *stream, char *error, size_t error_size)
     }
     if (!rr_rrm_stream_seek(stream, 0, SEEK_SET)) return fail(error, error_size, "cannot read track");
     return (crc ^ 0xffffffffu) == stream->checksum || fail(error, error_size, "RRM checksum failed");
+}
+
+RRRRMStream* rr_rrm_stream_open_plain(const char* path, char* error, size_t error_size)
+{
+    const char* problem = "cannot read track";
+    if (!path) { fail(error, error_size, problem); return NULL; }
+#ifdef _WIN32
+    FILE* file = _fsopen(path, "rb", _SH_DENYWR);
+#else
+    FILE* file = fopen(path, "rb");
+#endif
+    if (!file) { fail(error, error_size, "plain: fopen failed"); return NULL; }
+    long length = fseek(file, 0, SEEK_END) ? -1 : ftell(file);
+    if (length <= 0 || fseek(file, 0, SEEK_SET)) { problem = "plain: bad length or seek"; goto failed; }
+    if ((unsigned long)length > RR_PLAIN_MAX_BYTES) { problem = "MP3 file is too large"; goto failed; }
+    RRRRMStream* stream = calloc(1, sizeof * stream);
+    if (!stream) { problem = "out of memory"; goto failed; }
+    stream->file = file;
+    stream->bytes = (uint32_t)length;
+    stream->data_offset = RR_RRM_HEADER_BYTES;
+    stream->plain = true;
+    return stream;
+failed:
+    fclose(file);
+    fail(error, error_size, problem);
+    return NULL;
 }

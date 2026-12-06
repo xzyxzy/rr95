@@ -3,6 +3,13 @@
 /CMakeUserPresets.json
 /rr95.ini
 /rr95.ini.tmp
+/.vs
+/.github
 __pycache__/
 *.pyc
 /tools/artcompare/out/
+out/
+build/
+.tools/
+*.exe
+assets/rr95data/CUSTOM/

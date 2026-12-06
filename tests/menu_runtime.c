@@ -148,6 +148,7 @@ bool rr95_sound_mix_save(void)
 }
 static bool band_available = true;
 bool rr95_band_songs_available(void) { return band_available; }
+bool rr95_custom_songs_available(void) { return false; }
 bool rr95_race_music_select(int choice) { music_choice = choice; return true; }
 static int opponents = 14, start_place, fail_opponents;
 static bool opponents_on;

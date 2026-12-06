@@ -5,7 +5,11 @@
 #include <stddef.h>
 #include <stdint.h>
 
-enum { RR_RRM_HEADER_BYTES = 40, RR_RRM_MAX_BYTES = 64 * 1024 * 1024 };
+enum {
+    RR_RRM_HEADER_BYTES = 40,
+    RR_RRM_MAX_BYTES = 64 * 1024 * 1024,
+    RR_PLAIN_MAX_BYTES = 256 * 1024 * 1024
+};
 
 /* RRM is obfuscation, not encryption. Decoding restores the exact MP3 bytes. */
 bool rr_rrm_encode(const uint8_t *mp3, size_t bytes, uint64_t nonce,
@@ -25,5 +29,7 @@ uint32_t rr_rrm_stream_tell(const RRRRMStream *stream);
 uint64_t rr_rrm_stream_bytes_read(const RRRRMStream *stream);
 bool rr_rrm_stream_failed(const RRRRMStream *stream);
 bool rr_rrm_stream_validate(RRRRMStream *stream, char *error, size_t error_size);
+RRRRMStream* rr_rrm_stream_open_plain(const char* path, char* error, size_t error_size);
+
 
 #endif

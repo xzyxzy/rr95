@@ -29,5 +29,7 @@ size_t rr_mp3_stream_memory(const RRMP3Stream *stream);
 uint32_t rr_mp3_stream_wave_bytes(const RRMP3Stream *stream);
 size_t rr_mp3_stream_wave_read(RRMP3Stream *stream, void *out, size_t bytes);
 bool rr_mp3_stream_wave_seek(RRMP3Stream *stream, uint32_t position);
+bool rr_mp3_probe_file_plain(const char* path, RRSoundFormat* format, uint64_t* bytes_read, char* error, size_t error_size);
+RRMP3Stream* rr_mp3_stream_open_plain(const char* path, uint64_t known_frames, char* error, size_t error_size);
 
 #endif

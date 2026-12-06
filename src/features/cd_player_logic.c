@@ -77,8 +77,9 @@ static RRStatus put_number(RRSettingsKey *key, const char *name, uint32_t value,
 
 static int track_count(int disc)
 {
-    return disc == RR95_CD_BAND_DISC ? RR95_CD_BAND_TRACKS : !disc ? RR95_CD_PC_TRACKS :
-           disc > 0 && disc < RR95_CD_DISCS ? RR95_CD_COURSE_TRACKS : 0;
+    return disc == RR95_CD_BAND_DISC || disc == RR95_CD_CUSTOM_DISC ? RR95_CD_BAND_TRACKS :
+        !disc ? RR95_CD_PC_TRACKS :
+        disc > 0 && disc < RR95_CD_DISCS ? RR95_CD_COURSE_TRACKS : 0;
 }
 
 RRStatus rr95_cd_load_memory(RRSettingsKey *key, RRCdMemory *out)
@@ -233,6 +234,14 @@ static void lcd_glyph(RRCdMatrix dots, int x, int y, const uint8_t *bits, int wi
     for (int i = 0; i < width; ++i)
         for (int j = 0; j < 7; ++j)
             if (bits[i] & (1 << j)) dots[y + j][x + i] = ink;
+}
+
+const uint8_t* rr95_cd_font_glyph(unsigned c)
+{
+    static const char latin[] = "AAAAAAACEEEEIIIIDNOOOOOxOUUUUYTsaaaaaaaceeeeiiiidnooooo/ouuuuyty";
+    if (c >= 192) c = (uint8_t)latin[c - 192];
+    if (c < 32 || c >= 127) c = '?';
+    return lcd_font[c];
 }
 
 enum { LCD_FIRST_HOLD = 4, LCD_LAST_HOLD = 4, LCD_WRAP_SPACES = 3, LCD_PAGE_TICKS = 12 };

@@ -10,8 +10,8 @@
 static int failures;
 #define CHECK(x) do { if (!(x)) { fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #x); ++failures; } } while (0)
 
-enum { PC, TDO, BAND, PS1 };
-static const int order[RR95_CD_DISCS] = {PC, TDO, PS1, BAND};
+enum { PC, TDO, BAND, PS1, CUSTOM };
+static const int order[RR95_CD_DISCS] = {PC, TDO, PS1, BAND, CUSTOM};
 
 static void pad_map_tests(void)
 {
@@ -31,21 +31,34 @@ static void pad_map_tests(void)
 
 static void cycle_tests(void)
 {
-    bool all[RR95_CD_DISCS] = {true, true, true, true};
+    bool all[RR95_CD_DISCS] = { true, true, true, true, true };
     int at = PC, seen[8];
-    for (int i = 0; i < 8; ++i) seen[i] = at = rr95_cd_cycle(at, 1, all, order);
-    const int expected[8] = {TDO, PS1, BAND, PC, TDO, PS1, BAND, PC};
+
+    for (int i = 0; i < 8; ++i)
+        seen[i] = at = rr95_cd_cycle(at, 1, all, order);
+
+    const int expected[8] = {
+        TDO, PS1, BAND, CUSTOM, PC, TDO, PS1, BAND
+    };
+
     CHECK(!memcmp(seen, expected, sizeof seen));
-    CHECK(rr95_cd_cycle(PC, -1, all, order) == BAND && rr95_cd_cycle(BAND, -1, all, order) == PS1);
-    bool no_ps1[RR95_CD_DISCS] = {true, true, true, false};
+
+    CHECK(rr95_cd_cycle(PC, -1, all, order) == CUSTOM &&
+        rr95_cd_cycle(CUSTOM, -1, all, order) == BAND);
+
+    bool no_ps1[RR95_CD_DISCS] = { true, true, true, false, true };
     CHECK(rr95_cd_cycle(TDO, 1, no_ps1, order) == BAND);
     CHECK(rr95_cd_cycle(BAND, -1, no_ps1, order) == TDO);
-    bool only_pc[RR95_CD_DISCS] = {true, false, false, false};
+
+    bool only_pc[RR95_CD_DISCS] = { true, false, false, false, false };
     CHECK(rr95_cd_cycle(PC, 1, only_pc, order) == -1);
     CHECK(rr95_cd_cycle(BAND, 1, only_pc, order) == PC);
-    bool none[RR95_CD_DISCS] = {false, false, false, false};
+
+    bool none[RR95_CD_DISCS] = { false, false, false, false, false };
     CHECK(rr95_cd_cycle(PC, 1, none, order) == -1);
-    CHECK(rr95_cd_cycle(-1, 1, all, order) == PC && rr95_cd_cycle(-1, -1, all, order) == BAND);
+
+    CHECK(rr95_cd_cycle(-1, 1, all, order) == PC &&
+        rr95_cd_cycle(-1, -1, all, order) == CUSTOM);
 }
 
 static void song_tests(void)
@@ -481,7 +494,7 @@ static void memory_tests(const char *path)
     CHECK(rr95_cd_save_song(store, RR95_CD_BAND_DISC, 7, 123456) == RR_OK);
     CHECK(rr95_cd_save_order(store, 3, false) == RR_ERROR_ARGUMENT && rr95_cd_save_order(store, -1, false) == RR_ERROR_ARGUMENT);
     CHECK(rr95_cd_save_song(store, RR95_CD_BAND_DISC, 14, 0) == RR_ERROR_ARGUMENT);
-    CHECK(rr95_cd_save_song(store, 1, 5, 0) == RR_ERROR_ARGUMENT && rr95_cd_save_song(store, 4, 0, 0) == RR_ERROR_ARGUMENT);
+    CHECK(rr95_cd_save_song(store, 1, 5, 0) == RR_ERROR_ARGUMENT && rr95_cd_save_song(store, RR95_CD_DISCS,0, 0) == RR_ERROR_ARGUMENT);
     CHECK(rr95_cd_save_song(store, -1, 0, 0) == RR_ERROR_ARGUMENT && rr95_cd_save_song(NULL, 0, 0, 0) == RR_ERROR_ARGUMENT);
     CHECK(rr_settings_close(store) == RR_OK);
     memory = load(path, NULL);

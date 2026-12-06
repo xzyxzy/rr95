@@ -24,7 +24,7 @@ static const char *const aggression_words[] = {"calm", "normal", "mean", "none"}
 static const char *const bike_menu_order_words[] = {"original", "left_to_right", "right_to_left"};
 static const char *const rev_words[] = {"off", "on", "all"};
 static const char *const achievement_words[] = {"on", "quiet", "off"};
-static const char *const race_music_words[] = {"pc_midi", "3do", "band", "ps1"};
+static const char *const race_music_words[] = {"pc_midi", "3do", "band", "ps1","custom"};
 static const char *const siren_words[] = {"pc", "3do"};
 static const char *const cd_player_words[] = {"off", "popup", "always"};
 static const char *const cd_order_words[] = {"normal", "shuffle_disc", "shuffle_all"};
@@ -112,12 +112,12 @@ const RRSchemaField rr_schema_fields[] = {
     TEXT(4, "livery_6", "RR95Livery6", 160, NULL),
     TEXT(4, "livery_7", "RR95Livery7", 160, NULL),
     TEXT(4, "livery_8", "RR95Livery8", 160, NULL),
-    {5, "race_music", "RR95RaceMusicSource", RR_FIELD_CHOICE, 4, 0, 3, race_music_words, "pc_midi, 3do, ps1, band"},
+    {5, "race_music", "RR95RaceMusicSource", RR_FIELD_CHOICE, 4, 0, 4, race_music_words, "pc_midi, 3do, band, ps1, custom"},
     {5, "group", "Group", RR_FIELD_NUMBER, 4, 0, 5, NULL, "0 to 5"},
     {5, "track", "Track", RR_FIELD_NUMBER, 4, 0, 13, NULL, "0 to 13"},
     {5, "cd_order", "RR95CDOrder", RR_FIELD_CHOICE, 4, 0, 2, cd_order_words, "normal, shuffle_disc, shuffle_all"},
     FLAG(5, "cd_repeat", "RR95CDRepeat"),
-    {5, "cd_disc", "RR95CDDisc", RR_FIELD_CHOICE, 4, 0, 3, race_music_words, "pc_midi, 3do, band, ps1"},
+    {5, "cd_disc", "RR95CDDisc", RR_FIELD_CHOICE, 4, 0, 4, race_music_words, "pc_midi, 3do, band, ps1, custom"},
     {5, "cd_track", "RR95CDTrack", RR_FIELD_NUMBER, 4, 0, 13, NULL, "0 to 13"},
     {5, "cd_position", "RR95CDPosition", RR_FIELD_NUMBER, 4, 0, 3600000, NULL, "milliseconds into that track"},
     {RR_SCHEMA_SOUND, "menu_music_volume", "RR95MenuMusicVolume", RR_FIELD_NUMBER, 4, 0, 100, NULL, "menu songs only, 0 to 100"},

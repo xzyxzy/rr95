@@ -12,7 +12,7 @@ extern "C" {
 
 enum { RR95_BAND_SONG_COUNT = 14, RR95_COURSE_SONG_COUNT = 5 };
 enum {
-    RR_RACE_MUSIC_PC_MIDI, RR_RACE_MUSIC_3DO, RR_RACE_MUSIC_BAND, RR_RACE_MUSIC_PS1,
+    RR_RACE_MUSIC_PC_MIDI, RR_RACE_MUSIC_3DO, RR_RACE_MUSIC_BAND, RR_RACE_MUSIC_PS1,RR_RACE_MUSIC_CUSTOM,
     RR_RACE_MUSIC_COUNT
 };
 
@@ -57,8 +57,12 @@ typedef enum { RR_MUSIC_NORMAL, RR_MUSIC_SHUFFLE_DISC, RR_MUSIC_SHUFFLE_ALL } RR
 typedef struct RRMusicClock { uint32_t elapsed_ms; bool ended; } RRMusicClock;
 void rr95_race_music_order(RRMusicOrder order, bool repeat);
 bool rr95_race_music_now(int *source, int *song, uint32_t *serial, RRMusicClock *clock);
-int rr95_band_songs_present(bool *present, int count);
 const char *rr95_band_song_file(int index);
+static inline bool rr95_music_is_band(int s) { return s == RR_RACE_MUSIC_BAND || s == RR_RACE_MUSIC_CUSTOM; }
+int rr95_band_songs_present(int source, bool* present, int count);
+bool rr95_custom_songs_available(void);
+bool rr95_custom_song_title(int index, char* title, size_t size);
+uint32_t rr95_band_song_length_ms(void);
 
 #ifdef __cplusplus
 }

@@ -75,8 +75,11 @@ enum { LABEL_RIDER_COLORS = 0x73000100, HELP_RIDER_COLORS };
 enum { LABEL_ACHIEVEMENTS = 0x6c000000, HELP_ACHIEVEMENTS };
 enum { LABEL_COP_AGGRESSION = 0x6e000000, HELP_COP_AGGRESSION, LABEL_COP_AGGRESSION_BASE };
 enum { LABEL_RIDER_AGGRESSION = 0x6d000000, HELP_RIDER_AGGRESSION, LABEL_RIDER_AGGRESSION_BASE };
-enum { LABEL_RACE_MUSIC = 0x74000000, HELP_RACE_MUSIC, LABEL_PC_MIDI, LABEL_3DO_MUSIC,
-       HELP_PC_MIDI, HELP_3DO_MUSIC, LABEL_BAND_SONGS, HELP_BAND_SONGS, LABEL_PS1_MUSIC, HELP_PS1_MUSIC };
+enum {
+    LABEL_RACE_MUSIC = 0x74000000, HELP_RACE_MUSIC, LABEL_PC_MIDI, LABEL_3DO_MUSIC,
+    HELP_PC_MIDI, HELP_3DO_MUSIC, LABEL_BAND_SONGS, HELP_BAND_SONGS, LABEL_PS1_MUSIC, HELP_PS1_MUSIC,
+    LABEL_CUSTOM_MUSIC, HELP_CUSTOM_MUSIC
+};
 enum { LABEL_OPTIONS = 0x75000000, HELP_OPTIONS, LABEL_SKIP_INTRO, HELP_SKIP_INTRO,
        LABEL_BACKGROUND_GAME, HELP_BACKGROUND_GAME, LABEL_OFF, LABEL_ON, HELP_FEATURE_ERROR,
        LABEL_MORE_OPTIONS, LABEL_PREVIOUS_OPTIONS, HELP_OPTIONS_PAGE };
@@ -571,6 +574,9 @@ char *rr95_display_menu_text(uint32_t id)
     if (id == HELP_BAND_SONGS) return *error_text ? error_text : rr_display_text(RR_TEXT_BAND_SONGS_HELP);
     if (id == LABEL_PS1_MUSIC) return rr_display_text(RR_TEXT_PS1_MUSIC);
     if (id == HELP_PS1_MUSIC) return *error_text ? error_text : rr_display_text(RR_TEXT_PS1_MUSIC_HELP);
+    if (id == LABEL_CUSTOM_MUSIC) return "Custom Music";
+    if (id == HELP_CUSTOM_MUSIC) return *error_text ? error_text :
+        "Play your own MP3 or WAV files from rr95data/custom, named like the band songs (HB_Trip.mp3).";
     if (id >= LABEL_RACE_MUSIC && id <= HELP_3DO_MUSIC) {
         if (*error_text && (id == HELP_RACE_MUSIC || id >= HELP_PC_MIDI)) return error_text;
         return rr_display_text((RRDisplayText)(RR_TEXT_RACE_MUSIC + id - LABEL_RACE_MUSIC));
@@ -1241,8 +1247,10 @@ static int __fastcall open_rev_at_start(MenuControl *control)
 static bool music_source_available(int source)
 {
     return source == RR_RACE_MUSIC_3DO ? rr95_race_music_available() :
-           source == RR_RACE_MUSIC_PS1 ? rr95_ps1_music_available() :
-           source == RR_RACE_MUSIC_BAND ? rr95_band_songs_available() : source == RR_RACE_MUSIC_PC_MIDI;
+        source == RR_RACE_MUSIC_PS1 ? rr95_ps1_music_available() :
+        source == RR_RACE_MUSIC_BAND ? rr95_band_songs_available() :
+        source == RR_RACE_MUSIC_CUSTOM ? rr95_custom_songs_available() :
+        source == RR_RACE_MUSIC_PC_MIDI;
 }
 
 static int __fastcall open_race_music(MenuControl *control)
@@ -1250,17 +1258,28 @@ static int __fastcall open_race_music(MenuControl *control)
     (void)control;
     begin(POPUP_RACE_MUSIC);
     row(0, 0, 0, HELP_RACE_MUSIC, false);
-    static const int order[] = {RR_RACE_MUSIC_PC_MIDI, RR_RACE_MUSIC_3DO, RR_RACE_MUSIC_PS1, RR_RACE_MUSIC_BAND};
-    static const uint32_t labels[] = {LABEL_PC_MIDI, LABEL_3DO_MUSIC, LABEL_BAND_SONGS, LABEL_PS1_MUSIC};
-    static const uint32_t help[] = {HELP_PC_MIDI, HELP_3DO_MUSIC, HELP_BAND_SONGS, HELP_PS1_MUSIC};
+    static const int order[] = {RR_RACE_MUSIC_PC_MIDI, RR_RACE_MUSIC_3DO, RR_RACE_MUSIC_PS1, RR_RACE_MUSIC_BAND, RR_RACE_MUSIC_CUSTOM};
+    static const uint32_t labels[] = {LABEL_PC_MIDI, LABEL_3DO_MUSIC, LABEL_BAND_SONGS, LABEL_PS1_MUSIC, LABEL_CUSTOM_MUSIC};
+    static const uint32_t help[] = {HELP_PC_MIDI, HELP_3DO_MUSIC, HELP_BAND_SONGS, HELP_PS1_MUSIC, HELP_CUSTOM_MUSIC};
     int count = 1, focus = 1;
     for (unsigned i = 0; i < sizeof order / sizeof order[0]; ++i) {
         int source = order[i];
-        if (source == RR_RACE_MUSIC_PS1 && !rr95_ps1_music_enabled()) continue;
+
+        if (source == RR_RACE_MUSIC_PS1 && !rr95_ps1_music_enabled())
+            continue;
+
         bool available = music_source_available(source);
+
+        // Custom Music should only appear when custom songs are available.
+        if (source == RR_RACE_MUSIC_CUSTOM && !available)
+            continue;
+
         music_sources[count] = source;
         row(count, labels[source], count, help[source], available);
-        if (source == rr95_race_music_choice() && available) focus = count;
+
+        if (source == rr95_race_music_choice() && available)
+            focus = count;
+
         ++count;
     }
     show(count, focus);

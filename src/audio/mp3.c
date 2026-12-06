@@ -166,23 +166,23 @@ static drmp3_bool32 stream_tell(void *user, drmp3_int64 *position)
     return DRMP3_TRUE;
 }
 
-static RRMP3Stream *stream_init(const char *path, bool probe, char *error, size_t error_size)
+static RRMP3Stream* stream_init(const char* path, bool probe, bool plain, char* error, size_t error_size)
 {
     RRMP3Stream *stream = calloc(1, sizeof *stream);
     const char *problem = "out of memory";
     if (!stream) goto failed;
     stream->probing = probe;
     stream->budget = RR_MP3_PROBE_BYTES;
-    stream->input = rr_rrm_stream_open(path, error, error_size);
+    stream->input = plain ? rr_rrm_stream_open_plain(path, error, error_size) : rr_rrm_stream_open(path, error, error_size);
     if (!stream->input) { rr_mp3_stream_close(stream); return NULL; }
-    if (!probe && !rr_rrm_stream_validate(stream->input, error, error_size)) {
+    if (!probe && !plain && !rr_rrm_stream_validate(stream->input, error, error_size)) {
         rr_mp3_stream_close(stream);
         return NULL;
     }
     drmp3_allocation_callbacks allocations = {stream, stream_malloc, stream_realloc, stream_free};
     stream->opened = drmp3_init(&stream->decoder, stream_read, stream_seek, stream_tell, NULL, stream, &allocations);
     problem = stream->allocation_failed ? "out of memory" : rr_rrm_stream_failed(stream->input) ?
-              "cannot read track" : "invalid or unsupported MP3";
+        "plain/rrm: input marked failed during decode" : "invalid or unsupported MP3";
     if (!stream->opened || !format_valid(&stream->decoder) || rr_rrm_stream_failed(stream->input)) goto failed;
     stream->format = (RRSoundFormat){stream->decoder.sampleRate, (uint16_t)stream->decoder.channels, 16};
     return stream;
@@ -192,11 +192,10 @@ failed:
     return NULL;
 }
 
-bool rr_mp3_probe_file(const char *path, RRSoundFormat *format, uint64_t *bytes_read,
-                       char *error, size_t error_size)
+static bool probe_file(const char* path, bool plain, RRSoundFormat* format, uint64_t* bytes_read, char* error, size_t error_size)
 {
     if (bytes_read) *bytes_read = 0;
-    RRMP3Stream *stream = stream_init(path, true, error, error_size);
+    RRMP3Stream* stream = stream_init(path, true, plain, error, error_size);
     if (!stream) return false;
     int16_t samples[2];
     bool valid = drmp3_read_pcm_frames_s16(&stream->decoder, 1, samples) == 1 &&
@@ -210,11 +209,23 @@ bool rr_mp3_probe_file(const char *path, RRSoundFormat *format, uint64_t *bytes_
     return valid;
 }
 
-RRMP3Stream *rr_mp3_stream_open(const char *path, char *error, size_t error_size)
+bool rr_mp3_probe_file(const char* path, RRSoundFormat* format, uint64_t* bytes_read,
+    char* error, size_t error_size)
 {
-    RRMP3Stream *stream = stream_init(path, false, error, error_size);
+    return probe_file(path, false, format, bytes_read, error, error_size);
+}
+
+bool rr_mp3_probe_file_plain(const char* path, RRSoundFormat* format, uint64_t* bytes_read,
+    char* error, size_t error_size)
+{
+    return probe_file(path, true, format, bytes_read, error, error_size);
+}
+
+static RRMP3Stream* stream_open(const char* path, bool plain, uint64_t known_frames, char* error, size_t error_size)
+{
+    RRMP3Stream* stream = stream_init(path, false, plain, error, error_size);
     if (!stream) return NULL;
-    uint64_t frames = drmp3_get_pcm_frame_count(&stream->decoder);
+    uint64_t frames = known_frames ? known_frames : drmp3_get_pcm_frame_count(&stream->decoder);
     uint32_t block = stream->format.channels * 2u;
     if (!frames || frames > (INT_MAX - WAVE_HEADER_BYTES) / block || rr_rrm_stream_failed(stream->input) ||
         !drmp3_seek_to_pcm_frame(&stream->decoder, 0)) {
@@ -237,6 +248,16 @@ RRMP3Stream *rr_mp3_stream_open(const char *path, char *error, size_t error_size
     memcpy(stream->header + 36, "data", 4);
     write_le(stream->header + 40, pcm_bytes, 4);
     return stream;
+}
+
+RRMP3Stream* rr_mp3_stream_open(const char* path, char* error, size_t error_size)
+{
+    return stream_open(path, false, 0, error, error_size);
+}
+
+RRMP3Stream* rr_mp3_stream_open_plain(const char* path, uint64_t known_frames, char* error, size_t error_size)
+{
+    return stream_open(path, true, known_frames, error, error_size);
 }
 
 void rr_mp3_stream_close(RRMP3Stream *stream)

@@ -17,6 +17,7 @@ enum {
     RR95_CD_HELP_REMEMBER_SETTINGS, RR95_CD_LABEL_REMEMBER_SONG, RR95_CD_HELP_REMEMBER_SONG, RR95_CD_LABEL_MODE
 };
 
+const uint8_t* rr95_cd_font_glyph(unsigned c);
 bool rr95_cd_player_startup(RRSettings *settings);
 void rr95_cd_player_shutdown(void);
 RRCdMode rr95_cd_player_mode(void);

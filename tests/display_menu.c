@@ -151,6 +151,7 @@ bool rr95_sound_mix_save(void)
 }
 static bool band_available = true;
 bool rr95_band_songs_available(void) { return band_available; }
+bool rr95_custom_songs_available(void) { return false; }
 bool rr95_race_music_select(int choice)
 {
     if (fail_music) { fail_music = false; return false; }

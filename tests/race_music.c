@@ -46,7 +46,7 @@ RRMP3Stream *rr95_hq_music_open(const char *name)
     if (stream) { stream->frames = hq_frames; stream->rate = hq_rate; InterlockedIncrement(&stream_count); }
     return stream;
 }
-void rr_mp3_stream_close(RRMP3Stream *stream)
+RRMP3Stream* rr95_mp3_open_path(const char* path, uint32_t known_frames) { (void)path; (void)known_frames; return NULL; }void rr_mp3_stream_close(RRMP3Stream *stream)
 { if (stream) { InterlockedDecrement(&stream_count); free(stream); } }
 RRSoundFormat rr_mp3_stream_format(const RRMP3Stream *stream)
 { return (RRSoundFormat){stream->rate, 2, 16}; }
@@ -611,7 +611,7 @@ static void band_tests(const char *folder)
     uint32_t serial = 0, before = 0;
     CHECK(rr95_race_music_now(&now_source, &now_song, &before, NULL) && now_source == -1 && now_song == -1);
     bool present[RR95_BAND_SONG_COUNT];
-    CHECK(rr95_band_songs_present(present, RR95_BAND_SONG_COUNT) == 3);
+    CHECK(rr95_band_songs_present(RR_RACE_MUSIC_BAND, present, RR95_BAND_SONG_COUNT) == 3);
     CHECK(present[0] && present[2] && present[13] && !present[1] && !present[12]);
     CHECK(!strcmp(rr95_band_song_file(13), "T_Auto") && !rr95_band_song_file(14) && !rr95_band_song_file(-1));
     /* Let the worker prequeue a different track, then change order while the first still plays. */

@@ -51,9 +51,9 @@ extern int g_nDialogExtent;
 void __fastcall InvalidateWindowArea(HWND window, LPDIRECTDRAWSURFACE source, const RECT *rect);
 void __fastcall SetScreenDirty(BYTE flags);
 
-static const int order[RR95_CD_DISCS] = {RR_RACE_MUSIC_PC_MIDI, RR_RACE_MUSIC_3DO, RR_RACE_MUSIC_PS1, RR_RACE_MUSIC_BAND};
-static const char *const disc_files[RR95_CD_DISCS] = {"DISCS/PC", "DISCS/3DO", "DISCS/BAND", "DISCS/PS1"};
-static const char *const disc_names[RR95_CD_DISCS] = {"PC CD-ROM", "3DO", "A&M Soundtrack", "PlayStation"};
+static const int order[RR95_CD_DISCS] = {RR_RACE_MUSIC_PC_MIDI, RR_RACE_MUSIC_3DO, RR_RACE_MUSIC_PS1, RR_RACE_MUSIC_BAND, RR_RACE_MUSIC_CUSTOM};
+static const char *const disc_files[RR95_CD_DISCS] = {"DISCS/PC", "DISCS/3DO", "DISCS/BAND", "DISCS/PS1", "DISCS/CUSTOM"};
+static const char *const disc_names[RR95_CD_DISCS] = {"PC CD-ROM", "3DO", "A&M Soundtrack", "PlayStation", "Custom Music"};
 static const char *const course_words[] = {"The City", "Sierra Nevada", "The Peninsula", "Napa Valley",
                                            "Pacific Highway", "Klown"};
 static const char *const band_titles[RR95_BAND_SONG_COUNT] = {
@@ -111,6 +111,7 @@ static RRRect race_rect;
 static uint32_t rect_output_w, rect_output_h;
 static int rect_screen_w, rect_screen_h;
 static bool rect_ready, drawn_valid;
+static bool panel_valid;
 
 typedef struct LcdState {
     int disc, index;
@@ -192,7 +193,7 @@ void rr95_cd_player_shutdown(void)
         free_picture(&disc_small[i]);
     }
     free_picture(&plain_disc);
-    rect_ready = drawn_valid = false;
+    rect_ready = drawn_valid = panel_valid = false;
     free(canvas);
     canvas = NULL;
     canvas_cap = canvas_w = canvas_h = scaled_height = 0;
@@ -356,7 +357,7 @@ static void remember_disc(void)
 static int play(int music, int index, bool select_disc)
 {
     select_disc |= music == pending_disc && pending_select;
-    if (pending_disc == RR_RACE_MUSIC_BAND) rr95_band_cancel_entry();
+    if (rr95_music_is_band(pending_disc)) rr95_band_cancel_entry();
     bool unchanged = search_disc < 0 && pending_disc >= 0 && music != pending_disc && music == source && index == song;
     pending_disc = -1;
     RRMusicPlay result = RR_MUSIC_ACCEPTED;
@@ -424,7 +425,7 @@ static void request_track(int disc, int index, bool select_disc)
     }
     if (!play(disc, index, select_disc)) {
         if (search_disc >= 0) search_failed();
-        else if (disc != RR_RACE_MUSIC_PC_MIDI && disc != RR_RACE_MUSIC_BAND)
+        else if (disc != RR_RACE_MUSIC_PC_MIDI && !rr95_music_is_band(disc))
             play(RR_RACE_MUSIC_PC_MIDI, rr95_race_music_course(), false);
     }
 }
@@ -447,7 +448,7 @@ static void step_song(int direction)
         for (int d = 0; d < RR95_CD_DISCS; ++d) {
             if (shuffle != RR_MUSIC_SHUFFLE_ALL && d != disc) continue;
             bool *entries = tracks + d * RR95_BAND_SONG_COUNT;
-            if (d == RR_RACE_MUSIC_BAND) rr95_band_songs_present(entries, RR95_BAND_SONG_COUNT);
+            if (rr95_music_is_band(d)) rr95_band_songs_present(d, entries, RR95_BAND_SONG_COUNT);
             else if (available(d)) for (int i = 0; i < RR95_COURSE_SONG_COUNT; ++i) entries[i] = true;
         }
         int pick = rr95_band_song_pick(disc * RR95_BAND_SONG_COUNT + index, tracks,
@@ -456,10 +457,10 @@ static void step_song(int direction)
         disc = pick / RR95_BAND_SONG_COUNT;
         index = pick % RR95_BAND_SONG_COUNT;
     } else {
+        bool band = rr95_music_is_band(disc);
         bool present[RR95_BAND_SONG_COUNT];
-        if (disc == RR_RACE_MUSIC_BAND) rr95_band_songs_present(present, RR95_BAND_SONG_COUNT);
-        index = rr95_cd_song_step(index, direction, disc == RR_RACE_MUSIC_BAND ? present : NULL,
-                                  disc == RR_RACE_MUSIC_BAND ? RR95_BAND_SONG_COUNT : RR95_COURSE_SONG_COUNT);
+        if (band) rr95_band_songs_present(disc, present, RR95_BAND_SONG_COUNT);
+        index = rr95_cd_song_step(index, direction, band ? present : NULL, band ? RR95_BAND_SONG_COUNT : RR95_COURSE_SONG_COUNT);
         if (index < 0) return;
     }
     request_track(disc, index, false);
@@ -472,7 +473,7 @@ static void change_disc(int direction)
     int next = rr95_cd_cycle(selected_disc(), direction, open, order);
     if (next < 0) return;
     int course = rr95_race_music_course();
-    int index = next == RR_RACE_MUSIC_BAND ? -1 : next == RR_RACE_MUSIC_PC_MIDI ? course :
+    int index = rr95_music_is_band(next) ? -1 : next == RR_RACE_MUSIC_PC_MIDI ? course :
                 course >= 0 && course < RR95_COURSE_SONG_COUNT ? course : 0;
     request_track(next, index, true);
 }
@@ -672,7 +673,7 @@ void rr95_cd_player_poll(void)
     uint64_t now = now_ms();
     if (!in_race) {
         in_race = true;
-        rect_ready = drawn_valid = false;
+        rect_ready = drawn_valid = panel_valid = false;
         source = song = -1;
         rr95_cd_anim_reset(&anim, RR_RACE_MUSIC_PC_MIDI);
     }
@@ -681,7 +682,7 @@ void rr95_cd_player_poll(void)
     if (pending_disc == RR_RACE_MUSIC_PC_MIDI && transport) {
         if (!play(pending_disc, pending_song, pending_select) && search_disc >= 0) search_failed();
     }
-    if (pending_disc == RR_RACE_MUSIC_BAND && transport) {
+    if (rr95_music_is_band(pending_disc) && transport) {
         RRMusicPlay result = rr95_band_finish_entry(stop_outgoing_midi);
         if (result != RR_MUSIC_LOADING) {
             pending_disc = -1;
@@ -722,7 +723,7 @@ static void race_left(void)
     key_chord = pad_chord = (RRCdChord){.blocked = true};
     memset(chord_keyups, 0, sizeof chord_keyups);
     pad_commands = 0;
-    rect_ready = drawn_valid = false;
+    rect_ready = drawn_valid = panel_valid = false;
     source = song = -1;
     rr95_cd_anim_hide(&anim);
 }
@@ -1043,7 +1044,13 @@ static void draw_lid(const Picture *lid, int left, int top, int hinge, float ope
 
 static void song_text(int disc, int index, char *title, size_t title_size, char *detail, size_t detail_size)
 {
-    if (disc == RR_RACE_MUSIC_BAND && index >= 0 && index < RR95_BAND_SONG_COUNT) {
+    if (disc == RR_RACE_MUSIC_CUSTOM && index >= 0 && index < RR95_BAND_SONG_COUNT) {
+        if (!rr95_custom_song_title(index, title, title_size))
+            snprintf(title, title_size, "Track %d", index + 1);
+        snprintf(detail, detail_size, "Custom Music");
+        return;
+    }
+    if (rr95_music_is_band(disc) && index >= 0 && index < RR95_BAND_SONG_COUNT) {
         const char *name = g_pLocaleStrings && g_pLocaleStrings[241 + index] ? g_pLocaleStrings[241 + index] :
                            band_titles[index];
         int group = band_group[index];
@@ -1210,6 +1217,140 @@ static bool compose(const Drawn *want, int margin, float scale)
     ++canvas_generation;
     return true;
 }
+typedef struct PanelState {
+    int k, width, height, shift, index, fill, shuffle;
+    unsigned seconds, tick;
+    bool repeat;
+} PanelState;
+static PanelState panel_drawn;
+
+static uint32_t premul(unsigned a, unsigned r, unsigned g, unsigned b)
+{
+    return a << 24 | (r * a / 255) << 16 | (g * a / 255) << 8 | (b * a / 255);
+}
+
+static void fill_rect(int x0, int y0, int x1, int y1, uint32_t color)
+{
+    if (x0 < 0) x0 = 0;
+    if (y0 < 0) y0 = 0;
+    if (x1 > canvas_w) x1 = canvas_w;
+    if (y1 > canvas_h) y1 = canvas_h;
+    for (int y = y0; y < y1; ++y)
+        for (int x = x0; x < x1; ++x) {
+            uint32_t* d = &canvas[(size_t)y * canvas_w + x];
+            *d = blend(*d, color, 255);
+        }
+}
+
+static void draw_text(int x, int y, int k, const char* text, uint32_t color, Bounds clip)
+{
+    for (; *text; ++text, x += 6 * k) {
+        const uint8_t* glyph = rr95_cd_font_glyph((uint8_t)*text);
+        for (int col = 0; col < 5; ++col)
+            for (int row = 0; row < 7; ++row) {
+                if (!(glyph[col] & (1 << row))) continue;
+                Bounds dot = intersect(clip, (Bounds) { x + col * k, y + row * k, x + (col + 1) * k, y + (row + 1) * k });
+                fill_rect(dot.x0, dot.y0, dot.x1, dot.y1, color);
+            }
+    }
+}
+
+static void draw_marquee(int x, int y, int width, int k, const char* text, unsigned tick, uint32_t color, Bounds clip)
+{
+    int length = (int)strlen(text), cells = width / (6 * k);
+    Bounds box = intersect(clip, (Bounds) { x, y, x + width, y + 7 * k });
+    if (length <= cells) {
+        draw_text(x, y, k, text, color, box);
+        return;
+    }
+    int extra = length - cells, hold = 4;
+    int step = (int)(tick % (unsigned)(extra + 2 * hold)) - hold;
+    if (step < 0) step = 0;
+    if (step > extra) step = extra;
+    draw_text(x - step * 6 * k, y, k, text, color, box);
+}
+
+static void paint_panel(const PanelState* s, int margin)
+{
+    int k = s->k, pad = 4 * k, block = 16 * k, w = 150 * k, h = s->height;
+    int left = margin + s->shift, cx = left + block + pad, cw = w - block - 2 * pad;
+    Bounds all = { 0, 0, canvas_w, canvas_h };
+    uint32_t bg = premul(225, 14, 22, 17), edge = premul(255, 60, 84, 64), side = premul(255, 24, 40, 28);
+    uint32_t lit = premul(255, 170, 255, 180), dim = premul(255, 100, 160, 110), track = premul(255, 40, 62, 44);
+
+    fill_rect(left, 0, left + w, h, bg);
+    fill_rect(left, 0, left + w, 1, edge);
+    fill_rect(left, h - 1, left + w, h, edge);
+    fill_rect(left, 0, left + 1, h, edge);
+    fill_rect(left + w - 1, 0, left + w, h, edge);
+    fill_rect(left + 1, 1, left + block, h - 1, side);
+
+    char title[160], artist[160], text[32], flags[4] = { 0 };
+    song_text(RR_RACE_MUSIC_CUSTOM, s->index, title, sizeof title, artist, sizeof artist);
+
+    snprintf(text, sizeof text, "%02d", (s->index + 1) % 100);
+    draw_text(left + 2 * k, pad, k, text, lit, all);
+    int n = 0;
+    if (s->shuffle) flags[n++] = s->shuffle == 2 ? 'A' : 'S';
+    if (s->repeat) flags[n++] = 'R';
+    draw_text(left + 2 * k, pad + 10 * k, k, flags, dim, all);
+
+    draw_marquee(cx, pad, cw, k, title, s->tick, lit, all);
+    snprintf(text, sizeof text, "%02u:%02u", (s->seconds / 60) % 100, s->seconds % 60);
+    int time_w = 5 * 6 * k;
+    draw_text(cx + cw - time_w + k, pad + 10 * k, k, text, lit, all);
+    draw_marquee(cx, pad + 10 * k, cw - time_w - 3 * k, k, artist, s->tick, dim, all);
+
+    int bar = pad + 20 * k;
+    fill_rect(cx, bar, cx + cw, bar + 2 * k, track);
+    fill_rect(cx, bar, cx + s->fill, bar + 2 * k, lit);
+}
+
+static void custom_panel(RRPresentation* presentation, const RRCdFrame* frame, uint64_t now,
+    int view_x, int view_y, int view_h)
+{
+    int k = (int)lroundf(2.0f * view_h / 480.0f);
+    if (k < 1) k = 1;
+    int margin = view_h / 50, height = 30 * k, width = margin + 150 * k + 2;
+    int name_rows = g_bMiniDash == 0 ? (g_bHiRes ? 34 : 36) : 0;
+    int bottom = g_bMiniDash == 1 ? view_h * 407 / 480 : view_h - margin - (view_h * name_rows + 479) / 480;
+    bool searching = search_disc >= 0 || pending_disc >= 0;
+    int index = searching ? selected_song() : song;
+    if (index < 0) return;
+    uint32_t length = searching ? 0 : rr95_band_song_length_ms();
+    uint32_t played = searching ? 0 : elapsed_ms;
+    uint64_t from = track_since > anim.shown_at ? track_since : anim.shown_at;
+
+    PanelState want;
+    memset(&want, 0, sizeof want);
+    want.k = k;
+    want.width = width;
+    want.height = height;
+    want.shift = (int)lroundf((1 - frame->slide) * -(width + 4));
+    want.index = index;
+    want.seconds = played / 1000;
+    want.fill = length ? (int)((uint64_t)(played < length ? played : length) * (uint64_t)(126 * k) / length) : 0;
+    want.tick = (unsigned)((now - from) / RR95_CD_SCROLL_MS);
+    want.shuffle = shuffle;
+    want.repeat = repeat;
+
+    if (!panel_valid || memcmp(&want, &panel_drawn, sizeof want)) {
+        if (!ensure_canvas(width, height)) return;
+        paint_panel(&want, margin);
+        memcpy(&panel_drawn, &want, sizeof want);
+        panel_valid = true;
+        drawn_valid = false;
+        canvas_dirty = (RRRect){ 0 };
+        ++canvas_generation;
+    }
+    presentation->hud_dirty = canvas_dirty;
+    presentation->hud_pixels = canvas;
+    presentation->hud_width = (uint32_t)canvas_w;
+    presentation->hud_height = (uint32_t)canvas_h;
+    presentation->hud_x = view_x;
+    presentation->hud_y = view_y + bottom - canvas_h;
+    presentation->hud_generation = canvas_generation;
+}
 
 void rr95_cd_player_layer(RRPresentation *presentation)
 {
@@ -1229,6 +1370,10 @@ void rr95_cd_player_layer(RRPresentation *presentation)
     int view_x, view_y, view_w, view_h;
     race_view(&rect, &view_x, &view_y, &view_w, &view_h);
     if (view_h < 120) return;
+    if (anim.disc == RR_RACE_MUSIC_CUSTOM) {
+        custom_panel(presentation, &frame, now, view_x, view_y, view_h);
+        return;
+    }
     load_art();
     int player_h = (int)lroundf(view_h * PLAYER_HEIGHT);
     scale_art(player_h);
@@ -1276,6 +1421,7 @@ void rr95_cd_player_layer(RRPresentation *presentation)
         if (!compose(&want, margin, s)) return;
         drawn = want;
         drawn_valid = true;
+        panel_valid = false;
     }
     presentation->hud_dirty = canvas_dirty;
     presentation->hud_pixels = canvas;

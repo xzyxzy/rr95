@@ -294,3 +294,16 @@ int rr95_hq_music_refresh_menu(UINT message, const char *song)
     shim_log("HQ music: current menu song refreshed, %s", rr95_hq_music_enabled() ? "on" : "off");
     return 1;
 }
+
+RRMP3Stream* rr95_mp3_open_path(const char* path, uint32_t known_frames)
+{
+    if (!path || !*path) return NULL;
+    char error[160] = "cannot read track";
+    RRMP3Stream* stream = rr_mp3_stream_open_plain(path, known_frames, error, sizeof error);
+    if (!stream && GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES)
+        shim_log("custom music: %s: %s", path, error);
+    else if (stream)
+        shim_log("custom music: %s streaming (%u frames, %u decoder bytes)", path,
+            rr_mp3_stream_frames(stream), (unsigned)rr_mp3_stream_memory(stream));
+    return stream;
+}

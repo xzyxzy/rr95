@@ -1025,6 +1025,9 @@ static struct {
     float gain;
     bool paused;
 } lead;
+
+static char custom_directory[MAX_PATH];
+
 /* The native MIDI thread and HUD read this without taking the audio lock. */
 static volatile LONG lead_ms = -1;
 
@@ -1060,6 +1063,9 @@ static int band_force = -1;
 static bool band_bad[BAND_SONG_COUNT];
 /* The menu probes live files. The CD controls use a snapshot taken during race loading. */
 static bool catalog_ready, race_discs[RR_RACE_MUSIC_COUNT], race_bands[BAND_SONG_COUNT];
+static int band_source = RR_RACE_MUSIC_BAND;
+static bool race_custom[BAND_SONG_COUNT];
+static bool* active_bands(void) { return band_source == RR_RACE_MUSIC_CUSTOM ? race_custom : race_bands; }
 static struct {
     enum { ENTRY_IDLE, ENTRY_QUEUED, ENTRY_LOADING, ENTRY_DONE } state;
     uint32_t generation;
@@ -1071,12 +1077,70 @@ static HANDLE band_thread, band_wake;
 static volatile LONG band_quit;
 static struct { int source, song; uint32_t position_ms; } resume = {-1, -1, 0}, midi_resume = {-1, -1, 0};
 
+static char custom_files[BAND_SONG_COUNT][MAX_PATH];
+
+static int custom_name_cmp(const void* a, const void* b) { return _stricmp((const char*)a, (const char*)b); }
+
+static void custom_scan(void)
+{
+    char names[64][MAX_PATH];
+    char pattern[MAX_PATH];
+    int count = 0;
+    if (custom_directory[0] && snprintf(pattern, sizeof pattern, "%s/*", custom_directory) < (int)sizeof pattern) {
+        WIN32_FIND_DATAA data;
+        HANDLE find = FindFirstFileA(pattern, &data);
+        if (find != INVALID_HANDLE_VALUE) {
+            do {
+                const char* dot = strrchr(data.cFileName, '.');
+                if ((data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || !dot || count >= 64) continue;
+                if (_stricmp(dot, ".mp3") && _stricmp(dot, ".wav")) continue;
+                snprintf(names[count++], MAX_PATH, "%s", data.cFileName);
+            } while (FindNextFileA(find, &data));
+            FindClose(find);
+        }
+    }
+    qsort(names, (size_t)count, MAX_PATH, custom_name_cmp);
+    for (int i = 0; i < BAND_SONG_COUNT; ++i) {
+        custom_files[i][0] = 0;
+        if (i >= count) continue;
+        size_t dir = strlen(custom_directory), name = strlen(names[i]);
+        if (dir + 1 + name >= MAX_PATH) continue;   /* path too long: skip this file */
+        memcpy(custom_files[i], custom_directory, dir);
+        custom_files[i][dir] = '/';
+        memcpy(custom_files[i] + dir + 1, names[i], name + 1);
+    }
+}
+
+bool rr95_custom_song_title(int index, char* title, size_t size)
+{
+    if (!title || !size || index < 0 || index >= BAND_SONG_COUNT || !custom_files[index][0]) return false;
+    const char* name = custom_files[index];
+    const char* slash = strrchr(name, '/'), * back = strrchr(name, '\\');
+    if (back && (!slash || back > slash)) slash = back;
+    if (slash) name = slash + 1;
+    snprintf(title, size, "%s", name);
+    char* dot = strrchr(title, '.');
+    if (dot) *dot = 0;
+    /* Drop an ordering prefix such as "01_" or "02 - ". */
+    char* start = title;
+    while (*start >= '0' && *start <= '9') ++start;
+    if (start != title && (*start == '_' || *start == '-' || *start == ' ')) {
+        while (*start == '_' || *start == '-' || *start == ' ') ++start;
+        memmove(title, start, strlen(start) + 1);
+    }
+    /* The LCD font has no underscore. */
+    for (char* p = title; *p; ++p) if (*p == '_') *p = ' ';
+    return title[0] != 0;
+}
+
 bool rr95_race_music_startup(RRSettings *settings, const char *exe_folder)
 {
     rr95_race_music_shutdown();
     if (!settings || !exe_folder) return false;
     int length = snprintf(music_directory, sizeof music_directory, "%s/rr95data/3DO/MUSIC", exe_folder);
     if (length < 0 || length >= (int)sizeof music_directory) return false;
+    length = snprintf(custom_directory, sizeof custom_directory, "%s/rr95data/custom", exe_folder);
+    if (length < 0 || length >= (int)sizeof custom_directory) return false;
     music_store = settings;
     RRSettingsKey *key = NULL;
     RRStatus status = rr_settings_open_key(settings, RR_SCHEMA_KEY, true, &key);
@@ -1130,20 +1194,40 @@ void rr95_race_music_game_folder(const char *folder)
     if (length < 0 || length >= (int)sizeof band_directory) band_directory[0] = 0;
 }
 
-static bool band_path(int index, char *path, size_t size)
+static bool band_path_for(int source, int index, const char* ext, char* path, size_t size)
 {
-    int length = snprintf(path, size, "%s/%s.RRA", band_directory, band_names[index]);
+    if (index < 0 || index >= BAND_SONG_COUNT) return false;
+    if (source == RR_RACE_MUSIC_CUSTOM) {
+        if (!custom_files[index][0]) return false;
+        int n = snprintf(path, size, "%s", custom_files[index]);
+        return n >= 0 && n < (int)size;
+    }
+    int length = snprintf(path, size, "%s/%s.%s", band_directory, band_names[index], ext);
     return band_directory[0] && length >= 0 && length < (int)size;
 }
 
-static int band_present(bool present[BAND_SONG_COUNT])
+static bool band_path(int index, char* path, size_t size)
+{
+    return band_path_for(band_source, index, band_source == RR_RACE_MUSIC_CUSTOM ? "wav" : "RRA", path, size);
+}
+
+static bool file_exists(const char* path)
+{
+    DWORD a = GetFileAttributesA(path);
+    return a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY);
+}
+
+static int band_present(bool present[BAND_SONG_COUNT], int source)
 {
     int count = 0;
+    if (source == RR_RACE_MUSIC_CUSTOM) custom_scan();
     for (int i = 0; i < BAND_SONG_COUNT; ++i) {
         char path[MAX_PATH];
-        DWORD attributes = band_path(i, path, sizeof path) ? GetFileAttributesA(path) : INVALID_FILE_ATTRIBUTES;
-        present[i] = rr95_hq_music_present(band_names[i]) ||
-                     (attributes != INVALID_FILE_ATTRIBUTES && !(attributes & FILE_ATTRIBUTE_DIRECTORY));
+        if (source == RR_RACE_MUSIC_CUSTOM)
+            present[i] = custom_files[i][0] != 0;
+        else
+            present[i] = rr95_hq_music_present(band_names[i]) ||
+            (band_path_for(source, i, "RRA", path, sizeof path) && file_exists(path));
         count += present[i];
     }
     return count;
@@ -1151,16 +1235,19 @@ static int band_present(bool present[BAND_SONG_COUNT])
 
 static void race_catalog_refresh(void)
 {
-    bool bands[BAND_SONG_COUNT];
-    bool has_band = band_present(bands) > 0;
+    bool bands[BAND_SONG_COUNT], custom[BAND_SONG_COUNT];
+    bool has_band = band_present(bands, RR_RACE_MUSIC_BAND) > 0;
+    bool has_custom = band_present(custom, RR_RACE_MUSIC_CUSTOM) > 0;
     bool has_3do = rr95_race_music_available();
     bool has_ps1 = rr95_ps1_music_enabled() && rr95_ps1_music_available();
     EnterCriticalSection(&music_lock);
     memcpy(race_bands, bands, sizeof bands);
+    memcpy(race_custom, custom, sizeof custom);
     race_discs[RR_RACE_MUSIC_PC_MIDI] = true;
     race_discs[RR_RACE_MUSIC_3DO] = has_3do;
     race_discs[RR_RACE_MUSIC_PS1] = has_ps1;
     race_discs[RR_RACE_MUSIC_BAND] = has_band;
+    race_discs[RR_RACE_MUSIC_CUSTOM] = has_custom;
     catalog_ready = true;
     LeaveCriticalSection(&music_lock);
 }
@@ -1175,7 +1262,13 @@ bool rr95_race_disc_available(int source)
 bool rr95_band_songs_available(void)
 {
     bool present[BAND_SONG_COUNT];
-    return music_enabled && band_present(present) > 0;
+    return music_enabled && band_present(present, RR_RACE_MUSIC_BAND) > 0;
+}
+
+bool rr95_custom_songs_available(void)
+{
+    bool present[BAND_SONG_COUNT];
+    return music_enabled && band_present(present, RR_RACE_MUSIC_CUSTOM) > 0;
 }
 
 int rr95_band_song_pick(int avoid, const bool *present, int count, uint32_t *seed)
@@ -1245,13 +1338,23 @@ static void band_seek(BandSong *song)
     song->buffered = song->start;
 }
 
-static BandSong *band_load(int index, uint32_t initial, bool first_in_race, uint32_t start_ms)
+static BandSong* band_load(int index, uint32_t initial, bool first_in_race, uint32_t start_ms)
 {
     if (index < 0 || index >= BAND_SONG_COUNT) return NULL;
-    RRMP3Stream *stream = rr95_hq_music_open(band_names[index]);
+
+    RRMP3Stream* stream = NULL;
+    if (band_source == RR_RACE_MUSIC_BAND) {
+        stream = rr95_hq_music_open(band_names[index]);
+    }
+    else if (band_source == RR_RACE_MUSIC_CUSTOM) {
+        const char* file = custom_files[index];
+        const char* dot = strrchr(file, '.');
+        if (dot && !_stricmp(dot, ".mp3")) stream = rr95_mp3_open_path(file,0);
+    }
+
     if (stream) {
         RRSoundFormat format = rr_mp3_stream_format(stream);
-        BandSong *hq = calloc(1, sizeof *hq);
+        BandSong* hq = calloc(1, sizeof * hq);
         if (hq) {
             hq->stream = stream;
             hq->trim_pending = first_in_race && rr95_music_silence_enabled();
@@ -1262,7 +1365,7 @@ static BandSong *band_load(int index, uint32_t initial, bool first_in_race, uint
             hq->bits = 16;
             hq->index = index;
             hq->start = band_frame_at(start_ms, format.rate);
-            hq->pcm = malloc(BAND_RING_FRAMES * hq->channels * sizeof *hq->pcm);
+            hq->pcm = malloc(BAND_RING_FRAMES * hq->channels * sizeof * hq->pcm);
             if (!hq->trim_pending) band_seek(hq);
             uint32_t left = hq->frames - hq->buffered;
             uint32_t wanted = hq->trim_pending ? 1 : left < initial ? left : initial;
@@ -1273,7 +1376,7 @@ static BandSong *band_load(int index, uint32_t initial, bool first_in_race, uint
             free(hq);
         }
         rr_mp3_stream_close(stream);
-        shim_log("race music: HQ band song %s could not be buffered, using the original song", band_names[index]);
+        shim_log("race music: MP3 for band song %s could not be buffered, trying the WAV file", band_names[index]);
     }
     return band_load_wave(index, start_ms);
 }
@@ -1488,7 +1591,7 @@ static DWORD WINAPI band_worker(LPVOID unused)
     while (WaitForSingleObject(band_wake, INFINITE) == WAIT_OBJECT_0 && !band_quit) {
         bool present[BAND_SONG_COUNT];
         EnterCriticalSection(&music_lock);
-        memcpy(present, race_bands, sizeof present);
+        memcpy(present, active_bands(), sizeof present);
         BandSong *dead = band_collect_retired();
         if (band_entry.state == ENTRY_QUEUED) {
             int index = band_entry.index;
@@ -1628,7 +1731,9 @@ bool rr95_race_music_select(int choice)
     if (!music_enabled || !music_store || choice < RR_RACE_MUSIC_PC_MIDI || choice >= RR_RACE_MUSIC_COUNT ||
         (choice == RR_RACE_MUSIC_3DO && !rr95_race_music_available()) ||
         (choice == RR_RACE_MUSIC_PS1 && !rr95_ps1_music_available()) ||
-        (choice == RR_RACE_MUSIC_BAND && !rr95_band_songs_available())) return false;
+        (choice == RR_RACE_MUSIC_BAND && !rr95_band_songs_available()) ||
+        (choice == RR_RACE_MUSIC_CUSTOM && !rr95_custom_songs_available())
+        ) return false;
     return save_choice(choice);
 }
 
@@ -1813,7 +1918,7 @@ static void band_publish(BandSong *song, const bool bad[BAND_SONG_COUNT])
     band_last = index;
     playback_gain = music_level();
     playing = true;
-    now_source = RR_RACE_MUSIC_BAND;
+    now_source = band_source;
     now_song = index;
     ++now_serial;
     uint32_t frames = song->frames, rate = song->rate;
@@ -1826,14 +1931,14 @@ static void band_publish(BandSong *song, const bool bad[BAND_SONG_COUNT])
 static int band_start(int want, uint32_t initial, uint32_t start_ms)
 {
     bool present[BAND_SONG_COUNT];
-    memcpy(present, race_bands, sizeof present);
-    if (!race_discs[RR_RACE_MUSIC_BAND]) {
+    memcpy(present, active_bands(), sizeof present);
+    if (!race_discs[band_source]) {
         shim_log("race music: no band songs in %s, using PC MIDI", band_directory);
         return 0;
     }
     if (music_muted()) {
         shim_log("race music: game music is muted, so the band songs stay off");
-        note_now(RR_RACE_MUSIC_BAND, want >= 0 && want < BAND_SONG_COUNT && present[want] ? want : 0);
+        note_now(band_source, want >= 0 && want < BAND_SONG_COUNT && present[want] ? want : 0);
         return 1;
     }
     EnterCriticalSection(&music_lock);
@@ -1990,10 +2095,14 @@ static int tdo_start(int course, uint32_t start_ms)
 
 static int start_source(int source, int song, uint32_t initial, uint32_t start_ms)
 {
-    if (source == RR_RACE_MUSIC_BAND) return band_start(song, initial, start_ms);
     if (source == RR_RACE_MUSIC_PS1) return ps1_start(song, start_ms);
     if (source == RR_RACE_MUSIC_3DO) return tdo_start(song, start_ms);
-    return 0;
+    if (rr95_music_is_band(source)) {
+        EnterCriticalSection(&music_lock);
+        band_source = source;
+        LeaveCriticalSection(&music_lock);
+        return band_start(song, initial, start_ms);
+    }   return 0;
 }
 
 void rr95_race_music_pick_up(int source, int song, uint32_t position_ms)
@@ -2014,7 +2123,7 @@ bool rr95_race_music_midi_pick_up(int *song, uint32_t *position_ms)
 
 static bool resume_valid(int source, int song)
 {
-    if (source == RR_RACE_MUSIC_BAND) return song >= 0 && song < BAND_SONG_COUNT && race_bands[song];
+    if (rr95_music_is_band(source)) return song >= 0 && song < BAND_SONG_COUNT && (source == RR_RACE_MUSIC_CUSTOM ? race_custom : race_bands)[song];
     if (source == RR_RACE_MUSIC_PC_MIDI) return song >= 0 && song <= 5;
     return song >= 0 && song < 5;
 }
@@ -2050,7 +2159,7 @@ int rr95_race_music_start(int course)
         }
         shim_log("race music: saved disc %d song %d could not start, starting as usual", want, song);
     }
-    int index = music_choice == RR_RACE_MUSIC_BAND ? -1 : course;
+    int index = rr95_music_is_band(music_choice) ? -1 : course;
     int handled = music_choice ? start_source(music_choice, index, BAND_RING_FRAMES, 0) : 0;
     if (!handled) note_now(RR_RACE_MUSIC_PC_MIDI, course);
     return handled;
@@ -2077,18 +2186,18 @@ static bool band_skip_to(int song)
 
 static RRMusicPlay band_request_entry(int *song, void (*stop_midi)(void))
 {
-    if (!rr95_race_disc_available(RR_RACE_MUSIC_BAND)) return RR_MUSIC_FAILED;
+    if (!rr95_race_disc_available(band_source)) return RR_MUSIC_FAILED;
     EnterCriticalSection(&music_lock);
     band_cancel_entry_locked();
     if (!band_seed) band_seed = GetTickCount() ^ GetCurrentProcessId() << 16;
-    if (*song < 0 || *song >= BAND_SONG_COUNT || !race_bands[*song])
-        *song = rr95_band_song_pick(band_last, race_bands, BAND_SONG_COUNT, &band_seed);
+    if (*song < 0 || *song >= BAND_SONG_COUNT || !active_bands()[*song])
+        *song = rr95_band_song_pick(band_last, active_bands(), BAND_SONG_COUNT, &band_seed);
     LeaveCriticalSection(&music_lock);
     if (*song < 0) return RR_MUSIC_FAILED;
     if (music_muted()) {
         if (stop_midi) stop_midi();
         rr95_race_music_stop();
-        note_now(RR_RACE_MUSIC_BAND, *song);
+        note_now(band_source, *song);
         return RR_MUSIC_ACCEPTED;
     }
     if (!band_output()) return RR_MUSIC_FAILED;
@@ -2124,17 +2233,24 @@ RRMusicPlay rr95_band_finish_entry(void (*stop_midi)(void))
     if (stop_midi) stop_midi();
     if (music_muted()) {
         rr95_race_music_stop();
-        note_now(RR_RACE_MUSIC_BAND, song->index);
+        note_now(band_source, song->index);
         band_free(song);
     } else band_publish(song, bad);
     return RR_MUSIC_ACCEPTED;
 }
 
-RRMusicPlay rr95_race_music_play(int source, int *song, void (*stop_midi)(void))
+RRMusicPlay rr95_race_music_play(int source, int* song, void (*stop_midi)(void))
 {
     if (!lock_ready || !music_enabled || !song) return RR_MUSIC_FAILED;
-    if (source == RR_RACE_MUSIC_BAND) {
-        if (band_skip_to(*song)) return RR_MUSIC_ACCEPTED;
+    if (rr95_music_is_band(source)) {
+        if (band_active && band_source != source) {
+            if (stop_midi) stop_midi();
+            rr95_race_music_stop();
+        }
+        if (band_source == source && band_skip_to(*song)) return RR_MUSIC_ACCEPTED;
+        EnterCriticalSection(&music_lock);
+        band_source = source;
+        LeaveCriticalSection(&music_lock);
         return band_request_entry(song, stop_midi);
     }
     if (stop_midi) stop_midi();
@@ -2178,19 +2294,34 @@ bool rr95_race_music_now(int *source, int *song, uint32_t *serial, RRMusicClock 
     return true;
 }
 
-int rr95_band_songs_present(bool *present, int count)
+int rr95_band_songs_present(int source, bool* present, int count)
 {
-    bool all[BAND_SONG_COUNT];
+    bool all[BAND_SONG_COUNT] = { false };
     int found = 0;
-    if (lock_ready && catalog_ready) {
-        EnterCriticalSection(&music_lock);
-        memcpy(all, race_bands, sizeof all);
-        if (band_active) for (int i = 0; i < BAND_SONG_COUNT; ++i) all[i] = all[i] && !band_bad[i];
-        LeaveCriticalSection(&music_lock);
-    } else band_present(all);
+    if (rr95_music_is_band(source)) {
+        if (lock_ready && catalog_ready) {
+            EnterCriticalSection(&music_lock);
+            memcpy(all, source == RR_RACE_MUSIC_CUSTOM ? race_custom : race_bands, sizeof all);
+            if (band_active && band_source == source)
+                for (int i = 0; i < BAND_SONG_COUNT; ++i) all[i] = all[i] && !band_bad[i];
+            LeaveCriticalSection(&music_lock);
+        }
+        else band_present(all, source);
+    }
     for (int i = 0; i < BAND_SONG_COUNT; ++i) found += all[i];
     for (int i = 0; i < count; ++i) present[i] = i < BAND_SONG_COUNT && all[i];
     return found;
+}
+
+uint32_t rr95_band_song_length_ms(void)
+{
+    uint32_t ms = 0;
+    if (!lock_ready) return 0;
+    EnterCriticalSection(&music_lock);
+    if (band_mode && band_current && band_current->rate)
+        ms = (uint32_t)((uint64_t)band_current->frames * 1000 / band_current->rate);
+    LeaveCriticalSection(&music_lock);
+    return ms;
 }
 
 const char *rr95_band_song_file(int index)

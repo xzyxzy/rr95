@@ -12,8 +12,11 @@ RRStatus rr95_cd_load_bindings(RRSettingsKey *key);
 RRStatus rr95_cd_save_binding(RRSettings *store, unsigned slot, uint8_t code);
 
 /* Disc numbers follow RR_RACE_MUSIC_*; order follows RRMusicOrder. */
-enum { RR95_CD_ORDERS = 3, RR95_CD_BAND_DISC = 2, RR95_CD_BAND_TRACKS = 14, RR95_CD_PC_TRACKS = 6,
-       RR95_CD_COURSE_TRACKS = 5, RR95_CD_POSITION_MAX = 3600000 };
+enum {
+    RR95_CD_ORDERS = 3, RR95_CD_BAND_DISC = 2, RR95_CD_CUSTOM_DISC = 4, RR95_CD_BAND_TRACKS = 14,
+    RR95_CD_PC_TRACKS = 6, RR95_CD_COURSE_TRACKS = 5, RR95_CD_POSITION_MAX = 3600000
+};
+
 typedef struct RRCdMemory {
     bool settings, song;
     int order;
@@ -29,7 +32,7 @@ bool rr95_cd_resume(const RRCdMemory *memory, int choice, int *track, uint32_t *
 
 enum {
     RR95_CD_SHOW_MS = 260, RR95_CD_HOLD_MS = 5000, RR95_CD_HIDE_MS = 320,
-    RR95_CD_SWAP_MS = 1100, RR95_CD_SKIP_MS = 260, RR95_CD_SCROLL_MS = 240, RR95_CD_DISCS = 4
+    RR95_CD_SWAP_MS = 1100, RR95_CD_SKIP_MS = 260, RR95_CD_SCROLL_MS = 240, RR95_CD_DISCS = 5
 };
 
 enum { RR_CD_LEFT = 1, RR_CD_RIGHT = 2, RR_CD_UP = 4, RR_CD_DOWN = 8,
