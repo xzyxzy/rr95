@@ -159,6 +159,12 @@ function(rr95_configure_executable target)
     target_link_options(${target} PRIVATE -static)
 endfunction()
 
+function(rr95_stage_sdl3 target)
+    add_custom_command(TARGET ${target} POST_BUILD
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:SDL3::SDL3>" "$<TARGET_FILE_DIR:${target}>"
+        VERBATIM)
+endfunction()
+
 add_library(rr95_settings STATIC src/settings/settings_ini.c src/settings/settings_schema.c src/settings/display_settings.c
     src/settings/feature_flags.c)
 target_link_libraries(rr95_settings PUBLIC rr95_api)
@@ -261,6 +267,9 @@ function(rr95_add_unit_test target)
         target_link_libraries(${target} PRIVATE ${test_LIBRARIES})
     endif()
     rr95_configure_executable(${target})
+    if("SDL3::SDL3" IN_LIST test_LIBRARIES OR "rr95_sdl3_backend" IN_LIST test_LIBRARIES)
+        rr95_stage_sdl3(${target})
+    endif()
     add_test(NAME ${test_NAME} COMMAND ${target} ${test_ARGS})
     set_property(TARGET ${target} PROPERTY RR95_TEST_NAME ${test_NAME})
     set_property(GLOBAL APPEND PROPERTY RR95_UNIT_TESTS ${target})
@@ -411,11 +420,6 @@ if(BUILD_TESTING)
 
     rr95_add_unit_test(rr95_sdl_link_test NAME sdl3_runtime SOURCES tests/sdl_link.c
         LIBRARIES rr95_api SDL3::SDL3 OPTIONS -Wall -Wextra -Wpedantic -Werror)
-    add_custom_command(TARGET rr95_sdl_link_test POST_BUILD
-        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-            "$<TARGET_FILE:SDL3::SDL3>" "$<TARGET_FILE_DIR:rr95_sdl_link_test>"
-        VERBATIM
-    )
 
     rr95_add_unit_test(rr95_compiler_behavior NAME compiler_behavior GAME_OBJECTS
         SOURCES tests/compiler_behavior.c tests/x86_reference.S ${RR95_BEHAVIOR_C_SOURCES} ${RR95_COMPAT_SOURCES}
@@ -534,9 +538,6 @@ if(BUILD_TESTING)
     set_source_files_properties(${RR95_MENU_RUNTIME_TEST_SOURCES} PROPERTIES
         COMPILE_OPTIONS "-include;${PROJECT_SOURCE_DIR}/tests/menu_runtime_globals.h")
     target_link_options(rr95_menu_runtime_tests PRIVATE -Wl,--gc-sections)
-    add_custom_command(TARGET rr95_menu_runtime_tests POST_BUILD
-        COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:SDL3::SDL3>" "$<TARGET_FILE_DIR:rr95_menu_runtime_tests>"
-        VERBATIM)
 
     rr95_add_unit_test(rr95_port_tests NAME port_units SOURCES tests/port_units.c
         LIBRARIES rr95_port_core rr95_settings ARGS "${CMAKE_CURRENT_BINARY_DIR}/port_units")
