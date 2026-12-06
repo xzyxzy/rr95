@@ -64,6 +64,8 @@ def common_files(arch="x86"):
         "licenses/GCC-GPL3.txt": mingw / "gcc/COPYING3",
         "licenses/GCC-runtime-exception.txt": mingw / "gcc/COPYING.RUNTIME",
     })
+    if arch == "x64":
+        files["licenses/winpthreads.txt"] = mingw / "winpthreads/COPYING"
     tracked = subprocess.check_output(["git", "ls-files", "-z", "--", "assets/rr95data/"], cwd=ROOT)
     if not tracked:
         raise RuntimeError("No tracked files in assets/rr95data")

@@ -134,6 +134,16 @@ class ReleaseBuildTests(unittest.TestCase):
         self.assertEqual(inspect.call_args_list, [mock.call(files[name], mingw / "bin/objdump.exe", "x64")
                                                   for name in ("rr95.exe", "SDL3.dll")])
 
+    def test_only_x64_ships_the_winpthreads_license(self):
+        builds = {arch: self.make_build(arch) for arch in ("x86", "x64")}
+        with mock.patch.object(release, "read_pe_imports"), \
+                mock.patch.object(release.subprocess, "check_output", return_value=b"assets/rr95data/UI/base.png\0"):
+            files = {arch: release.common_files(arch) for arch in builds}
+        mingw = builds["x64"][1]
+        self.assertEqual(files["x64"]["licenses/winpthreads.txt"], mingw / "licenses/winpthreads/COPYING")
+        self.assertEqual(files["x64"].keys() - files["x86"].keys(), {"licenses/winpthreads.txt"})
+        self.assertEqual(files["x86"].keys() - files["x64"].keys(), set())
+
     def test_misplaced_or_non_release_cache_is_rejected(self):
         for arch, config in (("x86", "Release"), ("x64", "Debug")):
             with self.subTest(arch=arch, config=config):
