@@ -244,6 +244,58 @@ static void group_leaf_tests(void)
     free_high_memory(image);
 }
 
+static unsigned char *before_no_access(size_t bytes, void **reservation)
+{
+    size_t span = (bytes + 4095) & ~(size_t)4095;
+    unsigned char *base = (unsigned char *)VirtualAlloc(NULL, span + 4096, MEM_RESERVE, PAGE_NOACCESS);
+    REQUIRE(base && VirtualAlloc(base, span, MEM_COMMIT, PAGE_READWRITE) == base);
+    *reservation = base;
+    memset(base, 0, span);
+    return base + span - bytes;
+}
+
+static void boundary_tests(void)
+{
+    struct ResolverState resolver = {UINT32_MAX, 0};
+    RR95MafTree tree = {0};
+    void *reservation;
+    unsigned char *image = before_no_access(16, &reservation);
+    unsigned arrays;
+
+    put_u32(image, 0, 1); put_u32(image, 4, 14);
+    REQUIRE(rr95_maf_decode_tree(image, 16, 0, resolve_chunk, &resolver, &tree) == RR95_MAF_DECODE_OUT_OF_RANGE);
+    put_u32(image, 4, 12); put_u32(image, 12, TAG_FORM);
+    REQUIRE(rr95_maf_decode_tree(image, 16, 0, resolve_chunk, &resolver, &tree) == RR95_MAF_DECODE_OK);
+    REQUIRE(tree.root->count == 1 && rr95_maf_array_get(tree.root, 0) == image + 12);
+    rr95_maf_destroy_tree(&tree);
+    REQUIRE(VirtualFree(reservation, 0, MEM_RELEASE));
+
+    for (arrays = RR95_MAF_MAX_DEPTH + 1; arrays <= RR95_MAF_MAX_DEPTH + 2; ++arrays) {
+        size_t bytes = 8 * (size_t)arrays + 4;
+        const RR95MafArray *array;
+        unsigned level;
+        RR95MafDecodeStatus status;
+        image = before_no_access(bytes, &reservation);
+        for (level = 0; level < arrays; ++level) {
+            put_u32(image, 8 * level, 1);
+            put_u32(image, 8 * level + 4, 8);
+        }
+        put_u32(image, 8 * arrays, TAG_FORM);
+        status = rr95_maf_decode_tree(image, bytes, 0, resolve_chunk, &resolver, &tree);
+        if (arrays == RR95_MAF_MAX_DEPTH + 1) {
+            REQUIRE(status == RR95_MAF_DECODE_OK);
+            for (array = tree.root, level = 1; level < arrays; ++level)
+                array = (const RR95MafArray *)rr95_maf_array_get(array, 0);
+            REQUIRE(rr95_maf_array_get(array, 0) == image + 8 * arrays);
+        } else {
+            REQUIRE(status == RR95_MAF_DECODE_LIMIT);
+            REQUIRE(!tree.root && !tree.owned_arrays && !tree.view_buckets);
+        }
+        rr95_maf_destroy_tree(&tree);
+        REQUIRE(VirtualFree(reservation, 0, MEM_RELEASE));
+    }
+}
+
 int main(void)
 {
     decode_fixture_tests();
@@ -251,6 +303,7 @@ int main(void)
     invalid_tree_tests();
     lookup_tests();
     group_leaf_tests();
+    boundary_tests();
     puts("MAF fixed-width offset trees decode into native pointer arrays safely.");
     return 0;
 }

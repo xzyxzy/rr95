@@ -20,8 +20,18 @@ BYTE g_abHuffmanWorkspace[RR95_HUFFMAN_WORKSPACE_SIZE];
 DWORD g_dwDecompressReadCount, g_dwDecompressReadWrapPoint;
 int __fastcall CompressBuffer(struct DecodeContext *, DWORD, DWORD);
 
-static struct Allocation { BYTE *base, *data; unsigned size; } allocations[256];
+static struct Allocation { BYTE *base, *data; unsigned size; int no_access_tail; } allocations[256];
 static unsigned live_allocations, allocation_calls, fail_at, allocation_serial;
+static int pooled_no_access_tail;
+
+static BYTE *before_no_access(size_t bytes, BYTE **reservation)
+{
+    size_t span = (bytes + 4095) & ~(size_t)4095;
+    BYTE *base = (BYTE *)VirtualAlloc(NULL, span + 4096, MEM_RESERVE, PAGE_NOACCESS);
+    REQUIRE(base && VirtualAlloc(base, span, MEM_COMMIT, PAGE_READWRITE) == base);
+    *reservation = base;
+    return base + span - bytes;
+}
 
 DWORD *__fastcall PoolAlloc(unsigned size)
 {
@@ -43,7 +53,7 @@ DWORD *__fastcall PoolAlloc(unsigned size)
 #endif
     for (i = 0; i < 256 && allocations[i].base; ++i) {}
     REQUIRE(i < 256);
-    allocations[i] = (struct Allocation){base, base + 32, size};
+    allocations[i] = (struct Allocation){base, base + 32, size, 0};
     ++live_allocations;
     memset(base, 0xa5, (size_t)size + 64);
     memset(base + 32, 0, size);
@@ -56,6 +66,12 @@ void __fastcall PoolFree(void *data)
     if (!data) return;
     for (i = 0; i < 256 && allocations[i].data != data; ++i) {}
     REQUIRE(i < 256 && allocations[i].base);
+    if (allocations[i].no_access_tail) {
+        REQUIRE(VirtualFree(allocations[i].base, 0, MEM_RELEASE));
+        memset(&allocations[i], 0, sizeof(allocations[i]));
+        --live_allocations;
+        return;
+    }
     for (j = 0; j < 32; ++j) {
         REQUIRE(allocations[i].base[j] == 0xa5);
         REQUIRE(allocations[i].data[allocations[i].size + j] == 0xa5);
@@ -73,6 +89,20 @@ DWORD __fastcall AllocPooledBuffer(DWORD size, BYTE flags, DWORD **buffer, struc
 {
     (void)flags;
     memset(record, 0, sizeof(*record));
+    if (pooled_no_access_tail) {
+        unsigned i;
+        BYTE *base;
+        ++allocation_calls;
+        for (i = 0; i < 256 && allocations[i].base; ++i) {}
+        REQUIRE(i < 256 && size);
+        allocations[i].data = before_no_access(size, &base);
+        allocations[i].base = base;
+        allocations[i].size = size;
+        allocations[i].no_access_tail = 1;
+        ++live_allocations;
+        record->pBuffer = *buffer = (DWORD *)allocations[i].data;
+        return 0;
+    }
     record->pBuffer = *buffer = PoolAlloc(size);
     return *buffer ? 0 : 1;
 }
@@ -324,30 +354,80 @@ static void corrupt_block_tests(const char *path)
     write_fixture(path);
 }
 
+static void stored_size_tests(const char *path)
+{
+    static const DWORD sizes[2][2] = {{32, 64}, {64, 32}};
+    unsigned i;
+    int mode;
+    for (i = 0; i < 2; ++i) {
+        put_u32(fixture + 0x600, sizes[i][0]); put_u32(fixture + 0x604, sizes[i][1]);
+        write_fixture(path);
+        for (mode = 0; mode < 3; ++mode) {
+            DWORD count, decoded = 99, packed = 99, *buffer = NULL;
+            size_t written = 99;
+            BYTE *reservation, *bounded = before_no_access(sizes[i][0], &reservation);
+            struct IndexedArchive *archive = LoadIndexedArchive(path, mode, 0, &count);
+            REQUIRE(archive);
+            REQUIRE(rr95_archive_family_sizes(archive, 2, &decoded, &packed) == 2 && !decoded && !packed);
+            REQUIRE(rr95_archive_read_family(archive, 2, bounded, sizes[i][0], &written) == 2 && !written);
+            REQUIRE(!LoadTaggedChunkIntoBuffer(FAMILY_TAG, 2, &buffer) && !buffer && g_nResourceOpenError == 2);
+            REQUIRE(!ReleaseIndexedArchive(archive) && !live_allocations);
+            REQUIRE(VirtualFree(reservation, 0, MEM_RELEASE));
+        }
+    }
+    put_u32(fixture + 0x600, 64); put_u32(fixture + 0x604, 64);
+    write_fixture(path);
+}
+
+static void short_file_tests(const char *path)
+{
+    struct ArchiveImage image;
+    DWORD count = 99;
+    fixture_size = 20;
+    write_fixture(path);
+    pooled_no_access_tail = 1;
+    REQUIRE(!LoadIndexedArchive(path, 2, 0, &count) && !count && g_nResourceOpenError == 2);
+    REQUIRE(!ReadArchiveFile(path, &image, 0) && !image.pImage && g_nResourceOpenError == 2);
+    pooled_no_access_tail = 0;
+    REQUIRE(!live_allocations && !g_pIndexedArchiveList);
+    fixture_size = sizeof(fixture);
+    write_fixture(path);
+}
+
 static void failure_tests(const char *path)
 {
     DWORD count, before_handles, after_handles;
     unsigned failure;
     int mode;
+    unsigned needed;
+    struct IndexedArchive *archive;
     REQUIRE(GetProcessHandleCount(GetCurrentProcess(), &before_handles));
+    /* Every allocation a successful load makes, the preloaded chunk included, is required. */
     for (mode = 0; mode < 3; ++mode) {
-        for (failure = 1; failure <= 9; ++failure) {
-            struct IndexedArchive *archive;
+        needed = allocation_calls;
+        archive = LoadIndexedArchive(path, mode, 0, &count);
+        needed = allocation_calls - needed;
+        REQUIRE(archive && needed >= 4 && !ReleaseIndexedArchive(archive));
+        for (failure = 1; failure <= needed + 1; ++failure) {
             fail_at = allocation_calls + failure;
             count = 99;
             archive = LoadIndexedArchive(path, mode, 0, &count);
             fail_at = 0;
-            if (archive) REQUIRE(!ReleaseIndexedArchive(archive));
-            else REQUIRE(!count && g_nResourceOpenError);
+            if (failure > needed) REQUIRE(archive && count == 4 && !ReleaseIndexedArchive(archive));
+            else REQUIRE(!archive && !count && g_nResourceOpenError);
             REQUIRE(!live_allocations && !g_pIndexedArchiveList);
         }
     }
-    for (failure = 1; failure <= 7; ++failure) {
-        struct IndexedArchive *archive;
+    needed = allocation_calls;
+    archive = LoadPreparedArchive(path, 0);
+    needed = allocation_calls - needed;
+    REQUIRE(archive && needed >= 4 && !ReleaseIndexedArchive(archive));
+    for (failure = 1; failure <= needed + 1; ++failure) {
         fail_at = allocation_calls + failure;
         archive = LoadPreparedArchive(path, 0);
         fail_at = 0;
-        if (archive) REQUIRE(!ReleaseIndexedArchive(archive));
+        if (failure > needed) REQUIRE(archive && !ReleaseIndexedArchive(archive));
+        else REQUIRE(!archive && g_nResourceOpenError);
         REQUIRE(!live_allocations && !g_pIndexedArchiveList);
     }
     REQUIRE(!OpenAndLinkArchive(path, 4, 0));
@@ -381,7 +461,8 @@ int main(int argc, char **argv)
     const char *path = argc > 1 ? argv[1] : "archive-test.rsc";
     make_fixture(); directory_tests(); write_fixture(path);
     for (mode = 0; mode < 3; ++mode) load_mode(path, mode);
-    prepared_and_links(path); corrupt_block_tests(path); failure_tests(path);
+    prepared_and_links(path); corrupt_block_tests(path); stored_size_tests(path); short_file_tests(path);
+    failure_tests(path);
     REQUIRE(!live_allocations && !g_pIndexedArchiveList && !remove(path));
     puts("Native archive directories, three backing modes, caches, codec, high pointers, guards and cleanup passed.");
     return 0;

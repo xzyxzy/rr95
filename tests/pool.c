@@ -162,6 +162,7 @@ static void lifecycle(void)
     unsigned repeat;
     REQUIRE(GetProcessHandleCount(GetCurrentProcess(), &before));
     for (repeat = 0; repeat < 8; ++repeat) {
+        MEMORY_BASIC_INFORMATION region;
         BYTE *base;
         SetPoolArenaEnabled(1); InitializePoolArena();
         base = g_pPoolArenaBase;
@@ -169,7 +170,10 @@ static void lifecycle(void)
         REQUIRE(g_hLallocVxd == INVALID_HANDLE_VALUE);
         REQUIRE(PoolAlloc(13));
         InitializePoolArena(); REQUIRE(g_pPoolArenaBase == base);
+        REQUIRE(VirtualQuery(base, &region, sizeof(region)) == sizeof(region) && region.State == MEM_COMMIT);
         SetPoolArenaEnabled(0); ReleasePoolArena(); /* Ownership outlives the allocation-mode flag. */
+        /* The arena is a large heap block, so freeing it returns its pages to the system. */
+        REQUIRE(VirtualQuery(base, &region, sizeof(region)) == sizeof(region) && region.State != MEM_COMMIT);
         REQUIRE(!g_pPoolArenaBase && !g_pPoolArenaLimit && !g_pPoolNextAllocCursor);
         REQUIRE(!g_pPoolScratchStart && !g_pPoolRaceMark && !g_pPoolOriginMark && !g_pPoolTouchNextPage);
         SetPoolArenaEnabled(1); REQUIRE(!PoolAlloc(1)); TouchPoolPages();

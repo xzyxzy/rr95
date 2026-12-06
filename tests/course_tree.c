@@ -296,6 +296,34 @@ static void retail_headers_and_terminals(unsigned char *memory)
     REQUIRE(decode(memory) == RR95_COURSE_DECODE_MALFORMED_RECORD);
 }
 
+static unsigned char *before_no_access(size_t bytes, void **reservation)
+{
+    size_t span = (bytes + 4095) & ~(size_t)4095;
+    unsigned char *base = (unsigned char *)VirtualAlloc(NULL, span + 4096, MEM_RESERVE, PAGE_NOACCESS);
+    REQUIRE(base && VirtualAlloc(base, span, MEM_COMMIT, PAGE_READWRITE) == base);
+    *reservation = base;
+    memset(base, 0, span);
+    return base + span - bytes;
+}
+
+static void bound_tests(unsigned char *memory)
+{
+    enum { SHORT_SGS = 16 + 40 };
+    void *reservation;
+    unsigned char *sgs = before_no_access(SHORT_SGS, &reservation);
+    make_fixture(memory);
+    put_u32(sgs, 0, UINT32_C(0x53475320));
+    put_u32(sgs, 4, SHORT_SGS);
+    put_u32(sgs, 8, 1);
+    REQUIRE(rr95_course_tree_decode(memory, NOD_BYTES, sgs, SHORT_SGS, &(RR95CourseTree){0}) ==
+            RR95_COURSE_DECODE_MALFORMED_RECORD);
+    REQUIRE(VirtualFree(reservation, 0, MEM_RELEASE));
+    put_u32(memory + 512 + 128, 4, 16 + 3 * 2 - 1);
+    REQUIRE(decode(memory) == RR95_COURSE_DECODE_MALFORMED_RECORD);
+    put_u32(memory + 512 + 128, 4, 16 + 3 * 2);
+    REQUIRE(decode(memory) == RR95_COURSE_DECODE_OK);
+}
+
 int main(void)
 {
     unsigned char *memory = high_memory(FIXTURE_BYTES);
@@ -306,6 +334,7 @@ int main(void)
     success_tests(memory);
     malformed_tests(memory);
     REQUIRE(memory[0] == (unsigned char)UINT32_C(0x4e4f4420));
+    bound_tests(memory);
     retail_headers_and_terminals(memory);
     free_high_memory(memory);
     puts("Native course graph sidecars preserve serialized NOD/SGS images and links.");
