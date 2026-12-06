@@ -239,6 +239,50 @@ static void mmio_tests(const char *path, const uint8_t *wave, uint32_t bytes)
     CHECK(!rr95_mmio_is_stream(NULL));
 }
 
+extern DWORD g_bMusicTimerActive;
+extern UINT g_uMusicTimer;
+static volatile LONG refill_running, refill_calls;
+
+static void CALLBACK slow_refill(UINT timer, UINT message, DWORD_PTR user, DWORD_PTR first, DWORD_PTR second)
+{
+    (void)timer; (void)message; (void)user; (void)first; (void)second;
+    InterlockedIncrement(&refill_calls);
+    InterlockedExchange(&refill_running, 1);
+    Sleep(60);
+    InterlockedExchange(&refill_running, 0);
+}
+
+static bool refill_started(void)
+{
+    for (int i = 0; i < 400; ++i) {
+        if (InterlockedCompareExchange(&refill_running, 0, 0)) return true;
+        Sleep(5);
+    }
+    return false;
+}
+
+static void timer_tests(void)
+{
+    /* A stop must wait out a refill that is still decoding, or the stream is freed under it. */
+    UINT timer = rr95_music_timer_start(10, 1, slow_refill);
+    CHECK(timer && refill_started());
+    rr95_music_timer_stop(timer);
+    CHECK(!InterlockedCompareExchange(&refill_running, 0, 0));
+    LONG calls = InterlockedCompareExchange(&refill_calls, 0, 0);
+    Sleep(150);
+    CHECK(InterlockedCompareExchange(&refill_calls, 0, 0) == calls);
+    g_uMusicTimer = rr95_music_timer_start(10, 1, slow_refill);
+    g_bMusicTimerActive = 1;
+    g_bMusicOpen = 0;
+    CHECK(g_uMusicTimer && refill_started());
+    CloseMusicStream();
+    CHECK(!g_bMusicTimerActive && !InterlockedCompareExchange(&refill_running, 0, 0));
+    calls = InterlockedCompareExchange(&refill_calls, 0, 0);
+    Sleep(150);
+    CHECK(InterlockedCompareExchange(&refill_calls, 0, 0) == calls);
+    g_uMusicTimer = 0;
+}
+
 static void feature_tests(const char *folder)
 {
     char path[MAX_PATH * 2], ini[MAX_PATH * 2], cover[MAX_PATH * 3], original[MAX_PATH * 3];
@@ -432,6 +476,7 @@ int main(int argc, char **argv)
 {
     if (argc == 4 && !strcmp(argv[1], "--scan")) return scan_benchmark(argv[2], argv[3]);
     if (argc == 4 && !strcmp(argv[1], "--audit")) return audit(argv[2], argv[3]);
+    timer_tests();
     feature_tests(argc > 1 ? argv[1] : "hq-music-test");
     printf("HQ music and adapted menu streaming: %d failures\n", failures);
     return failures != 0;

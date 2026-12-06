@@ -265,6 +265,40 @@ void rr95_hq_music_open_failed(HMMIO *handle, WAVEFORMATEX **format,
     *buffer = *stream_buffer = NULL;
 }
 
+/* timeKillEvent neither waits for a refill already running nor stops one about to start, and an HQ
+ * refill decodes long enough for the music thread to close the stream under it. */
+static SRWLOCK timer_lock = SRWLOCK_INIT;
+static UINT live_timer;
+static LPTIMECALLBACK timer_refill;
+
+static void CALLBACK guarded_refill(UINT timer, UINT message, DWORD_PTR user, DWORD_PTR first, DWORD_PTR second)
+{
+    AcquireSRWLockExclusive(&timer_lock);
+    if (timer && timer == live_timer && timer_refill) timer_refill(timer, message, user, first, second);
+    ReleaseSRWLockExclusive(&timer_lock);
+}
+
+UINT rr95_music_timer_start(UINT delay, UINT resolution, LPTIMECALLBACK refill)
+{
+    AcquireSRWLockExclusive(&timer_lock);
+    timer_refill = refill;
+    live_timer = 0;
+    ReleaseSRWLockExclusive(&timer_lock);
+    UINT timer = timeSetEvent(delay, resolution, guarded_refill, 0, TIME_PERIODIC);
+    AcquireSRWLockExclusive(&timer_lock);
+    live_timer = timer;
+    ReleaseSRWLockExclusive(&timer_lock);
+    return timer;
+}
+
+void rr95_music_timer_stop(UINT timer)
+{
+    timeKillEvent(timer);
+    AcquireSRWLockExclusive(&timer_lock);
+    if (live_timer == timer) live_timer = 0;
+    ReleaseSRWLockExclusive(&timer_lock);
+}
+
 /* Retail's extra byte and unaligned segments drift through 8-bit samples.
  * HQ 16-bit frames must stay aligned, including at the ring-buffer wrap. */
 UINT rr95_hq_music_segment_size(HMMIO handle, UINT bytes, UINT alignment)

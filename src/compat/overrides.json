@@ -219,8 +219,21 @@
       "edits": [
         {"old": "g_MusicStream.bDonePlaying = 1;", "new": "int hqStream = rr95_hq_music_stream_active(g_MusicStream.hmmio); g_MusicStream.bDonePlaying = 1;", "count": 1},
         {"old": "if (!g_bMusicStreamIdle && g_bMusicOpen && g_pMusicBuffer)", "new": "if ((!g_bMusicStreamIdle || hqStream) && g_bMusicOpen && g_pMusicBuffer)", "count": 1},
-        {"old": "g_pMusicBuffer->lpVtbl->Release(g_pMusicBuffer);", "new": "g_pMusicBuffer->lpVtbl->Release(g_pMusicBuffer); if (hqStream) { g_pMusicBuffer = 0; g_MusicStream.pBuffer = 0; }", "count": 1}
+        {"old": "g_pMusicBuffer->lpVtbl->Release(g_pMusicBuffer);", "new": "g_pMusicBuffer->lpVtbl->Release(g_pMusicBuffer); if (hqStream) { g_pMusicBuffer = 0; g_MusicStream.pBuffer = 0; }", "count": 1},
+        {"old": "timeKillEvent(g_uMusicTimer);", "new": "rr95_music_timer_stop(g_uMusicTimer);", "count": 1}
       ]
+    },
+    "PauseMusicStream": {
+      "headers": ["hq_music_bridge.h"],
+      "edits": [{"old": "timeKillEvent(g_uMusicTimer);", "new": "rr95_music_timer_stop(g_uMusicTimer);", "count": 1}]
+    },
+    "ResumeMusicStream": {
+      "headers": ["hq_music_bridge.h"],
+      "edits": [{"old": "timeSetEvent(MUSIC_TIMER_MS, MUSIC_TIMER_RESOLUTION, MusicTimerProc, 0, TIME_PERIODIC)", "new": "rr95_music_timer_start(MUSIC_TIMER_MS, MUSIC_TIMER_RESOLUTION, MusicTimerProc)", "count": 1}]
+    },
+    "SwitchMusicSong": {
+      "headers": ["hq_music_bridge.h"],
+      "edits": [{"old": "timeKillEvent(g_uMusicTimer);", "new": "rr95_music_timer_stop(g_uMusicTimer);", "count": 1}]
     },
     "MusicThreadProc": {
       "headers": ["hq_music_bridge.h"],
@@ -461,10 +474,11 @@
       "edits": [{"old": "PushDialogCursor();", "new": "if (rr95_sound_mix_open(pControl)) return 0; PushDialogCursor();", "count": 1}]
     },
     "StartMusicStream": {
-      "headers": ["sound_mix_bridge.h"],
+      "headers": ["sound_mix_bridge.h", "hq_music_bridge.h"],
       "edits": [
         {"old": "g_aMixerRows[MIXER_ROW_SONG][MIXER_LEVEL] * g_aMixerRows[MIXER_ROW_MASTER][MIXER_LEVEL]", "new": "rr95_menu_music_level(g_aMixerRows[MIXER_ROW_SONG][MIXER_LEVEL]) * g_aMixerRows[MIXER_ROW_MASTER][MIXER_LEVEL]", "count": 1},
-        {"old": "MUSIC_ATTENUATION((int)dwVolume)", "new": "-g_alMusicVolumeCurve[rr95_music_curve_index((int)dwVolume)]", "count": 1}
+        {"old": "MUSIC_ATTENUATION((int)dwVolume)", "new": "-g_alMusicVolumeCurve[rr95_music_curve_index((int)dwVolume)]", "count": 1},
+        {"old": "timeSetEvent(MUSIC_TIMER_MS, MUSIC_TIMER_RESOLUTION, MusicTimerProc, 0, TIME_PERIODIC)", "new": "rr95_music_timer_start(MUSIC_TIMER_MS, MUSIC_TIMER_RESOLUTION, MusicTimerProc)", "count": 1}
       ]
     },
     "ApplyMusicSliders": {
