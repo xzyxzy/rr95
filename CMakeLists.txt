@@ -614,6 +614,10 @@ if(BUILD_TESTING)
         LIBRARIES rr95_settings user32 gdi32 ARGS "${CMAKE_CURRENT_BINARY_DIR}/grudges.ini")
     set_source_files_properties(tests/grudges.c src/features/grudges.c PROPERTIES COMPILE_OPTIONS -Werror)
     target_link_options(rr95_grudges_tests PRIVATE -Wl,--gc-sections)
+    if(RR95_ARCH STREQUAL "x64")
+        target_sources(rr95_klub_grudge_tests PRIVATE src/compat/racer_data_native.c)
+        target_sources(rr95_grudges_tests PRIVATE src/compat/racer_data_native.c)
+    endif()
 
     rr95_add_unit_test(rr95_lean_fix_tests NAME lean_fix GAME_OBJECTS
         SOURCES tests/lean_fix.c src/features/lean_fix.c ${RR95_LEAN_FIX_TEST_SOURCES}
@@ -999,6 +1003,7 @@ if(BUILD_TESTING)
         rr95_side_blur_tests rr95_window_place_tests rr95_window_memory_tests
         rr95_game_folder_tests rr95_pad_tests rr95_input_source_tests rr95_audio_tests rr95_video_tests
         rr95_hq_effects_tests rr95_race_audio_tests rr95_hq_music_tests rr95_sound_mix_tests rr95_race_music_tests rr95_ps1_engine_tests
+        rr95_klub_grudge_tests rr95_grudges_tests
         rr95_midi_runtime_tests rr95_background_audio_tests rr95_video_runtime_tests rr95_mci_shim_test
         rr95_native120_tests rr95_frame_limit_tests rr95_rrm_tests rr95_sdl_backend_test rr95_ddraw_shim_test
         rr95_sync_shim_test rr95_joystick_shim_test)

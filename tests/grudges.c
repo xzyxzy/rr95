@@ -11,7 +11,6 @@
 #include <string.h>
 
 BYTE g_abLocalPlayer[32];
-BYTE g_abBikeSpecDataTable[RACER_SPEC_COUNT * RACER_SPEC_BYTES];
 struct Racer *g_pPlayerRacer;
 extern MenuControl g_schmoozeControls[2];
 static int failures, checks;
@@ -23,11 +22,19 @@ void __fastcall DrawControlHelpText(MenuControl *control) { (void)control; }
 DWORD OnKlubSchmooze(void) { return 0; }
 DWORD OnChatLeave(void) { return 0; }
 
+#if defined(_WIN64)
+#include "../src/compat/racer_data_native.h"
+static struct RacerSpec *spec(int racer) { return &rr95_racer_specs[racer]; }
+static void clear_specs(void) { memset(rr95_racer_specs, 0, RACER_SPEC_COUNT * sizeof *rr95_racer_specs); }
+#else
+BYTE g_abBikeSpecDataTable[RACER_SPEC_COUNT * RACER_SPEC_BYTES];
 static struct RacerSpec *spec(int racer) { return (struct RacerSpec *)g_abBikeSpecDataTable + racer; }
+static void clear_specs(void) { memset(g_abBikeSpecDataTable, 0, sizeof g_abBikeSpecDataTable); }
+#endif
 
 static void stage(void)
 {
-    memset(g_abBikeSpecDataTable, 0, sizeof g_abBikeSpecDataTable);
+    clear_specs();
     for (int racer = 0; racer < RACER_SPEC_COUNT; ++racer) spec(racer)->bBikerId = (signed char)racer;
 }
 
