@@ -18,7 +18,8 @@
 #endif
 
 #define REQUIRE(x) do { if (!(x)) { fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #x); exit(1); } } while (0)
-enum { NODE_COUNT = 8, SEGMENT_COUNT = 4, NOD_BYTES = 20 + NODE_COUNT * 32, SGS_OFFSET = 4096, WIRE_BYTES = 16384 };
+enum { NODE_COUNT = 9, SEGMENT_COUNT = 5, NOD_BYTES = 20 + NODE_COUNT * 32, SGS_OFFSET = 4096, WIRE_BYTES = 16384,
+       RNOD_BYTES = 20 + (NODE_COUNT - 2) * 32 + 2 * 8, SGS_RECORDS = 16 + SEGMENT_COUNT * 52 };
 struct Allocation { BYTE *base, *data; size_t size, extent; };
 static struct Allocation allocations[64];
 static size_t allocation_calls, fail_allocation, live_allocations;
@@ -222,12 +223,17 @@ static DWORD append_stream(unsigned segment, unsigned kind, DWORD tag, int count
     return offset;
 }
 
+static const unsigned fixture_next[NODE_COUNT] = {1, 2, 4, 4, 2, 7, 0, 0, 0};
+static const unsigned fixture_previous[NODE_COUNT] = {8, 3, 1, 1, 3, 4, 0, 0, 6};
+static const int fixture_types[NODE_COUNT] = {0, 1, 0, 0, 2, 0, 3, 4, 0};
+
+/* Left and right lanes as {start of the first run, end of the first run, start
+ * of the last run, end of the last run}; the merge and the split both swap. */
+static const BYTE fixture_lanes[2][4][2] = {{{0, 1}, {1, 1}, {1, 1}, {3, 1}}, {{0, 2}, {1, 1}, {1, 1}, {2, 3}}};
+
 static void make_fixture(void)
 {
-    static const unsigned next[NODE_COUNT] = {1, 2, 4, 4, 2, 7, 0, 0};
-    static const unsigned previous[NODE_COUNT] = {6, 3, 1, 1, 3, 4, 0, 0};
-    static const int types[NODE_COUNT] = {0, 1, 0, 0, 2, 0, 3, 4};
-    static const unsigned segment_nodes[SEGMENT_COUNT] = {0, 2, 3, 5};
+    static const unsigned segment_nodes[SEGMENT_COUNT] = {0, 2, 3, 5, 8};
     unsigned i;
     DWORD old;
     REQUIRE(VirtualProtect(wire, WIRE_BYTES, PAGE_READWRITE, &old));
@@ -242,17 +248,17 @@ static void make_fixture(void)
     directory->aEntries[1].pPayload = wire + SGS_OFFSET;
     put32(wire, 0, ASSET_TAG_NOD); put32(wire, 4, NOD_BYTES); put32(wire, 8, NODE_COUNT); put32(wire, 16, node_offset(0));
     for (i = 0; i < NODE_COUNT; ++i) {
-        put32(node(i), 0, (DWORD)types[i]); put32(node(i), 4, 0xffff);
-        put32(node(i), 8, node_offset(next[i])); put32(node(i), 12, node_offset(previous[i]));
-        put32(node(i), 20, types[i] ? 0x200 : 4); put32(node(i), 28, 0xdeadbeef);
+        put32(node(i), 0, (DWORD)fixture_types[i]); put32(node(i), 4, 0xffff);
+        put32(node(i), 8, node_offset(fixture_next[i])); put32(node(i), 12, node_offset(fixture_previous[i]));
+        put32(node(i), 20, fixture_types[i] ? 0x200 : 4); put32(node(i), 28, 0xdeadbeef);
     }
     put32(node(1), 16, node_offset(0)); node(1)[24] = 0; node(1)[25] = 1;
     put32(node(4), 16, node_offset(5)); node(4)[24] = 1; node(4)[25] = 0;
     put32(wire + SGS_OFFSET, 0, ASSET_TAG_SGS); put32(wire + SGS_OFFSET, 8, SEGMENT_COUNT);
-    sgs_bytes = 256;
+    sgs_bytes = SGS_RECORDS;
     for (i = 0; i < SEGMENT_COUNT; ++i) {
         BYTE *sgs = wire + SGS_OFFSET, *p;
-        unsigned shoulder_count = i ? 2 : 1;
+        unsigned shoulder_count = i % 4 ? 2 : 1;
         put32(node(segment_nodes[i]), 16, i);
         put32(sgs, 16 + i * 52, 0x1234); /* Length is derived from RPTH, not this stale word. */
         put32(sgs, 16 + i * 52 + 32, 0xdeadbeef);
@@ -260,25 +266,33 @@ static void make_fixture(void)
         put32(sgs, 16 + i * 52 + 48, 0xffffffff);
         append_stream(i, 0, 0x52505448, 4, 24);
         append_stream(i, 1, 0x52524f42, 1, 24);
-        append_stream(i, 2, 0x5252534d, 2, 48);
-        p = stream(i, 2); p[12] = 4;
-        p[24 + 4] = 1; p[24 + 5] = (BYTE)i; put32(p, 24 + 8, 100 + i);
-        p[36 + 4] = !i ? 2 : 0; p[36 + 5] = 3; put32(p, 36 + 8, 0x12340000u | 999);
+        if (i < 4) {
+            append_stream(i, 2, 0x5252534d, 2, 48);
+            p = stream(i, 2); p[12] = 4;
+            p[24 + 4] = 1; p[24 + 5] = (BYTE)i; put32(p, 24 + 8, 100 + i);
+            p[36 + 4] = !i ? 2 : 0; p[36 + 5] = 3; put32(p, 36 + 8, 0x12340000u | 999);
+        } else offsets[i][2] = 0;
         if (!i) {
             append_stream(i, 3, 0x5248494c, 2, 20 + 2 * 76);
             put32(stream(i, 3), 24, 4); /* The sentinel hill is dropped. */
-        } else if (i == 1) append_stream(i, 3, 0x52424c44, 4, 24);
+        } else if (i == 1 || i == 4) append_stream(i, 3, 0x52424c44, 4, 24);
         else {
             append_stream(i, 3, i == 2 ? 0x524d544e : 0x52445744, 4, 64);
             put32(stream(i, 3), 12, 1); put32(stream(i, 3), 16, 1);
         }
         append_stream(i, 4, 0x52534c44, (int)shoulder_count, 16 + shoulder_count * 36);
-        p = stream(i, 4); p[28] = 1; p[30] = 2;
-        if (i) { p[64] = 3; p[66] = 4; }
+        p = stream(i, 4); p[28] = i ? 5 : 1; p[30] = i ? 6 : 2;
+        if (shoulder_count == 2) { p[28] = 1; p[30] = 2; p[64] = 3; p[66] = 4; }
         append_stream(i, 5, 0x524c414e, 2, 56);
         p = stream(i, 5);
-        p[24] = p[26] = p[44] = p[46] = (BYTE)(i == 1 ? 0 : i == 2 ? 2 : 3);
-        p[25] = p[27] = p[45] = p[47] = (BYTE)(i == 1 ? 1 : i == 2 ? 0 : 3);
+        if (i == 1 || i == 2) {
+            const BYTE (*lanes)[2] = fixture_lanes[i - 1];
+            memcpy(p + 24, lanes[0], 2); memcpy(p + 26, lanes[1], 2);
+            memcpy(p + 44, lanes[2], 2); memcpy(p + 46, lanes[3], 2);
+            put32(p, 28, 7); put32(p, 48, 7);
+        } else {
+            memset(p + 24, 3, 4); memset(p + 44, 3, 4);
+        }
         append_stream(i, 6, 0x52485a44, 1, 24);
         offsets[i][7] = 0;
     }
@@ -326,51 +340,111 @@ static void release(void)
     REQUIRE(!stored_scratch && !stored_banks[0] && !stored_banks[1] && !stored_banks[2] && !stored_banks[3]);
 }
 
-static void success(void)
+static BYTE *stream_copy(void)
 {
-    BYTE before[WIRE_BYTES];
-    struct TileNode *root, *split, *left, *right, *merge, *tail;
-    struct CourseSegment *segment;
-    size_t node_count;
-    DWORD old;
+    BYTE *copy = NULL;
+    size_t i;
+    for (i = 0; i < 64; ++i) {
+        if (!allocations[i].base || allocations[i].size != sgs_bytes) continue;
+        REQUIRE(!copy);
+        copy = allocations[i].data;
+    }
+    REQUIRE(copy && !memcmp(copy + 16, wire + SGS_OFFSET + 16, SGS_RECORDS - 16));
+    return copy;
+}
+
+static void check_lanes(const struct TileNode *node, BYTE left, BYTE right)
+{
+    const struct LaneChunk *lanes = node->pSegment->pLanes;
+    int i;
+    REQUIRE(lanes->nCount == 2);
+    for (i = 0; i < lanes->nCount; ++i) {
+        const struct LaneRecord *record = &lanes->aRecords[i];
+        REQUIRE(record->abStart[0] == left && record->abStart[1] == right);
+        REQUIRE(record->abEnd[0] == left && record->abEnd[1] == right);
+        REQUIRE(!record->anStep[0] && !record->anStep[1]);
+    }
+}
+
+static void check_shoulder_copy(const struct CourseSegment *segment, const BYTE *copy, BYTE start, BYTE end)
+{
+    const struct ShoulderChunk *shoulders = segment->pShoulders;
     unsigned i;
-    make_fixture(); memcpy(before, wire, sizeof(before));
-    REQUIRE(VirtualProtect(wire, WIRE_BYTES, PAGE_READONLY, &old));
-    root = load(); REQUIRE(root);
+    REQUIRE((const BYTE *)shoulders < copy || (const BYTE *)shoulders >= copy + sgs_bytes);
+    REQUIRE(shoulders->dwTag == 0x52534c44 && shoulders->nCount == 2);
+    for (i = 0; i < 2; ++i) {
+        REQUIRE(shoulders->aRecords[i].abStartHeight[0] == start && shoulders->aRecords[i].abEndHeight[0] == end);
+        REQUIRE(shoulders->aRecords[i].nEnd == (i ? 4 : 0));
+    }
+}
+
+static struct TileNode *check_course(struct TileNode *root)
+{
+    struct TileNode *nodes, *split, *left, *right, *merge, *tail, *behind;
+    struct CourseSegment *segment;
+    BYTE *copy = stream_copy();
+    size_t node_count;
+    unsigned i, kind;
     REQUIRE(g_pCourseTree == root && g_pCourseNodChunk->pRoot == root);
     REQUIRE(g_pCourseNodChunk->nCount == NODE_COUNT && g_pCourseSgsChunk->nCount == SEGMENT_COUNT);
-    REQUIRE(rr95_course_runtime_nodes(root, &node_count) == root && node_count == NODE_COUNT);
+    nodes = rr95_course_runtime_nodes(root, &node_count);
+    REQUIRE(nodes == root && node_count == NODE_COUNT);
     REQUIRE(!rr95_course_runtime_nodes(root->apLink[0], &node_count) && !node_count);
     REQUIRE((void *)g_pCourseNodChunk != wire && (void *)g_pCourseSgsChunk != wire + SGS_OFFSET);
     split = root->apLink[0]; left = split->apLink[0]; right = split->apLink[1];
-    merge = left->apLink[0]; tail = merge->pTrunk; segment = root->pSegment;
-    REQUIRE(root->apLink[1]->nType == COURSE_NODE_TYPE3 && tail->apLink[0]->nType == COURSE_NODE_TYPE4);
+    merge = left->apLink[0]; tail = merge->pTrunk; behind = root->apLink[1]; segment = root->pSegment;
+    REQUIRE(split == &nodes[1] && left == &nodes[2] && right == &nodes[3] && merge == &nodes[4]);
+    REQUIRE(tail == &nodes[5] && behind == &nodes[8] && tail->apLink[0] == &nodes[7] && behind->apLink[1] == &nodes[6]);
+    REQUIRE(nodes[6].nType == COURSE_NODE_TYPE3 && nodes[7].nType == COURSE_NODE_TYPE4);
+    REQUIRE(behind->nType == COURSE_NODE_SEGMENT && behind->apLink[0] == root && behind->pSegment == segment + 4);
     REQUIRE(split->pTrunk == root && right->apLink[0] == merge && merge->apLink[0] == left && merge->apLink[1] == right);
     REQUIRE(left->apLink[1] == split && right->apLink[1] == split && tail->apLink[1] == merge);
     REQUIRE(split->abBranch[0] == 0 && split->abBranch[1] == 1 && merge->abBranch[0] == 1 && merge->abBranch[1] == 0);
     REQUIRE(!split->pSnapshot && !merge->pSnapshot && !TILE_NODE_REJOIN_EDGE(root, 0) && !TILE_NODE_REJOIN_EDGE(root, 1));
-    REQUIRE(g_nSegmentNodeVisits == 4 && g_nLastCourseSegmentIndex == 2);
+    REQUIRE(g_nSegmentNodeVisits == 5 && g_nLastCourseSegmentIndex == 4);
+    for (i = 0; i < NODE_COUNT; ++i) REQUIRE(nodes[i].dwFlags == 6);
     REQUIRE(g_pCourseSgsChunk->pRecords == segment && tail->pSegment == segment + 3);
     REQUIRE(segment->pPath == tail->pSegment->pPath && segment->pScenery == left->pSegment->pScenery);
     for (i = 0; i < SEGMENT_COUNT; ++i) {
         struct CourseSegment *s = &g_pCourseSgsChunk->pRecords[i];
+        void *streams[8] = {s->pPath, s->pScenery, s->pResidency, s->pTileType,
+                            s->pShoulders, s->pLanes, s->pHazards, s->pEvents};
         REQUIRE(s->nId == (int)i + 1 && s->nLength == 4 && s->nFinishDistance == 0x31 && s->nFinishOffset == 0x22 && !s->pFork);
+        for (kind = 0; kind < 8; ++kind) {
+            if (kind == 4 && !(i % 4)) continue;
+            REQUIRE(streams[kind] == (offsets[i][kind] ? copy + offsets[i][kind] : NULL));
+        }
         REQUIRE(s->pLanes->aRecords[1].nStart == 4 && s->pLanes->aRecords[1].nEnd == 4);
         REQUIRE(s->pShoulders->nCount == 2 && s->pShoulders->aRecords[1].nEnd == 4);
-        if (i) REQUIRE(s->pShoulders->aRecords[1].abStartHeight[0] == s->pShoulders->aRecords[1].abEndHeight[0]);
-        REQUIRE(stored_banks[i] == (i == 3 ? 5 : i + 1) * 4096);
+        if (i % 4) REQUIRE(s->pShoulders->aRecords[1].abStartHeight[0] == s->pShoulders->aRecords[1].abEndHeight[0]);
+        if (i < 4) REQUIRE(stored_banks[i] == (i == 3 ? 5 : i + 1) * 4096);
     }
-    REQUIRE(root->dwFlags == 6 && split->dwFlags == 6 && tail->dwFlags == 6);
-    REQUIRE(segment->pShoulders->aRecords[1].abStartHeight[0] == 1 && segment->pShoulders->aRecords[1].abEndHeight[0] == 2);
+    check_shoulder_copy(segment, copy, 1, 2);
+    check_shoulder_copy(behind->pSegment, copy, 5, 6);
+    REQUIRE(segment->pShoulders != behind->pSegment->pShoulders);
     REQUIRE(((struct HillChunk *)segment->pTileType)->nCount == 1);
-    REQUIRE(left->pSegment->pLanes->aRecords[0].abStart[0] == 2 && left->pSegment->pLanes->aRecords[0].abStart[1] == 0);
-    REQUIRE(right->pSegment->pLanes->aRecords[0].abStart[0] == 0 && right->pSegment->pLanes->aRecords[0].abStart[1] == 1);
-    REQUIRE(!left->pSegment->pLanes->aRecords[0].anStep[0]);
+    check_lanes(left, 0, 1);
+    check_lanes(right, 0, 2);
     REQUIRE(segment->pEvents->nCount == 2 && segment->pEvents->nLength == 4);
     REQUIRE(segment->pEvents->aRecords[1].bType == 0 && segment->pEvents->aRecords[2].bType == 6);
     REQUIRE(stored_scratch == 1280 && family_reads == 5);
-    REQUIRE(rr95_finalize_course_runtime() == root && family_reads == 5 && g_nSegmentNodeVisits == 4);
+    REQUIRE(rr95_finalize_course_runtime() == root && family_reads == 5 && g_nSegmentNodeVisits == 5);
+    return split;
+}
+
+static void success(void)
+{
+    BYTE before[WIRE_BYTES];
+    struct TileNode *root, *split;
+    struct CourseSegment *segment;
+    DWORD old;
+    make_fixture(); memcpy(before, wire, sizeof(before));
+    REQUIRE(VirtualProtect(wire, WIRE_BYTES, PAGE_READONLY, &old));
+    root = load(); REQUIRE(root);
+    split = check_course(root);
+    segment = root->pSegment;
 #if defined(_WIN64)
+    unsigned i;
     REQUIRE((uintptr_t)root > UINT32_MAX && (uintptr_t)segment > UINT32_MAX && (uintptr_t)segment->pPath > UINT32_MAX);
     /* Rejoin writes must leave branch selectors and snapshots intact. */
     split->pSnapshot = (struct ForkSnapshot *)(wire + 64);
@@ -388,9 +462,46 @@ static void success(void)
     pool_count = 0;
     /* Snapshots belong to simulation, not the bridge; this borrowed marker
      * must not be freed by course release. */
+#else
+    (void)split; (void)segment;
 #endif
     REQUIRE(!memcmp(before, wire, sizeof(before)));
     release(); release();
+}
+
+static DWORD compact_offset(unsigned index)
+{
+    DWORD offset = 20;
+    unsigned i;
+    for (i = 0; i < index; ++i) offset += fixture_types[i] >= COURSE_NODE_TYPE3 ? 8 : 32;
+    return offset;
+}
+
+static void retail_layout(void)
+{
+    BYTE full[NOD_BYTES];
+    struct TileNode *root;
+    unsigned i;
+    make_fixture();
+    memcpy(full, wire, sizeof(full));
+    memset(wire, 0, NOD_BYTES);
+    put32(wire, 0, 0x524e4f44); put32(wire, 4, RNOD_BYTES); put32(wire, 8, NODE_COUNT); put32(wire, 16, compact_offset(0));
+    for (i = 0; i < NODE_COUNT; ++i) {
+        BYTE *record = wire + compact_offset(i);
+        if (fixture_types[i] >= COURSE_NODE_TYPE3) {
+            put32(record, 0, (DWORD)fixture_types[i]);
+            continue;
+        }
+        memcpy(record, full + node_offset(i), 32);
+        put32(record, 8, compact_offset(fixture_next[i])); put32(record, 12, compact_offset(fixture_previous[i]));
+        if (fixture_types[i] != COURSE_NODE_SEGMENT) put32(record, 16, compact_offset(i == 1 ? 0 : 5));
+    }
+    REQUIRE(compact_offset(NODE_COUNT) == RNOD_BYTES);
+    put32(wire + SGS_OFFSET, 0, 0x52534753);
+    directory->aEntries[0].nSize = RNOD_BYTES;
+    root = load(); REQUIRE(root);
+    check_course(root);
+    release();
 }
 
 static void expect_invalid(void)
@@ -442,6 +553,11 @@ static void malformed(void)
     make_fixture(); put32(stream(0, 6), 8, 1000000); expect_invalid();
     /* Distinct typed streams may not overlap, even when both headers fit. */
     make_fixture(); put32(stream(0, 0), 4, offsets[0][2] - offsets[0][0] + 24); expect_invalid();
+    make_fixture(); put32(node(0), 8, 0); expect_invalid();
+    make_fixture(); put32(node(1), 12, node_offset(6)); expect_invalid();
+    /* The bytes after a chunk's own size are present but are not its records. */
+    make_fixture(); put32(stream(0, 2), 4, 24 + 12); expect_invalid();
+    make_fixture(); put32(stream(0, 7), 4, 20 + 2 * 12); stream(0, 7)[20 + 12 + 8] = 5; expect_invalid();
 }
 
 static void stream_variants(void)
@@ -466,6 +582,51 @@ static void stream_variants(void)
     make_fixture();
     set_field(0, 1, 0); set_field(0, 6, 0); set_field(0, 7, 0);
     root = load(); REQUIRE(root && !root->pSegment->pScenery && !root->pSegment->pHazards && !root->pSegment->pEvents); release();
+    make_fixture();
+    {
+        static const struct EventRecord records[7] = {
+            {0, 8, 5, 0, 0, 0}, {1, 9, 5, 0, 0, 0}, {2, 4, 0, 0, 0, 0}, {3, 5, 1, 0, 0, 0},
+            {4, 12, 5, 0, 0, 0}, {5, 7, 2, 0, 0, 0}, {6, 14, 5, 0, 0, 0}};
+        /* Retail compacts from the advanced cursor and stays inside these nine records. */
+        append_stream(0, 7, 0x52534543, 7, 20 + 9 * 12);
+        memcpy(((struct EventChunk *)stream(0, 7))->aRecords, records, sizeof(records));
+        put32(wire + SGS_OFFSET, 4, (DWORD)sgs_bytes);
+        directory->aEntries[1].nSize = (int)sgs_bytes;
+    }
+    root = load(); REQUIRE(root && root->pSegment->pEvents->nCount == 4); release();
+}
+
+static void ring_graph(void)
+{
+    enum { RING = 6 };
+    unsigned i;
+    make_fixture();
+    memset(wire, 0, NOD_BYTES);
+    put32(wire, 0, ASSET_TAG_NOD); put32(wire, 4, 20 + RING * 32); put32(wire, 8, RING); put32(wire, 16, node_offset(0));
+    /* A loop course keeps every node on the walk stack at once. */
+    for (i = 0; i < RING; ++i) {
+        put32(node(i), 8, node_offset((i + 1) % RING));
+        put32(node(i), 12, node_offset((i + RING - 1) % RING));
+        put32(node(i), 20, 4);
+    }
+    directory->aEntries[0].nSize = 20 + RING * 32;
+    REQUIRE(load()); REQUIRE(g_nSegmentNodeVisits == RING && g_nLastCourseSegmentIndex == 0);
+    release();
+}
+
+static void foreign_payload(void)
+{
+    BYTE *copy = VirtualAlloc(NULL, NOD_BYTES, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+    REQUIRE(copy);
+    make_fixture();
+    memcpy(copy, wire, NOD_BYTES);
+    g_pCourseArchive = &archive;
+    g_pCourseNodChunk = (struct NodChunk *)copy;
+    g_pCourseSgsChunk = directory->aEntries[1].pPayload;
+    REQUIRE(!rr95_finalize_course_runtime() && g_nResourceOpenError == ERROR_INVALID_DATA);
+    REQUIRE(!live_allocations && !g_pCourseTree && !g_pCourseNodChunk && !g_pCourseSgsChunk);
+    g_pCourseArchive = NULL;
+    REQUIRE(VirtualFree(copy, 0, MEM_RELEASE));
 }
 
 static void deep_graph(void)
@@ -536,7 +697,8 @@ int main(void)
     wire = VirtualAlloc(NULL, WIRE_BYTES, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
 #endif
     REQUIRE(wire);
-    success(); malformed(); stream_variants(); deep_graph(); allocation_failures();
+    success(); retail_layout(); malformed(); stream_variants(); deep_graph(); ring_graph(); foreign_payload();
+    allocation_failures();
 #if defined(_WIN64)
     loader_lifecycle(); REQUIRE(archive_opens > 20 && archive_closes > 20);
 #endif
