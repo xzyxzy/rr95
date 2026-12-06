@@ -525,6 +525,120 @@ static void test_crisp_clouds(void)
     make_horizon();
 }
 
+static uint32_t reference_mix(const uint32_t c[4], uint32_t fx, uint32_t fy)
+{
+    uint32_t out = 0;
+    for (int shift = 0; shift < 32; shift += 8) {
+        uint32_t top = (c[0] >> shift & 255) * (256 - fx) + (c[1] >> shift & 255) * fx;
+        uint32_t bottom = (c[2] >> shift & 255) * (256 - fx) + (c[3] >> shift & 255) * fx;
+        uint32_t v = (top * (256 - fy) + bottom * fy + 256 * 256 / 2) / (256 * 256);
+        out |= (v > 255 ? 255 : v) << shift;
+    }
+    return out;
+}
+
+static uint32_t reference_texel(const uint32_t *art, int32_t x, int32_t y)
+{
+    return x < 0 || y < 0 || x >= AW + 2 || y >= AH + 2 ? 0 : art[y * (AW + 2) + x];
+}
+
+static uint32_t reference_blend(uint32_t dst, uint32_t src)
+{
+    uint32_t out = 0, keep = 255 - (src >> 24);
+    for (int shift = 0; shift < 24; shift += 8) {
+        uint32_t v = ((src >> shift & 255) * 255 + 127) / 255 + ((dst >> shift & 255) * keep + 127) / 255;
+        out |= (v > 255 ? 255 : v) << shift;
+    }
+    return out;
+}
+
+/* Each cloud pixel sampled at its own position, with nothing cached per column or row. */
+static void reference_clouds(const RRRaceSky *sky, const uint32_t *const *art, uint32_t *band)
+{
+    uint32_t w = sky->width, rows = sky->rows, deepest = 0;
+    static uint32_t limit[FW];
+    for (uint32_t x = 0; x < w; ++x) {
+        limit[x] = sky->open[rr_sky_horizon_column(sky->pan, sky->horizon_width, x)];
+        if (limit[x] > deepest) deepest = limit[x];
+    }
+    for (uint32_t i = 0; i < sky->cloud_count; ++i) {
+        const RRRaceSkyCloud *cloud = &sky->clouds[i];
+        const uint32_t *pixels = art[cloud->flip ? 1 : 0];
+        RRSkyRect r = rr_sky_cloud_rect(cloud, &sky->art[0], (RRSkyRect){-(float)sky->x, -(float)sky->y, 0, 0}, 1, 1);
+        float kx = (float)(AW + 2) / r.width, ky = (float)(AH + 2) / r.height;
+        int32_t x0 = (int32_t)floorf(r.x), y0 = (int32_t)floorf(r.y);
+        int32_t x1 = (int32_t)ceilf(r.x + r.width), y1 = (int32_t)ceilf(r.y + r.height);
+        if (x0 < 0) x0 = 0;
+        if (y0 < 0) y0 = 0;
+        if (x1 > (int32_t)w) x1 = (int32_t)w;
+        if (y1 > (int32_t)deepest) y1 = (int32_t)deepest;
+        if (y1 > (int32_t)rows) y1 = (int32_t)rows;
+        for (int32_t y = y0; y < y1; ++y)
+            for (int32_t x = x0; x < x1; ++x) {
+                if ((uint32_t)y >= limit[x]) continue;
+                uint32_t c;
+                if (sky->crisp) {
+                    int32_t u = (int32_t)floorf(((float)x + 0.5f - r.x) * kx);
+                    int32_t v = (int32_t)floorf(((float)y + 0.5f - r.y) * ky);
+                    c = reference_texel(pixels, u, v);
+                } else {
+                    float u = ((float)x + 0.5f - r.x) * kx - 0.5f, v = ((float)y + 0.5f - r.y) * ky - 0.5f;
+                    float fu = floorf(u), fv = floorf(v);
+                    int32_t tx = (int32_t)fu, ty = (int32_t)fv;
+                    uint32_t q[4] = {reference_texel(pixels, tx, ty), reference_texel(pixels, tx + 1, ty),
+                                     reference_texel(pixels, tx, ty + 1), reference_texel(pixels, tx + 1, ty + 1)};
+                    c = reference_mix(q, (uint32_t)((u - fu) * 256.0f), (uint32_t)((v - fv) * 256.0f));
+                }
+                if (c >> 24) band[(size_t)y * w + (uint32_t)x] = reference_blend(band[(size_t)y * w + (uint32_t)x], c);
+            }
+    }
+}
+
+static void test_cloud_sampling(void)
+{
+    static uint32_t expected[HH * FW];
+    uint32_t seed = 12345, compared = 0, wrong = 0;
+    for (int y = 0; y < AH; ++y)
+        for (int x = 0; x < AW; ++x) {
+            seed = seed * 1664525u + 1013904223u;
+            uint32_t alpha = x > 4 && x < AW - 4 && y > 2 && y < AH - 2 ? 96 + (seed >> 25) : seed >> 31 ? 40 : 0;
+            art_pixels[y * AW + x] = alpha << 24 | (seed & 0xffffff);
+        }
+    RRRaceSkyArt art = {AW, AH, art_pixels};
+    CHECK(rr_sky_art_pixels(&art, false, padded[0]) && rr_sky_art_pixels(&art, true, padded[1]));
+    const uint32_t *caches[2] = {padded[0], padded[1]};
+    RRRaceSkyCloud clouds[6];
+    for (int round = 0; round < 24; ++round) {
+        RRRaceSky sky = sky_for(37 * round - 300, 856);
+        for (int i = 0; i < 6; ++i) {
+            seed = seed * 1664525u + 1013904223u;
+            float scale = i == 0 ? 0.03f + (float)(seed >> 26) / 64.0f : 0.2f + (float)(seed >> 22) / 128.0f;
+            seed = seed * 1664525u + 1013904223u;
+            clouds[i] = (RRRaceSkyCloud){(float)(seed >> 22) - 120.25f, (float)(seed >> 25) - 40.5f + (float)i * 0.37f,
+                                         AW * scale, AH * scale, 0, (seed & 1) != 0};
+        }
+        sky.art = &art;
+        sky.art_count = 1;
+        sky.clouds = clouds;
+        sky.cloud_count = 6;
+        sky.crisp = round & 1;
+        for (int x = 0; x < HW; ++x) open_rows[x] = (uint16_t)(150 + (x * 13 + round * 7) % 160);
+        for (uint32_t y = 0; y < sky.rows; ++y)
+            for (uint32_t x = 0; x < sky.width; ++x) {
+                twin[y][sky.x + x] = (uint32_t)RR_TWIN_TAG_SKY << 24;
+                expected[y * sky.width + x] = rgb(horizon[y][rr_sky_horizon_column(sky.pan, HW, x)]);
+            }
+        rr_sky_compose_twin(&sky, palette, caches, &twin[0][sky.x], FW, &xrgb[0][sky.x], FW, scratch, NULL);
+        reference_clouds(&sky, caches, expected);
+        for (uint32_t y = 0; y < sky.rows; ++y)
+            for (uint32_t x = 0; x < sky.width; ++x) {
+                ++compared;
+                wrong += (xrgb[y][sky.x + x] & 0xffffff) != (expected[y * sky.width + x] & 0xffffff);
+            }
+    }
+    CHECK(compared == 24u * HH * 856 && wrong == 0);
+}
+
 static void test_index_rule_unchanged(void)
 {
     make_art();
@@ -1084,6 +1198,7 @@ int main(void)
     test_tag_mask();
     test_tag_compose();
     test_crisp_clouds();
+    test_cloud_sampling();
     test_index_rule_unchanged();
     test_clip();
     test_valid();

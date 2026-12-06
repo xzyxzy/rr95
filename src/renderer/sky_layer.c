@@ -247,11 +247,18 @@ uint64_t rr_sky_palette_key(const RRColor *palette)
     return key;
 }
 
-static uint32_t sample(const uint32_t *art, uint32_t width, uint32_t height, float u, float v)
+/* A texel position as its whole texel and 1/256ths past it, worked out once per column or row:
+ * i686 rounds each floor and conversion through the x87 control word, too slow per pixel. */
+static void split(float t, int32_t *whole, uint32_t *part)
 {
-    float fu = floorf(u), fv = floorf(v);
-    int32_t x0 = (int32_t)fu, y0 = (int32_t)fv;
-    uint32_t fx = (uint32_t)((u - fu) * 256.0f), fy = (uint32_t)((v - fv) * 256.0f);
+    float f = floorf(t);
+    *whole = (int32_t)f;
+    *part = (uint32_t)((t - f) * 256.0f);
+}
+
+static uint32_t sample(const uint32_t *art, uint32_t width, uint32_t height, int32_t x0, int32_t y0, uint32_t fx,
+                       uint32_t fy)
+{
     uint32_t c[4];
     for (int i = 0; i < 4; ++i) {
         int32_t x = x0 + (i & 1), y = y0 + (i >> 1);
@@ -301,6 +308,7 @@ static void finish(const RRRaceSky *sky, const uint32_t *const *art, uint32_t *x
 {
     uint32_t w = sky->width, rows = sky->rows;
     uint32_t *limit = scratch + (size_t)w * rows, deepest = 0;
+    uint32_t column[RR_SKY_MAX_WIDTH];
     for (uint32_t x = 0; sky->open && x < w; ++x) {
         limit[x] = sky->open[rr_sky_horizon_column(sky->pan, sky->horizon_width, x)];
         if (limit[x] > deepest) deepest = limit[x];
@@ -321,12 +329,22 @@ static void finish(const RRRaceSky *sky, const uint32_t *const *art, uint32_t *x
         if (x1 > (int32_t)w) x1 = (int32_t)w;
         if (y1 > (int32_t)deepest) y1 = (int32_t)deepest;
         if (y1 > (int32_t)rows) y1 = (int32_t)rows;
+        for (int32_t x = x0; y0 < y1 && x < x1; ++x) {
+            int32_t whole;
+            uint32_t part;
+            split(((float)x + 0.5f - r.x) * kx - 0.5f, &whole, &part);
+            if (whole < -2) whole = -2;
+            if (whole > (int32_t)tw) whole = (int32_t)tw;
+            column[x] = (uint32_t)(whole + 2) << 8 | part;
+        }
         for (int32_t y = y0; y < y1; ++y) {
-            float v = ((float)y + 0.5f - r.y) * ky - 0.5f;
+            int32_t row;
+            uint32_t row_part;
+            split(((float)y + 0.5f - r.y) * ky - 0.5f, &row, &row_part);
             uint32_t *out = scratch + (size_t)y * w;
             for (int32_t x = x0; x < x1; ++x) {
                 if ((uint32_t)y >= limit[x] || out[x] >> 24) continue;
-                uint32_t c = sample(pixels, tw, th, ((float)x + 0.5f - r.x) * kx - 0.5f, v);
+                uint32_t c = sample(pixels, tw, th, (int32_t)(column[x] >> 8) - 2, row, column[x] & 255, row_part);
                 if (c >> 24) out[x] = over(out[x], c, sky->art_tint);
             }
         }
@@ -354,6 +372,7 @@ static void finish_crisp(const RRRaceSky *sky, const uint32_t *const *art, uint3
 {
     uint32_t w = sky->width, rows = sky->rows;
     uint32_t *limit = scratch + (size_t)w * rows, deepest = 0;
+    int32_t column[RR_SKY_MAX_WIDTH];
     for (uint32_t x = 0; sky->open && x < w; ++x) {
         limit[x] = sky->open[rr_sky_horizon_column(sky->pan, sky->horizon_width, x)];
         if (limit[x] > deepest) deepest = limit[x];
@@ -374,12 +393,13 @@ static void finish_crisp(const RRRaceSky *sky, const uint32_t *const *art, uint3
         if (x1 > (int32_t)w) x1 = (int32_t)w;
         if (y1 > (int32_t)deepest) y1 = (int32_t)deepest;
         if (y1 > (int32_t)rows) y1 = (int32_t)rows;
+        for (int32_t x = x0; y0 < y1 && x < x1; ++x) column[x] = (int32_t)floorf(((float)x + 0.5f - r.x) * kx);
         for (int32_t y = y0; y < y1; ++y) {
             int32_t v = (int32_t)floorf(((float)y + 0.5f - r.y) * ky);
             uint32_t *out = scratch + (size_t)y * w;
             for (int32_t x = x0; x < x1; ++x) {
                 if ((uint32_t)y >= limit[x] || out[x] >> 24) continue;
-                int32_t u = (int32_t)floorf(((float)x + 0.5f - r.x) * kx);
+                int32_t u = column[x];
                 uint32_t c = u < 0 || v < 0 || u >= tw || v >= th ? 0 : pixels[(size_t)v * (size_t)tw + (size_t)u];
                 if (!(c >> 24)) continue;
                 out[x] = covered(out[x], c, sky->art_tint);
