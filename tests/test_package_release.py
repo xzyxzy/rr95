@@ -104,17 +104,20 @@ class ReleaseBuildTests(unittest.TestCase):
         patch.start()
         self.addCleanup(patch.stop)
 
-    def make_build(self, arch, version="1.0.0", *, configured_arch=None, config="Release"):
+    def make_build(self, arch, version="1.0.0", *, configured_arch=None, config="Release", sdl_dir=None):
         build = self.root / ("build/x64/release" if arch == "x64" else "build/release")
         mingw = self.root / f"compiler {arch}"
         sdl = self.root / f"SDL3 {arch}"
         (build / "bin").mkdir(parents=True, exist_ok=True)
         for name in ("rr95.exe", "SDL3.dll"):
             (build / "bin" / name).write_bytes(b"binary")
+        (sdl / "share/licenses/SDL3").mkdir(parents=True, exist_ok=True)
+        (sdl / "share/licenses/SDL3/LICENSE.txt").write_bytes(b"license")
         (build / "CMakeCache.txt").write_text(
             f"RR95_ARCH:STRING={configured_arch or arch}\nCMAKE_BUILD_TYPE:STRING={config}\n"
             f"CMAKE_PROJECT_VERSION:STATIC={version}\nRR95_MINGW_ROOT:PATH={mingw}\n"
-            f"SDL3_DIR:UNINITIALIZED={sdl / 'lib/cmake/SDL3'}\nCMAKE_OBJDUMP:FILEPATH={mingw / 'bin/objdump.exe'}\n",
+            f"SDL3_DIR:UNINITIALIZED={sdl_dir or sdl / 'lib/cmake/SDL3'}\n"
+            f"CMAKE_OBJDUMP:FILEPATH={mingw / 'bin/objdump.exe'}\n",
             encoding="utf-8",
         )
         return build, mingw, sdl
@@ -143,6 +146,27 @@ class ReleaseBuildTests(unittest.TestCase):
         self.assertEqual(files["x64"]["licenses/winpthreads.txt"], mingw / "licenses/winpthreads/COPYING")
         self.assertEqual(files["x64"].keys() - files["x86"].keys(), {"licenses/winpthreads.txt"})
         self.assertEqual(files["x86"].keys() - files["x64"].keys(), set())
+
+    def test_sdl_license_is_found_from_the_package_cmake_folder(self):
+        package = self.root / "SDL3-3.4.20"
+        triplets = {"x86": "i686-w64-mingw32", "x64": "x86_64-w64-mingw32"}
+        for triplet in triplets.values():
+            (package / triplet / "share/licenses/SDL3").mkdir(parents=True)
+            (package / triplet / "share/licenses/SDL3/LICENSE.txt").write_bytes(triplet.encode())
+        for arch, triplet in triplets.items():
+            with self.subTest(arch=arch):
+                self.make_build(arch, sdl_dir=package / "cmake")
+                with mock.patch.object(release, "read_pe_imports"), \
+                        mock.patch.object(release.subprocess, "check_output", return_value=b"assets/rr95data/UI/base.png\0"):
+                    files = release.common_files(arch)
+                self.assertEqual(files["licenses/SDL3.txt"], package / triplet / "share/licenses/SDL3/LICENSE.txt")
+
+    def test_missing_sdl_license_is_reported_before_packaging(self):
+        self.make_build("x64", sdl_dir=self.root / "elsewhere/lib/cmake/SDL3")
+        with mock.patch.object(release, "read_pe_imports"), \
+                mock.patch.object(release.subprocess, "check_output", return_value=b"assets/rr95data/UI/base.png\0"), \
+                self.assertRaisesRegex(RuntimeError, "share/licenses/SDL3/LICENSE.txt above SDL3_DIR"):
+            release.common_files("x64")
 
     def test_misplaced_or_non_release_cache_is_rejected(self):
         for arch, config in (("x86", "Release"), ("x64", "Debug")):

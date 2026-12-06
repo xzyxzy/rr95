@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parent.parent
 OUTPUT = ROOT / "build/release-packages"
 LITE_TEMPLATE = ROOT / "assets/release/rr95datablank.zip"
 RELEASE_BUILDS = {"x86": ("build/release", "win32"), "x64": ("build/x64/release", "win64")}
+SDL_TRIPLETS = {"x86": "i686-w64-mingw32", "x64": "x86_64-w64-mingw32"}
 
 
 def release_build(arch):
@@ -43,12 +44,20 @@ def build_version(arch="x86"):
     return version
 
 
+def sdl_license(sdl_dir, arch):
+    for folder in (sdl_dir, *sdl_dir.parents):
+        for root in (folder, folder / SDL_TRIPLETS[arch]):
+            license = root / "share/licenses/SDL3/LICENSE.txt"
+            if license.is_file():
+                return license
+    raise RuntimeError(f"No share/licenses/SDL3/LICENSE.txt above SDL3_DIR {sdl_dir}")
+
+
 def common_files(arch="x86"):
     build, cache = release_build(arch)
     sdl_dir, mingw_root, objdump = (Path(cache.get(key, "")) for key in ("SDL3_DIR", "RR95_MINGW_ROOT", "CMAKE_OBJDUMP"))
-    if not all(path.is_absolute() for path in (sdl_dir, mingw_root, objdump)) or len(sdl_dir.parents) < 3:
+    if not all(path.is_absolute() for path in (sdl_dir, mingw_root, objdump)):
         raise RuntimeError(f"Missing toolchain or SDL3 paths in {build / 'CMakeCache.txt'}")
-    sdl = sdl_dir.parents[2] / "share/licenses/SDL3"
     mingw = mingw_root / "licenses"
     files = {name: build / "bin" / name for name in PLAYER_BINARIES}
     for path in files.values():
@@ -56,7 +65,7 @@ def common_files(arch="x86"):
     files.update({
         "README.txt": ROOT / "assets/release/README.txt",
         "LICENSE": ROOT / "LICENSE",
-        "licenses/SDL3.txt": sdl / "LICENSE.txt",
+        "licenses/SDL3.txt": sdl_license(sdl_dir, arch),
         "licenses/IJG.txt": ROOT / "src/game/jpeg/README",
         "licenses/dr_mp3-LICENSE.txt": ROOT / "third_party/dr_mp3/LICENSE.txt",
         "licenses/dr_mp3-NOTICE.txt": ROOT / "third_party/dr_mp3/NOTICE.txt",
