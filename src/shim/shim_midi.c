@@ -463,7 +463,9 @@ static MMRESULT WINAPI shim_midiOutSetVolume(HMIDIOUT handle, DWORD volume)
         LeaveCriticalSection(&stream->lock);
         return MMSYSERR_NOERROR;
     }
-    if ((UINT_PTR)handle != MIDI_MAPPER && (UINT_PTR)handle != 0) {
+    /* The game casts -1 directly to a handle; MIDI_MAPPER is an unsigned device ID. */
+    UINT_PTR id = (UINT_PTR)handle;
+    if (id != (UINT_PTR)-1 && id != MIDI_MAPPER && id != 0) {
         return MMSYSERR_INVALHANDLE;
     }
     EnterCriticalSection(&streams_lock);

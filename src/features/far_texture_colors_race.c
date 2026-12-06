@@ -1,7 +1,12 @@
 #include <windows.h>
 
 #include "DYNFRAME.H"
+#if defined(_WIN64)
+#include "texture_image_native.h"
+#include "rran_native.h"
+#else
 #include "MIPIMAGE.H"
+#endif
 #include "TEXTURE.H"
 #include "ANIMREC.H"
 #include "ARCHIVE.H"
@@ -164,8 +169,9 @@ void rr95_far_texture_colors_begin(int family, void *data)
 unsigned rr95_far_texture_colors_image(void *data)
 {
     struct DynamicFrame *frame = data;
-    struct MipImage *image;
-    const struct MipFrame *records;
+#if !defined(_WIN64)
+    const struct MipImage *image;
+#endif
     unsigned char *levels[RR_FAR_TEXTURE_MAX_LEVELS];
     bool ours;
     LONGLONG start = 0;
@@ -175,12 +181,15 @@ unsigned rr95_far_texture_colors_image(void *data)
     if (!rr95_far_texture_colors_enabled() || !frame || frame->dwMagic != DYNAMIC_FRAME_MAGIC) return 0;
     ours = mine();
     if (ours && mode == APPLY) return 0;
-    image = (struct MipImage *)&frame->dwMipBase;
-    if (image->nFrameCount < 2 || image->nFrameCount > RR_FAR_TEXTURE_MAX_LEVELS) return 0;
+    if (frame->nFrameCount < 2 || frame->nFrameCount > RR_FAR_TEXTURE_MAX_LEVELS) return 0;
     if (ours) start = now();
-    records = image->aFrames;
-    for (i = 0; i < image->nFrameCount; ++i) levels[i] = records[i].pPixels;
-    changed = rr_far_texture_rebuild_recorded(levels, image->nFrameCount, image->nWidth, image->nHeight,
+#if defined(_WIN64)
+    for (i = 0; i < frame->nFrameCount; ++i) levels[i] = rr95_texture_level(frame, (unsigned)i);
+#else
+    image = (const struct MipImage *)&frame->dwMipBase;
+    for (i = 0; i < frame->nFrameCount; ++i) levels[i] = image->aFrames[i].pPixels;
+#endif
+    changed = rr_far_texture_rebuild_recorded(levels, frame->nFrameCount, frame->nWidth, frame->nHeight,
                                               (frame->dwFlags & TEXTURE_ZERO_TRANSPARENT) != 0,
                                               g_abFullBrightPalette, RR_FAR_TEXTURE_STRAYS, ours ? &record : NULL);
     if (changed) {
@@ -194,12 +203,17 @@ unsigned rr95_far_texture_colors_image(void *data)
 void rr95_far_texture_colors_shape(void *data)
 {
     struct AnimShape *shape = data;
-    int count, i;
-
-    if (!rr95_far_texture_colors_enabled() || !shape || !shape->pFrameInfo) return;
-    count = shape->pFrameInfo[SHAPE_INFO_FRAME_COUNT];
-    for (i = 0; i < count; ++i)
+    if (!rr95_far_texture_colors_enabled() || !shape) return;
+#if defined(_WIN64)
+    size_t count = rr95_rran_frame_count(shape);
+    for (size_t i = 0; i < count; ++i)
+        rr95_far_texture_colors_image(rr95_rran_frame(shape, (int)i)->pSource);
+#else
+    if (!shape->pFrameInfo) return;
+    int count = shape->pFrameInfo[SHAPE_INFO_FRAME_COUNT];
+    for (int i = 0; i < count; ++i)
         if (shape->aFrames[i].pSource) rr95_far_texture_colors_image(shape->aFrames[i].pSource);
+#endif
 }
 
 void rr95_far_texture_colors_family(int family)

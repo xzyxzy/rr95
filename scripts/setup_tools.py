@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Download pinned portable build tools into .tools without changing system PATH."""
 
+import argparse
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
@@ -16,6 +17,10 @@ PACKAGES = {
     "mingw": (
         "https://github.com/niXman/mingw-builds-binaries/releases/download/16.2.0-rt_v14-rev1/i686-16.2.0-release-win32-dwarf-msvcrt-rt_v14-rev1.7z",
         "067d23294bcc8a16624e9f7a9eb7f7d8ceb16a248aa7b9f0bfd928fb5a3cd6b4",
+    ),
+    "mingw64": (
+        "https://github.com/niXman/mingw-builds-binaries/releases/download/16.2.0-rt_v14-rev1/x86_64-16.2.0-release-posix-seh-ucrt-rt_v14-rev1.7z",
+        "26788998d615856a915e1eeacb0854fce87bc608fa9a0c16f96bcbfdcf3415c0",
     ),
     "cmake": (
         "https://github.com/Kitware/CMake/releases/download/v4.5.0/cmake-4.5.0-windows-x86_64.zip",
@@ -69,9 +74,13 @@ def acquire(item):
             package.extractall(destination)
     else:
         seven_zip = shutil.which("7z") or "C:/Program Files/7-Zip/7z.exe"
-        if not Path(seven_zip).is_file():
-            raise RuntimeError("7-Zip is needed to extract MinGW; set it on PATH")
-        subprocess.run([seven_zip, "x", "-y", str(archive), f"-o{destination}"], check=True)
+        if Path(seven_zip).is_file():
+            command = [seven_zip, "x", "-y", str(archive), f"-o{destination}"]
+        elif bsdtar := shutil.which("bsdtar"):
+            command = [bsdtar, "-xf", str(archive), "-C", str(destination)]
+        else:
+            raise RuntimeError("7-Zip or bsdtar is needed to extract MinGW; set it on PATH")
+        subprocess.run(command, check=True)
     marker.write_text(expected + "\n", encoding="utf-8")
     print(f"Installed project-local {name}", flush=True)
 
@@ -86,15 +95,28 @@ def unique_match(root, pattern):
 def main():
     if os.name != "nt":
         raise SystemExit("This setup script downloads Windows host tools.")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--arch", choices=["x86", "x64", "all"], default="x86",
+                        help="Toolchains to install (default: x86)")
+    args = parser.parse_args()
+    architectures = ["x86", "x64"] if args.arch == "all" else [args.arch]
+    compilers = {"x86": "mingw", "x64": "mingw64"}
+    packages = [*(compilers[arch] for arch in architectures), "cmake", "ninja", "sdl3"]
     with ThreadPoolExecutor(max_workers=4) as executor:
-        list(executor.map(acquire, PACKAGES.items()))
-    paths = {
-        "mingw_root": str(unique_match(TOOLS / "mingw", "**/bin/gcc.exe").parent.parent),
+        list(executor.map(acquire, ((name, PACKAGES[name]) for name in packages)))
+    paths_file = TOOLS / "paths.json"
+    paths = json.loads(paths_file.read_text(encoding="utf-8")) if paths_file.is_file() else {}
+    paths.update({
         "cmake": str(unique_match(TOOLS / "cmake", "*/bin/cmake.exe")),
         "ninja": str(unique_match(TOOLS / "ninja", "ninja.exe")),
-        "sdl3_dir": str(unique_match(TOOLS / "sdl3", "**/i686-w64-mingw32/lib/cmake/SDL3")),
-    }
-    (TOOLS / "paths.json").write_text(json.dumps(paths, indent=2) + "\n", encoding="utf-8")
+    })
+    for arch in architectures:
+        compiler_key = "mingw_root" if arch == "x86" else "mingw64_root"
+        sdl_key = "sdl3_dir" if arch == "x86" else "sdl3_x64_dir"
+        triplet = "i686" if arch == "x86" else "x86_64"
+        paths[compiler_key] = str(unique_match(TOOLS / compilers[arch], "**/bin/gcc.exe").parent.parent)
+        paths[sdl_key] = str(unique_match(TOOLS / "sdl3", f"**/{triplet}-w64-mingw32/lib/cmake/SDL3"))
+    paths_file.write_text(json.dumps(paths, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(paths, indent=2), flush=True)
 
 

@@ -95,6 +95,26 @@
     },
     "GetSideStripCount": {"headers": ["upstream_declarations.h"], "edits": []},
     "LoadIndexedArchive": {"headers": ["upstream_declarations.h"], "edits": []},
+    "GetMafEntry": {
+      "headers": ["maf_family_bridge.h"],
+      "edits": [{"old": "int nEntry = dwEntry;", "new": "if (sizeof(void *) == 8) return RR95_MAF_ENTRY_LOOKUP(dwEntry, dwTable); int nEntry = dwEntry;", "count": 1}]
+    },
+    "GetRootFamilyEntry": {
+      "headers": ["maf_family_bridge.h"],
+      "edits": [{"old": "    DWORD *pEntries;", "new": "    if (sizeof(void *) == 8) return RR95_MAF_ROOT_ENTRY(dwIndex); DWORD *pEntries;", "count": 1}]
+    },
+    "GetMafLeaf": {
+      "headers": ["maf_family_bridge.h"],
+      "edits": [{"old": "int nBank = (dwEntry & MAF_ENTRY_BANK_MASK) >> MAF_ENTRY_BANK_SHIFT;", "new": "if (sizeof(void *) == 8) return RR95_MAF_LEAF_LOOKUP(dwEntry, dwTable, dwLeaf); int nBank = (dwEntry & MAF_ENTRY_BANK_MASK) >> MAF_ENTRY_BANK_SHIFT;", "count": 1}]
+    },
+    "GetMafGroupLeaf": {
+      "headers": ["maf_family_bridge.h"],
+      "edits": [{"old": "    int nEntry = dwEntry;", "new": "    if (sizeof(void *) == 8) return RR95_MAF_GROUP_LOOKUP(dwEntry, dwTable, dwGroup, dwLeaf); int nEntry = dwEntry;", "count": 1}]
+    },
+    "GetMafGroupLeafItem": {
+      "headers": ["maf_family_bridge.h"],
+      "edits": [{"old": "    int nEntry = dwEntry;", "new": "    if (sizeof(void *) == 8) return RR95_MAF_ITEM_LOOKUP(dwEntry, dwTable, dwGroup, dwLeaf, dwItem); int nEntry = dwEntry;", "count": 1}]
+    },
     "AppendChatLog": {"headers": ["upstream_declarations.h"], "edits": []},
     "EmitTrackSpriteQuad": {
       "headers": ["race_detail_bridge.h", "draw_distance_bridge.h"],
@@ -158,11 +178,15 @@
     },
     "LoadRootMafFamily": {
       "headers": ["far_texture_colors_bridge.h"],
-      "edits": [{"old": "RelocateResourceChunkTree((DWORD *)g_pMafRootFamily);", "new": "rr95_far_texture_colors_begin(g_dwMafFamilyChunkCount, g_pMafRootFamily); RelocateResourceChunkTree((DWORD *)g_pMafRootFamily); rr95_far_texture_colors_family(g_dwMafFamilyChunkCount);", "count": 1}]
+      "edits": [
+        {"old": "RelocateResourceChunkTree((DWORD *)g_pMafRootFamily);", "new": "rr95_far_texture_colors_begin(g_dwMafFamilyChunkCount, g_pMafRootFamily); RelocateResourceChunkTree((DWORD *)g_pMafRootFamily); rr95_far_texture_colors_family(g_dwMafFamilyChunkCount);", "count": 1}
+      ]
     },
     "MafStreamLoad": {
       "headers": ["far_texture_colors_bridge.h"],
-      "edits": [{"old": "RelocateResourceChunkTree(g_pMafStreamBank[nBank]);", "new": "rr95_far_texture_colors_begin(nFamily, g_pMafStreamBank[nBank]); RelocateResourceChunkTree(g_pMafStreamBank[nBank]); rr95_far_texture_colors_family(nFamily);", "count": 1}]
+      "edits": [
+        {"old": "RelocateResourceChunkTree(g_pMafStreamBank[nBank]);", "new": "rr95_far_texture_colors_begin(nFamily, g_pMafStreamBank[nBank]); RelocateResourceChunkTree(g_pMafStreamBank[nBank]); rr95_far_texture_colors_family(nFamily);", "count": 1}
+      ]
     },
     "ReleaseRejoinEdges": {"headers": ["upstream_declarations.h"], "edits": []},
     "InitializeTrafficSystem": {"headers": ["upstream_declarations.h"], "edits": []},
@@ -513,7 +537,7 @@
     "InitializeSaveFileDialog": {
       "headers": ["save_dialog_layout.h"],
       "edits": [{"old": "sizeof(g_SaveFileDialog)", "new": "OPENFILENAME_SIZE_VERSION_400", "count": 1}],
-      "context_edits": [{"old": "STATIC_ASSERT(sizeof(OPENFILENAME) == 0x4c, SaveFileDialogSize);", "new": "STATIC_ASSERT(OPENFILENAME_SIZE_VERSION_400 == 0x4c, SaveFileDialogSize);", "count": 1}]
+      "context_edits": [{"old": "STATIC_ASSERT(sizeof(OPENFILENAME) == 0x4c, SaveFileDialogSize);", "new": "STATIC_ASSERT(OPENFILENAME_SIZE_VERSION_400 == RR95_SAVE_DIALOG_PREFIX_BYTES, SaveFileDialogSize);", "count": 1}]
     },
     "SetupTileRendering": {
       "headers": ["game_declarations.h"],
@@ -853,7 +877,10 @@
     },
     "LoadUserSaveData": {
       "headers": ["rider_colors_bridge.h"],
-      "edits": [{"old": "g_bUnsavedChanges = 0;", "new": "g_bUnsavedChanges = 0; rr95_rider_colors_loaded(g_szSaveFilePath);", "count": 1}]
+      "edits": [
+        {"old": "g_aSaveFileImage[1] != 0xcafedead", "new": "nRead != sizeof(g_aSaveFileImage) || g_aSaveFileImage[1] != 0xcafedead", "count": 1},
+        {"old": "g_bUnsavedChanges = 0;", "new": "g_bUnsavedChanges = 0; rr95_rider_colors_loaded(g_szSaveFilePath);", "count": 1}
+      ]
     },
     "CreateBikeRiderPair": {
       "headers": ["fork_cop_fix_bridge.h", "opponents_bridge.h"],
@@ -1262,6 +1289,20 @@
   },
   "test_functions": ["InterpolateTrackPoint", "InterpolateTextureEdge", "DrawTextureSpans", "WorldToScreenCoord"],
   "test_function_groups": {
+    "cel_runtime": ["ParseDataChunks", "FixupPackedImagePointers", "BuildReciprocalDivideTable", "EncodeRenderDimensions",
+      "DrawTrafficLight", "ReserveRenderPoolSlot", "LinkRenderNode", "ValidateDataChunk", "SetQuadSourceRect", "SetQuadFullRect"],
+    "pglc_runtime": ["FixupGridImagePointers", "FixupMipImagePointers", "DispatchImageFixup",
+      "PrepareResourceNode", "SelectSpriteMipLevel", "BindFirstSpriteCell", "SelectSpriteGridCell",
+      "FixupPackedImagePointers", "BindRoadsideSprites", "RebindFirstSpriteCell", "BindTunnelArchShapes",
+      "BuildReciprocalDivideTable", "CreateRenderTemplate", "AllocateRenderPool", "ReserveRenderPoolSlot",
+      "PushRenderNode", "IsFirstPixelZero", "FlushRenderPool", "MapFlatNodeToQuad", "EmitFlatColorQuad",
+      "BuildSceneRenderList", "CopyRenderNodeData", "LinkRenderNode", "SetQuadSourceRect", "SetQuadFullRect",
+      "ValidateDataChunk", "DrawTexturedQuad", "LoadSpriteSheetMip", "FreeBikerSheetBuffer"],
+    "course_runtime": ["LoadCourseData", "FreeCourseData", "FinalizeCourseTree", "NormalizeSegmentStreams",
+      "SetSegmentLaneCounts", "GetSegmentEndLaneCounts", "ReconcileForkLaneCounts", "CloneCourseSegment",
+      "RelocateCourseTreeNode", "RelocatePointers", "BindCourseTreeSegments"],
+    "entity_runtime": ["CreateEntity", "AllocateEntity", "AddEntity", "UpdateRenderList",
+      "InitializeHazardActorAnims", "ApplyEntityHeadingAndSpeed", "HandleTrafficVehicleCollision"],
     "draw_distance": ["ResetRenderBuckets", "InitializeRenderSlots", "UpdateLevelRender", "BuildWorldRenderList",
       "SetupTileView", "WorldToScreenCoord", "DrawHorizon", "RenderAllSlots", "UpdateRenderList",
       "ResetEntityScan", "ResumeEntityScan", "DrawViewEntitiesInRange"],
@@ -1280,6 +1321,7 @@
     "city_pedestrian_fix": ["SelectRacerAnimFrame"],
     "bike_menu_order": ["OnShowroomBikeSelected", "OnBuyBike", "TranslateControlId"],
     "sound_mix": ["UpdateMusicVolume", "ProcessAudioEvents"],
+    "engine_audio": ["CalculateRacerAudio", "GetMeanBranchGap", "CalculateAudioProperties", "UpdatePlayerAudioEvents"],
     "cop_siren": ["ProcessCopSiren"],
     "playstation_controls": ["PollInput", "HandlePlayerRacerInput", "TickAnimSequenceState", "ProcessCombatInteraction", "PauseGameLoop"],
     "race_pause": ["PauseGameLoop"],
@@ -1287,10 +1329,21 @@
     "rev_at_start": ["UpdateEngineRpm"],
     "restroom_pictures": ["GetSceneName"],
     "language": ["LoadLocaleLibrary", "LoadLocaleTextLibrary", "LoadLocalizedStrings", "FreeLocalizedStrings", "LoadLocalizedString", "InitializeLocaleStringId", "IsMetricUnits"],
-    "hq_effects": ["LoadSoundEffect", "InitializeSoundBuffer", "ReleaseSoundBuffer", "ControlAudioStream", "PlayAudioStream", "StopAudioStream", "CheckAudioStreamStatus", "LoadWaveFile", "OpenWaveFile", "StartWaveDataRead", "ReadWaveFile", "CloseWaveFile"],
+    "hq_effects": ["LoadSoundEffect", "InitializeSoundBuffer", "ReleaseSoundBuffer", "ReleaseSoundEffectStreams", "ControlAudioStream", "PlayAudioStream", "StopAudioStream", "CheckAudioStreamStatus", "LoadWaveFile", "OpenWaveFile", "StartWaveDataRead", "ReadWaveFile", "CloseWaveFile"],
     "hq_music": ["OpenMusicStream", "CloseMusicStream", "OpenWaveFile", "StartWaveDataRead", "ReadWaveFile", "CloseWaveFile"],
+    "animation_runtime": ["FixupRelativePointers", "FixupDataPointers", "FixupPackedImagePointers", "MaskTo16Bit",
+      "LoadCourseTrafficArt", "GetTrafficVehicleFlags", "ClearTrafficArtSlots", "InitializeTrafficVehicleAnim"],
+    "screen_runtime": ["InitializeScreenScratchBuffers", "ShutdownSubsystems", "LoadScreenImage", "LoadImageFile"],
+    "save_runtime": ["SaveGameData", "LoadUserSaveData", "CalculateChecksum", "InitializeRacerSpecs", "CharacterToRacerIndex"],
+    "race_records": ["ResetRaceFinishTracking", "MarkRacerFinished", "RecordRacerFinish", "CalculateRaceStandings",
+      "ResolveCollision", "CheckRoadsideObjectCollisions", "CollideWithFixedObstacle", "HandleTileHazardCollision",
+      "HandleBikeCollisionResponse", "HandleRiderCollisionResponse", "UpdateRacerNode"],
+    "midi_runtime": ["ParseMidiFile", "DecompressMidiData", "StartMidiStream", "StopMidiStream", "MidiStreamProc", "FreeMidiState"],
+    "video_runtime": ["PlayVideoSequence", "InitVideoPlayback", "OpenVideoDevice", "ConfigureVideoWindow", "ProcessVideoFrame",
+      "IsVideoPlaying", "ShutdownVideoSystem", "PauseVideoPlayback", "StopVideoPlayback"],
     "race_music": ["HandleMusicPlayback", "GetMidiOutputVolume", "PauseMidiStream", "ResumeMidiStream", "ShutdownMidiMusic"],
-    "menu_runtime": ["ArrangeDialogControls", "ResetDialogFocus", "MainDialogProc", "HandleDialogCommand", "DrawTextWithEffects", "DrawHotkeyText"],
+    "menu_runtime": ["ArrangeDialogControls", "ResetDialogFocus", "MainDialogProc", "HandleDialogCommand", "DrawTextWithEffects", "DrawHotkeyText",
+      "AddRaceResult", "FormatRaceResultEntry", "FormatRaceResultLine", "EditChatMessage", "SaveChatMessage", "MarkDialogDirty"],
     "native_timing": [
       "CalculateRacerSpeed", "AdvanceRacerFrame", "IntegratePassiveMotion", "UpdateRacerSteering",
       "RampRacerThrottleToTarget", "RampRacerBrakeToTarget", "IntegrateBikeLeanAngle", "UpdateRacerVerticalMotion",
