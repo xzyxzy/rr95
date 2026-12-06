@@ -17,5 +17,6 @@ void rr95_sound_mix_mute(bool menu_music, bool pedestrian);
 bool rr95_sound_mix_save(void);
 int rr95_menu_music_level(int level);
 int rr95_pedestrian_stream_volume(void);
+int rr95_movie_volume(void);
 
 #endif
