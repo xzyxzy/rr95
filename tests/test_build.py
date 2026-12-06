@@ -47,6 +47,7 @@ class BuildDriverTests(unittest.TestCase):
         self.assertEqual(configure[0], str(self.root / "system/cmake.exe"))
         self.assertIn(f"-DCMAKE_MAKE_PROGRAM={self.root / 'system/ninja.exe'}", configure)
         self.assertIn("-DRR95_ARCH=x64", configure)
+        self.assertIn(f"-DCMAKE_TOOLCHAIN_FILE={self.root / 'cmake/toolchains/mingw-x86_64.cmake'}", configure)
         self.assertIn(f"-DRR95_MINGW_ROOT={self.environment['RR95_MINGW64_ROOT']}", configure)
         self.assertIn(f"-DSDL3_DIR={self.environment['SDL3_DIR']}", configure)
         self.assertIn(f"-DPython3_EXECUTABLE={sys.executable}", configure)
@@ -113,6 +114,7 @@ class BuildDriverTests(unittest.TestCase):
         calls = self.run_build(["--config", "Release"], paths=self.paths)
         configure = calls[0].args[0]
         self.assertIn("-DRR95_ARCH=x86", configure)
+        self.assertIn(f"-DCMAKE_TOOLCHAIN_FILE={self.root / 'cmake/toolchains/mingw-i686.cmake'}", configure)
         self.assertIn(f"-DRR95_MINGW_ROOT={self.paths['mingw_root']}", configure)
         self.assertIn(f"-DSDL3_DIR={self.paths['sdl3_dir']}", configure)
         self.assertIn(str(self.root / "build/release"), configure)
