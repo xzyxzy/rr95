@@ -152,7 +152,9 @@
     {"old": "*(BYTE *)(g_pPlayerRacer->pStepToTile + 0x3c) == 3", "new": "g_pPlayerRacer->pStepToTile && ((const struct RoadTile *)g_pPlayerRacer->pStepToTile)->bShape == 3", "count": 1},
     {"old": "*(BYTE *)(pRacer->pTile + 0x36)", "new": "((const struct RoadTile *)pRacer->pTile)->bLaneFlags", "count": 2},
     {"old": "*(BYTE *)(g_pPlayerRacer->pTile + 0x36)", "new": "((const struct RoadTile *)g_pPlayerRacer->pTile)->bLaneFlags", "count": 2},
-    {"old": "*(struct RingSegment **)(pEntity->pTile + 0x28)", "new": "((const struct RoadTile *)pEntity->pTile)->pSegment", "count": 1}
+    {"old": "*(struct RingSegment **)(pEntity->pTile + 0x28)", "new": "((const struct RoadTile *)pEntity->pTile)->pSegment", "count": 1},
+    {"old": "if ((*ppTrack)->dwLooping) {", "new": "if (*ppTrack && (*ppTrack)->dwLooping) {", "count": 1},
+    {"old": "if (pTrack->dwPaused) {", "new": "if (pTrack && pTrack->dwPaused) {", "count": 1}
   ],
   "src/game/MUSICTHREAD.C": {
     "headers": ["music_stream_native.h"],

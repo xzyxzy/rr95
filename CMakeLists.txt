@@ -799,6 +799,11 @@ if(BUILD_TESTING)
     set_source_files_properties(tests/hq_effects.c src/features/hq_effects.c PROPERTIES COMPILE_OPTIONS -Werror)
     target_link_options(rr95_hq_effects_tests PRIVATE -Wl,--gc-sections)
 
+    rr95_add_unit_test(rr95_race_audio_tests NAME race_audio GAME_OBJECTS
+        SOURCES tests/race_audio.c ${RR95_RACE_AUDIO_TEST_SOURCES})
+    set_source_files_properties(tests/race_audio.c PROPERTIES COMPILE_OPTIONS -Werror)
+    target_link_options(rr95_race_audio_tests PRIVATE -Wl,--gc-sections)
+
     rr95_add_unit_test(rr95_jessie_audio_tests NAME jessie_video_audio
         SOURCES tests/jessie_video_audio.c src/features/jessie_video_audio.c
         LIBRARIES rr95_settings ARGS "${CMAKE_CURRENT_BINARY_DIR}/jessie-audio")
@@ -985,7 +990,7 @@ if(BUILD_TESTING)
         rr95_distance_haze_tests rr95_language_tests
         rr95_side_blur_tests rr95_window_place_tests rr95_window_memory_tests
         rr95_game_folder_tests rr95_pad_tests rr95_input_source_tests rr95_audio_tests rr95_video_tests
-        rr95_hq_effects_tests rr95_hq_music_tests rr95_sound_mix_tests rr95_race_music_tests rr95_ps1_engine_tests
+        rr95_hq_effects_tests rr95_race_audio_tests rr95_hq_music_tests rr95_sound_mix_tests rr95_race_music_tests rr95_ps1_engine_tests
         rr95_midi_runtime_tests rr95_background_audio_tests rr95_video_runtime_tests rr95_mci_shim_test
         rr95_native120_tests rr95_frame_limit_tests rr95_rrm_tests rr95_sdl_backend_test rr95_ddraw_shim_test
         rr95_sync_shim_test rr95_joystick_shim_test)
