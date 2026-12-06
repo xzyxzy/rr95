@@ -722,6 +722,11 @@
         "old": "DWORD dwEntity = (DWORD)pEntity;",
         "new": "struct TrafficVehicle *dwEntity = pEntity;",
         "count": 1
+      },
+      {
+        "old": "*(int *)&pEntity->pLeader = 0;",
+        "new": "pEntity->pLeader = 0;",
+        "count": 1
       }
     ]
   },

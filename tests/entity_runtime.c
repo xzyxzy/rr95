@@ -13,6 +13,7 @@
 #include "../src/game/HAZARDANIM.H"
 #include "../src/game/TRAFFICCONTROL.H"
 #include "../src/game/TRAFFICVIEW.H"
+#include "../src/game/TRAFFICBUILD.H"
 #include "../src/compat/entity_template_native.h"
 #include "../src/compat/draw_distance_bridge.h"
 #include "../src/compat/native_120hz_bridge.h"
@@ -62,6 +63,8 @@ void UpdateRenderList(void);
 
 int g_nTrackPosition, g_nRenderFarClip, g_nTrackScrollBase;
 void __fastcall UpdateEntity(struct Entity *entity, int frame, char cull);
+ObjList *g_pTrafficPool;
+struct RingSegment *g_pSegmentTable[128];
 
 static struct Allocation { BYTE *base, *address; unsigned bytes; } allocations[48];
 static unsigned serial, live, nearest_calls, height_calls, retire_calls;
@@ -459,6 +462,72 @@ static void racer_schedule(void)
     PoolFree(entity);
 }
 
+static struct TrafficVehicle *zone_vehicle;
+static AnimChannel *anim_channel;
+static int anim_type;
+static unsigned zone_calls, anim_calls, light_calls, random_calls, traffic_callbacks;
+
+int GetRandomInt(void) { return 0x100 + (int)random_calls++; }
+int __fastcall FindTrafficLightById(short id, struct TrafficLight **light) { (void)id; (void)light; ++light_calls; return 1; }
+void __fastcall InitializeTrafficVehicleAnim(AnimChannel *channel, signed char type)
+{
+    anim_channel = channel; anim_type = type;
+    ++anim_calls;
+}
+char __fastcall CheckTrafficVehicleInZone(struct TrafficVehicle *vehicle) { zone_vehicle = vehicle; ++zone_calls; return 0; }
+void __fastcall DrawTrafficVehicleSprite(struct Entity *entity, struct TileView *view)
+{
+    (void)entity; (void)view;
+    ++traffic_callbacks;
+}
+void __fastcall UpdateTrafficVehicle(struct TrafficVehicle *vehicle) { (void)vehicle; ++traffic_callbacks; }
+void __fastcall UpdatePassiveEntityMotion(struct Entity *entity) { (void)entity; ++traffic_callbacks; }
+
+static void rebuilt_traffic(void)
+{
+    enum { TRAFFIC_KIND = 0x10, SEGMENT_Z = 0x2300, OFFSET = 0x60, CENTER = 40, LANE = 1, ART = 2, VELOCITY = 900 };
+    struct Road { struct RoadTile tile; struct RingSegment segment; } *road = (struct Road *)PoolAlloc(sizeof(*road));
+    struct TrafficReplicationPacket record;
+    struct TrafficVehicle *vehicle;
+    unsigned i;
+    road->segment.nPosition = SEGMENT_Z;
+    road->segment.apTiles[0] = &road->tile;
+    road->tile.pSegment = &road->segment;
+    road->tile.nCenter = CENTER;
+    for (i = 0; i < sizeof(g_pSegmentTable) / sizeof(g_pSegmentTable[0]); ++i) g_pSegmentTable[i] = &road->segment;
+    memset(&record, 0, sizeof(record));
+    record.dwFrame = g_dwFrameCounter;
+    record.nNetId = 77;
+    record.bArtType = ART;
+    record.bLane = LANE;
+    record.nPosition = SEGMENT_Z + OFFSET;
+    record.nLightId = -1;
+    record.nVelocity = VELOCITY;
+    g_pEntityList = InitializeList(NULL);
+    g_pTrafficPool = CreateObjectPool(sizeof(struct TrafficVehicle), 1, NULL);
+    REQUIRE(g_pEntityList && g_pTrafficPool);
+    memset((BYTE *)g_pTrafficPool->pBlock + sizeof(ObjNode), 0xcc, sizeof(struct TrafficVehicle) - sizeof(ObjNode));
+    callback_tile = &road->tile;
+    expected_lane = (CENTER + LANE * 250 + 125) * 256;
+    detail_kind = TRAFFIC_KIND;
+    RebuildTrafficVehicleFromPacket(&record);
+    vehicle = zone_vehicle;
+    REQUIRE(zone_calls == 1 && vehicle && vehicle->dwKind == TRAFFIC_KIND);
+    REQUIRE(!vehicle->pLeader && !vehicle->pLight && !vehicle->bHit && !vehicle->nStallTimer);
+    REQUIRE(vehicle->bLane == LANE && vehicle->bArtType == ART && vehicle->nNetId == 77 && !vehicle->nNetAge);
+    REQUIRE(vehicle->nZ == SEGMENT_Z + OFFSET && vehicle->nStoredZ == vehicle->nZ && vehicle->pTile == (BYTE *)&road->tile);
+    REQUIRE(vehicle->nVelForward == VELOCITY && vehicle->nSpeed == VELOCITY);
+    REQUIRE(anim_calls == 1 && anim_channel == (AnimChannel *)&vehicle->dwAnimCans && anim_type == ART);
+    REQUIRE(!light_calls && !traffic_callbacks);
+    detail_kind = 0x10204080;
+    ReturnAllNodesToPool(g_pEntityList);
+    DestroyObjectPool(g_pTrafficPool);
+    g_pTrafficPool = NULL;
+    FreeListIfEmpty(g_pEntityList);
+    g_pEntityList = NULL;
+    PoolFree(road);
+}
+
 int main(void)
 {
     struct Fixture {
@@ -532,6 +601,7 @@ int main(void)
     hazard_animation(fixture->cans, fixture->anim);
     motion_readers();
     racer_schedule();
+    rebuilt_traffic();
     PoolFree(fixture);
     REQUIRE(!live);
     printf("Entity callbacks, snapshots, 128 hazard table combinations and 1024 collisions passed (%u-bit pointers).\n", (unsigned)(8 * sizeof(void *)));
