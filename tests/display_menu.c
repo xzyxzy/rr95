@@ -57,6 +57,14 @@ bool rr95_hq_music_select(bool value)
     return true;
 }
 bool rr95_skip_intro_enabled(void) { return skip_intro; }
+static bool odometer_remaining;
+bool rr95_odometer_remaining(void) { return odometer_remaining; }
+bool rr95_odometer_select_remaining(bool value)
+{
+    if (fail_feature) { fail_feature = false; return false; }
+    odometer_remaining = value;
+    return true;
+}
 bool rr95_background_game_enabled(void) { return background_game; }
 bool rr95_skip_intro_select(bool value)
 {
@@ -237,7 +245,7 @@ DRAWTEXTPARAMS g_DialogTextParams = {sizeof(DRAWTEXTPARAMS), 4, 0, 0, 0};
 static RRWindowSettings actual;
 static bool maximized;
 static int help_draws, unfocused_size_draws, window_changes;
-static uint32_t last_help_label;
+static uint32_t last_help_label, last_help_id;
 static bool integer_scaling = true, fail_window, fail_scaling;
 static MenuControl *shown, *editing_control;
 static char *edit_destination;
@@ -511,7 +519,9 @@ void __fastcall ArrangeDialogControls(int count, MenuControl *controls, int focu
     bool video_choices = (controls[1].dwCtrlId >= 0x72000002u && controls[1].dwCtrlId <= 0x72000005u) ||
         (controls[1].dwCtrlId >= 0x7200000eu && controls[1].dwCtrlId <= 0x72000011u);
     bool scaling = count == 6 && controls[1].dwCtrlId == 0x7000000bu;
-    bool look_choices = controls[1].dwCtrlId == 0x7e000002u || controls[1].dwCtrlId == 0x7e000016u;
+    bool look_choices = controls[1].dwCtrlId == 0x7e000002u || controls[1].dwCtrlId == 0x7e000016u ||
+        controls[1].dwCtrlId == 0x6f000102u;
+    bool cops_help = controls[1].dwCtrlId == 0x6f000102u;
     const int x[] = {316, 316, 366, 546, 316, 316};
     const int y[] = {264, 300, 300, 300, 336, 372};
     const int widths[] = {280, 50, 180, 50, 280, 280};
@@ -524,7 +534,7 @@ void __fastcall ArrangeDialogControls(int count, MenuControl *controls, int focu
             if (i > 1) CHECK(controls[i].nY >= controls[i - 1].nY + controls[i - 1].nH + 6);
         }
         CHECK(controls[i].nX + controls[i].nW <= 640 && controls[i].nY + controls[i].nH <= 480);
-        if (i) CHECK(controls[i].dwFlags == (slider && (i == 1 || i == 3) ? 0x10 | CONTROL_NO_FOCUS : 0x10) &&
+        if (i) CHECK(controls[i].dwFlags == (cops_help ? 0x1cu : slider && (i == 1 || i == 3) ? 0x10 | CONTROL_NO_FOCUS : 0x10) &&
                      controls[i].dwDrawFlags == 0x4850);
         RenderDialogItem(&controls[i], g_pFocusedDialogItem);
     }
@@ -555,6 +565,7 @@ void __fastcall DrawControlHelpText(MenuControl *control)
 {
     ++help_draws;
     last_help_label = control->dwCtrlId;
+    last_help_id = control->dwHelpId;
     if (control->dwCtrlId == 0x7200000cu) {
         CHECK(shown && control == &shown[shown_count - 1] && *rr95_display_menu_text(control->dwHelpId));
         return;
@@ -1863,8 +1874,8 @@ static void test_options_categories(const char *font_directory)
         RR95_OPTIONS_DONE};
     static const uint32_t audio[] = {0x74000000u, RR95_CD_LABEL_PLAYER, 0x78000000u, 0x7c000000u, 0x7b000000u, 0x7b000010u,
         0x81000000u, RR95_OPTIONS_DONE};
-    static const uint32_t gameplay[] = {0x76000000u, 0x76000002u, 0x73000000u, 0x7e00000cu, 0x73000100u, 0x6f000000u,
-        0x6e000000u, 0x6d000000u, 0x7f000000u, 0x75000004u,
+    static const uint32_t gameplay[] = {0x76000000u, 0x76000002u, 0x73000000u, 0x7e00000cu, 0x73000100u, 0x6f000100u,
+        0x6d000000u, 0x7f000000u, 0x7f000100u, 0x75000004u,
         RR95_OPTIONS_DONE};
     static const uint32_t videos[] = {0x7200000au, 0x7200000bu, 0x75000002u, RR95_OPTIONS_DONE};
     const uint32_t *const pages[] = {display, audio, gameplay, videos};
@@ -2384,66 +2395,50 @@ static void test_options_categories(const char *font_directory)
     CHECK(shown && bike_shadows == RR_BIKE_SHADOWS_SOLID && strstr(rr95_display_menu_text(0x7e00000du), "Could not save"));
     click(&shown[2]);
     CHECK(!shown && bike_shadows == RR_BIKE_SHADOWS_3DO);
-    MenuControl *cops = find_row(0x6f000000u);
-    CHECK(cops && !strcmp(rr95_display_menu_text(cops->dwCtrlId), "Cop Frequency"));
-    const RRCopFrequency picked[] = {RR_COP_FREQUENCY_OFF, RR_COP_FREQUENCY_NORMAL, RR_COP_FREQUENCY_MORE,
-                                     RR_COP_FREQUENCY_LOTS};
-    const int focus_rows[] = {2, 3, 4, 1};
-    for (int pick = 4; cops && pick >= 1; --pick) {
-        click(cops);
-        CHECK(shown_count == 5 && focus_index == focus_rows[cop_choice] && !shown[0].bEnabled);
-        CHECK(!strcmp(rr95_display_menu_text(shown[1].dwCtrlId), "Off"));
-        CHECK(!strcmp(rr95_display_menu_text(shown[2].dwCtrlId), "Normal"));
-        CHECK(!strcmp(rr95_display_menu_text(shown[3].dwCtrlId), "More"));
-        CHECK(!strcmp(rr95_display_menu_text(shown[4].dwCtrlId), "Lots"));
-        click(&shown[pick]);
-        CHECK(!shown && cop_choice == picked[pick - 1]);
-    }
+    MenuControl *cops = find_row(0x6f000100u);
+    CHECK(cops && !strcmp(rr95_display_menu_text(cops->dwCtrlId), "Cops"));
     if (cops) {
+        cop_choice = RR_COP_FREQUENCY_NORMAL;
+        cop_aggression_choice = RR_COP_AGGRESSION_NORMAL;
         click(cops);
+        CHECK(shown_count == 4 && focus_index == 1 && !shown[0].bEnabled);
+        CHECK(!strcmp(rr95_display_menu_text(shown[1].dwCtrlId), "Cop Frequency: Normal"));
+        CHECK(!strcmp(rr95_display_menu_text(shown[2].dwCtrlId), "Cop Aggression: Normal"));
+        CHECK(!strcmp(rr95_display_menu_text(shown[3].dwCtrlId), "Done"));
+        for (int row = 1; row < 4; ++row)
+            CHECK(rr95_display_menu_help_format(&shown[row]) == 0x4852);
+        MenuControl *previous_focus = g_pFocusedDialogItem;
+        g_pFocusedDialogItem = &shown[2];
         click(&shown[2]);
-        CHECK(!shown && cop_choice == RR_COP_FREQUENCY_NORMAL);
-    }
-    if (cops) {
-        click(cops);
+        CHECK(!strcmp(rr95_display_menu_text(last_help_id), "How hard cops chase and fight you."));
+        click(&shown[2]); click(&shown[2]);
+        g_pFocusedDialogItem = &shown[1];
+        click(&shown[1]); click(&shown[1]); click(&shown[1]); click(&shown[1]);
+        CHECK(!strcmp(rr95_display_menu_text(last_help_id), "How often a cop comes after you."));
+        g_pFocusedDialogItem = previous_focus;
+        CHECK(cop_choice == RR_COP_FREQUENCY_NORMAL && cop_aggression_choice == RR_COP_AGGRESSION_NORMAL);
+        click(&shown[1]); CHECK(shown && cop_choice == RR_COP_FREQUENCY_MORE);
+        click(&shown[1]); CHECK(shown && cop_choice == RR_COP_FREQUENCY_LOTS);
+        click(&shown[1]); CHECK(shown && cop_choice == RR_COP_FREQUENCY_OFF);
+        CHECK(!strcmp(rr95_display_menu_text(shown[1].dwCtrlId), "Cop Frequency: Off"));
+        click(&shown[1]); CHECK(shown && cop_choice == RR_COP_FREQUENCY_NORMAL);
         fail_cops = true;
-        click(&shown[3]);
-        CHECK(shown && cop_choice == RR_COP_FREQUENCY_NORMAL);
-        CHECK(!strcmp(rr95_display_menu_text(cops->dwHelpId), "Could not save this choice."));
-        click(&shown[0]);
-        CHECK(!shown && cop_choice == RR_COP_FREQUENCY_NORMAL);
-        CHECK(!strcmp(rr95_display_menu_text(cops->dwHelpId), "How often a cop comes after you."));
+        click(&shown[1]); CHECK(shown && cop_choice == RR_COP_FREQUENCY_NORMAL);
+        CHECK(!strcmp(rr95_display_menu_text(shown[1].dwHelpId), "Could not save this choice."));
+        click(&shown[2]); CHECK(shown && cop_aggression_choice == RR_COP_AGGRESSION_MEAN);
+        CHECK(!strcmp(rr95_display_menu_text(shown[2].dwCtrlId), "Cop Aggression: Mean"));
+        click(&shown[2]); CHECK(shown && cop_aggression_choice == RR_COP_AGGRESSION_CALM);
+        fail_cop_aggression = true;
+        click(&shown[2]); CHECK(shown && cop_aggression_choice == RR_COP_AGGRESSION_CALM);
+        click(&shown[2]); CHECK(shown && cop_aggression_choice == RR_COP_AGGRESSION_NORMAL);
+        click(&shown[3]); CHECK(!shown && cop_choice == RR_COP_FREQUENCY_NORMAL);
+        CHECK(!strcmp(rr95_display_menu_text(cops->dwHelpId), "How often cops show up and how hard they chase you."));
     }
     CHECK(find_row(0x73000100u) == find_row(0x7e00000cu) + 1);
     CHECK(!strcmp(rr95_display_menu_text(find_row(0x73000100u)->dwCtrlId), "Custom Rider: On"));
     CHECK(!strcmp(rr95_display_menu_text(find_row(0x73000100u)->dwHelpId), "Paint your own rider"));
     click(find_row(0x73000100u)); CHECK(rider_runs == 1 && !shown);
     rider_available = false;
-    MenuControl *mean = find_row(0x6e000000u);
-    CHECK(mean && !strcmp(rr95_display_menu_text(mean->dwCtrlId), "Cop Aggression"));
-    for (int pick = 3; mean && pick >= 1; --pick) {
-        click(mean);
-        CHECK(shown_count == 4 && focus_index == (int)cop_aggression_choice + 1 && !shown[0].bEnabled);
-        CHECK(!strcmp(rr95_display_menu_text(shown[1].dwCtrlId), "Calm"));
-        CHECK(!strcmp(rr95_display_menu_text(shown[2].dwCtrlId), "Normal"));
-        CHECK(!strcmp(rr95_display_menu_text(shown[3].dwCtrlId), "Mean"));
-        click(&shown[pick]);
-        CHECK(!shown && cop_aggression_choice == (RRCopAggression)(pick - 1));
-    }
-    if (mean) {
-        click(mean);
-        CHECK(focus_index == 1);
-        click(&shown[2]);
-        CHECK(!shown && cop_aggression_choice == RR_COP_AGGRESSION_NORMAL);
-        click(mean);
-        fail_cop_aggression = true;
-        click(&shown[3]);
-        CHECK(shown && cop_aggression_choice == RR_COP_AGGRESSION_NORMAL);
-        CHECK(!strcmp(rr95_display_menu_text(mean->dwHelpId), "Could not save this choice."));
-        click(&shown[0]);
-        CHECK(!shown && cop_aggression_choice == RR_COP_AGGRESSION_NORMAL);
-        CHECK(!strcmp(rr95_display_menu_text(mean->dwHelpId), "How hard cops chase and fight you."));
-    }
     MenuControl *fights = find_row(0x6d000000u);
     CHECK(fights && !strcmp(rr95_display_menu_text(fights->dwCtrlId), "Rider Aggression"));
     const RRRiderAggression chosen[] = {RR_RIDER_AGGRESSION_NONE, RR_RIDER_AGGRESSION_CALM, RR_RIDER_AGGRESSION_NORMAL,
@@ -2488,9 +2483,19 @@ static void test_options_categories(const char *font_directory)
     click(&shown[1]); CHECK(shown && course_map == RR95_MAP_WHOLE);
     CHECK(!strcmp(rr95_display_menu_text(shown[3].dwHelpId), rr_display_text(RR_TEXT_FEATURE_ERROR)));
     click(&shown[1]); CHECK(!shown && course_map == RR95_MAP_OFF);
+    CHECK(!strcmp(rr95_display_menu_text(0x7f000100u), "Odometer"));
+    odometer_remaining = false;
+    click(find_row(0x7f000100u)); CHECK(shown_count == 3 && focus_index == 1);
+    CHECK(!strcmp(rr95_display_menu_text(shown[1].dwCtrlId), "Distance Ridden"));
+    CHECK(!strcmp(rr95_display_menu_text(shown[2].dwCtrlId), "Distance Remaining"));
+    fail_feature = true;
+    click(&shown[2]); CHECK(shown && !odometer_remaining);
+    click(&shown[2]); CHECK(!shown && odometer_remaining);
+    click(find_row(0x7f000100u)); CHECK(shown_count == 3 && focus_index == 2);
+    click(&shown[1]); CHECK(!shown && !odometer_remaining);
     CHECK(!strcmp(rr95_display_menu_text(0x7f000001u), rr_display_text(RR_TEXT_COURSE_MAP_HELP)));
     MenuControl *background = find_row(0x75000004u);
-    CHECK(background && background == find_row(0x7f000000u) + 1 && background[1].dwCtrlId == RR95_OPTIONS_DONE);
+    CHECK(background && background == find_row(0x7f000000u) + 2 && background[1].dwCtrlId == RR95_OPTIONS_DONE);
     click(background); CHECK(shown_count == 3); click(&shown[0]);
     CHECK(!strcmp(rr95_display_menu_text(background->dwCtrlId), "Game In Background"));
     CHECK(!strcmp(rr95_display_menu_text(background->dwHelpId), rr_display_text(RR_TEXT_BACKGROUND_GAME_HELP)));
@@ -2575,10 +2580,9 @@ static void test_options_categories(const char *font_directory)
     opponents_on = bike_available = false;
     category_transition(find_row(RR95_OPTIONS_GAMEPLAY));
     CHECK(g_aMenuScreens[MENU_SCREEN_GRAPHICS].nCount == 8 && controls[0].dwCtrlId == 0x7e00000cu &&
-          controls[1].dwCtrlId == 0x6f000000u && controls[2].dwCtrlId == 0x6e000000u &&
-          controls[3].dwCtrlId == 0x6d000000u &&
-          controls[4].dwCtrlId == 0x7f000000u && controls[5].dwCtrlId == 0x75000004u &&
-          controls[6].dwCtrlId == RR95_OPTIONS_DONE);
+          controls[1].dwCtrlId == 0x6f000100u && controls[2].dwCtrlId == 0x6d000000u &&
+          controls[3].dwCtrlId == 0x7f000000u && controls[4].dwCtrlId == 0x7f000100u &&
+          controls[5].dwCtrlId == 0x75000004u && controls[6].dwCtrlId == RR95_OPTIONS_DONE);
     category_transition(&controls[6]);
     category_transition(find_row(RR95_OPTIONS_DISPLAY));
     rr95_display_menu_prepare(MENU_SCREEN_RESTROOM);
