@@ -8,6 +8,8 @@
 #include "../src/shim/shim.h"
 #include "../src/renderer/twin_target.h"
 
+void rr95_vsync_apply(void) {}
+
 ShimState g_shim;
 
 static int failures;

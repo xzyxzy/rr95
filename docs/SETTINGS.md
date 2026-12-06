@@ -24,6 +24,7 @@ the last column shows where. Open **Options** from the **Restroom**.
 | `window_maximized` | `true`, `false` | `false` | Whether the window was left maximized. Saved by the game. |
 | `fullscreen_monitor` | `0` to `255` | `0` | The monitor for fullscreen. `0` follows the primary monitor; other numbers match `--list-monitors`. Options > Display > Monitor. |
 | `frame_limit` | `30`, `60`, `120` | `120` | Frame rate in local races. `30` and `60` keep the original 60 Hz simulation; `120` runs it at 120 Hz. Options > Display > FPS Limit. |
+| `vsync` | `true`, `false` | `true` | Wait for the monitor before showing each frame, so pictures never tear. |
 | `integer_scaling` | `true`, `false` | `false` | Scale by whole pixels instead of filling the window. Options > Display > Scaling. |
 | `race_picture` | `crisp`, `smooth` | `crisp` | `smooth` blends pixels when the race picture is enlarged. Options > Display > Race Picture > Filter. |
 | `widescreen` | `true`, `false` | `true` | Races take the window's shape and menus fill the window. Off keeps 4:3. Options > Display > Widescreen. |

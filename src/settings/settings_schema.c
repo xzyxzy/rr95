@@ -68,6 +68,7 @@ const RRSchemaField rr_schema_fields[] = {
     FLAG(1, "window_maximized", "RR95WindowMaximized"),
     {1, "fullscreen_monitor", "RR95Monitor", RR_FIELD_NUMBER, 4, 0, 255, NULL, "0: primary; --list-monitors shows other numbers"},
     {1, "frame_limit", "RR95FrameLimit", RR_FIELD_NUMBER, 4, 30, 120, NULL, "30 or 60: original 60 Hz; 120: native 120 Hz"},
+    FLAG(1, "vsync", "RR95Vsync"),
     FLAG(1, "integer_scaling", "RR95IntegerScaling"),
     {1, "race_picture", "RR95RacePicture", RR_FIELD_CHOICE, 4, 0, 1, race_picture_words, "crisp, smooth"},
     FLAG(1, "widescreen", "RR95Widescreen"),
