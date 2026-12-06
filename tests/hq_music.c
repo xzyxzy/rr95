@@ -1,6 +1,7 @@
 #include "../src/features/hq_music.h"
 #include "../src/features/skip_music_silence.h"
 #include "../src/compat/hq_music_bridge.h"
+#include "../src/compat/music_stream_native.h"
 #include "../src/audio/rrm.h"
 #include "../src/audio/mp3.h"
 #include "../src/shim/shim_mmio.h"
@@ -18,25 +19,19 @@ static int failures, switches, pauses;
 HANDLE g_hMusicStreamThread;
 DWORD g_dwMusicThreadId;
 extern DWORD g_bMusicMixerRunning;
-BYTE g_bMusicOpen;
 DWORD g_aMixerRows[7][6];
 extern IUnknown *g_pDirectSound;
-LPDIRECTSOUNDBUFFER g_pMusicBuffer;
 IUnknown *g_pMusicPrimaryBuffer;
 extern DWORD g_bMusicStreamIdle;
 static bool fail_buffer;
-#pragma pack(push, 1)
-typedef struct MusicStream {
-    WAVEFORMATEX *pwfx;
-    HMMIO hmmio;
-    MMCKINFO ckData, ckRiff;
-    LPDIRECTSOUNDBUFFER pBuffer;
-    DWORD dwBufferSize, dwSegmentSize, dwNextWrite;
-    BYTE bDonePlaying, bFoundEnd, pad[2];
-    int nSegmentsLeft;
-} MusicStream;
-#pragma pack(pop)
+#if defined(_WIN64)
+extern BYTE g_bMusicOpen;
+extern LPDIRECTSOUNDBUFFER g_pMusicBuffer;
+#else
+BYTE g_bMusicOpen;
+LPDIRECTSOUNDBUFFER g_pMusicBuffer;
 MusicStream g_MusicStream;
+#endif
 
 static char game_directory[MAX_PATH], asset_path[MAX_PATH * 2];
 static uint8_t *sound_bytes;
@@ -81,6 +76,7 @@ static HRESULT WINAPI create_buffer(IDirectSound *device, const DSBUFFERDESC *de
                                     IDirectSoundBuffer **out, IUnknown *outer)
 {
     (void)device; (void)outer;
+    CHECK(desc->dwSize == sizeof(*desc));
     if (fail_buffer) { *out = NULL; return E_OUTOFMEMORY; }
     free(sound_bytes);
     sound_size = desc->dwBufferBytes;

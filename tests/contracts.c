@@ -11,7 +11,10 @@
 #endif
 
 _Static_assert(CHAR_BIT == 8, "The game uses eight-bit bytes");
-_Static_assert(sizeof(void *) == 4, "The initial game ABI is 32-bit");
+#ifndef RR95_EXPECTED_POINTER_SIZE
+#error The contract test must specify the configured pointer width
+#endif
+_Static_assert(sizeof(void *) == RR95_EXPECTED_POINTER_SIZE, "Configured target pointer width");
 _Static_assert(sizeof(uint32_t) == 4, "DWORD-sized payloads must retain four bytes");
 _Static_assert(sizeof(RRColor) == 4, "Palette entries must have four explicit channels");
 _Static_assert(sizeof(bool) == 1, "Physical key state uses byte-sized booleans");
@@ -28,6 +31,7 @@ int main(void)
     if (rr95_cpp_contract_checks() != 0) {
         return 1;
     }
-    puts("C/C++ public contracts and 32-bit layout checks passed.");
+    printf("C/C++ public contracts and %u-bit target layout checks passed.\n",
+           (unsigned)(sizeof(void *) * CHAR_BIT));
     return 0;
 }

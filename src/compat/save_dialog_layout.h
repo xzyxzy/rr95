@@ -5,10 +5,11 @@
 #include <windows.h>
 #include <commdlg.h>
 
-/* Retain the Win95 API prefix, not the modern SDK's optional trailing fields. */
-_Static_assert(OPENFILENAME_SIZE_VERSION_400 == 0x4c,
-               "save dialogs require the Win95 OPENFILENAME prefix");
-_Static_assert(offsetof(OPENFILENAME, lpTemplateName) == 0x48,
-               "save dialog fields must retain their original offsets");
+/* Retain the version 4 prefix of the native SDK record. */
+enum { RR95_SAVE_DIALOG_PREFIX_BYTES = sizeof(void *) == 8 ? 0x88 : 0x4c };
+_Static_assert(OPENFILENAME_SIZE_VERSION_400 == RR95_SAVE_DIALOG_PREFIX_BYTES,
+               "save dialogs require the version 4 OPENFILENAME prefix");
+_Static_assert(offsetof(OPENFILENAME, lpTemplateName) == (sizeof(void *) == 8 ? 0x80 : 0x48),
+               "save dialog template field offset");
 
 #endif

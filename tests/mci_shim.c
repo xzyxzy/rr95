@@ -306,8 +306,8 @@ static void configure(MCIDEVICEID id)
     MCI_DGV_RECT_PARMS destination = {0, {0, 4, 32, 16}};
     CHECK(mciSendCommandA(id, MCI_PUT, MCI_DGV_PUT_DESTINATION | MCI_DGV_RECT | MCI_WAIT,
                           (DWORD_PTR)&destination) == 0);
-    DWORD cue[2] = {(DWORD)((uintptr_t)video_window & 0xffff), 0};
-    CHECK(mciSendCommandA(id, MCI_CUE, MCI_DGV_CUE_OUTPUT | MCI_WAIT, (DWORD_PTR)cue) == 0);
+    MCI_DGV_CUE_PARMS cue = {(DWORD_PTR)video_window & 0xffff, 0};
+    CHECK(mciSendCommandA(id, MCI_CUE, MCI_DGV_CUE_OUTPUT | MCI_WAIT, (DWORD_PTR)&cue) == 0);
 }
 
 static void play(MCIDEVICEID id)

@@ -1,0 +1,291 @@
+#include "anim_fixture.h"
+#include "archive_native.h"
+#include "TRAFFICART.H"
+#include "ANIMREC.H"
+#include "RECORDS.H"
+#include "RENDERVIEW.H"
+#include <stdio.h>
+#include <stdlib.h>
+#if defined(_WIN64)
+#include "animation_archive_native.h"
+#include "cans_native.h"
+#include "maf_family_native.h"
+#include "rran_native.h"
+#include "scene_art_native.h"
+#include "texture_image_native.h"
+#endif
+
+#define REQUIRE(x) do { if (!(x)) { fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #x); exit(1); } } while (0)
+
+DWORD g_adwReciprocalTable[1024], g_nResourceOpenError, g_aFamilyHeaderScratch[4];
+BYTE g_abFloorLog2[257];
+int g_nArchivePageTouch;
+BYTE g_bHiResCars = 1, g_bPreferVxdAllocation;
+char g_abRaceSelection[2];
+char *g_CourseDataNames[] = {"Fixture"};
+static char global_path[MAX_PATH], traffic_path[MAX_PATH];
+static unsigned pool_live;
+
+void ClearTrafficArtSlots(void);
+void __fastcall InitializeTrafficVehicleAnim(AnimChannel *, signed char);
+void __fastcall FixupDataPointers(struct AnimShape *);
+
+DWORD *__fastcall PoolAlloc(unsigned bytes)
+{
+    void *p = VirtualAlloc(NULL, bytes, MEM_RESERVE | MEM_COMMIT | MEM_TOP_DOWN, PAGE_READWRITE);
+    if (p) ++pool_live;
+    return p;
+}
+
+void __fastcall PoolFree(void *p)
+{
+    if (p) { REQUIRE(pool_live && VirtualFree(p, 0, MEM_RELEASE)); --pool_live; }
+}
+
+DWORD __fastcall AllocPooledBuffer(DWORD bytes, BYTE flags, DWORD **buffer, struct PooledAlloc *record)
+{
+    (void)flags;
+    *record = (struct PooledAlloc){.pBuffer = *buffer = PoolAlloc(bytes)};
+    return *buffer ? 0 : 1;
+}
+
+void __fastcall FreePooledBuffer(struct PooledAlloc *record)
+{
+    PoolFree(record->pBuffer);
+    record->pBuffer = NULL;
+}
+
+DWORD GetArchiveBlockPrefixSize(void) { return 8; }
+
+int __fastcall explode(DWORD (__fastcall *read)(void *, DWORD *, DWORD *),
+                       void (__fastcall *write)(void *, DWORD *, DWORD *), void *work, DWORD *ctx)
+{
+    (void)read; (void)write; (void)work; (void)ctx;
+    REQUIRE(0 && "fixture entries are not compressed");
+    return 1;
+}
+
+DWORD __fastcall crc32(BYTE *data, DWORD *size, DWORD *crc)
+{
+    (void)data; (void)size; (void)crc;
+    REQUIRE(0 && "fixture entries are not compressed");
+    return 0;
+}
+
+char *__fastcall BuildAssetPath(const char *folder, const char *name, const char *extension)
+{
+    REQUIRE(!strcmp(name, "Fixture") && !strcmp(extension, ".CAR"));
+    if (!strcmp(folder, "Data/Cars/Hi")) return NULL;
+    REQUIRE(!strcmp(folder, "Data/Cars/"));
+    return traffic_path;
+}
+
+char __fastcall SetRiderAnimSequence(AnimChannel *channel, char sequence)
+{
+    channel->bSeq = (BYTE)sequence;
+    return 1;
+}
+
+char __fastcall SetRiderAnimNext(AnimChannel *channel, char sequence)
+{
+    channel->bNextSeq = (BYTE)sequence;
+    return 1;
+}
+
+void __fastcall TickAnimSequenceState(AnimChannel *channel) { REQUIRE(channel->chunks.pAnim); }
+
+static void temp_file(char path[MAX_PATH])
+{
+    char temp[MAX_PATH];
+    DWORD length = GetTempPathA(sizeof(temp), temp);
+    REQUIRE(length && length < sizeof(temp) && GetTempFileNameA(temp, "rra", 0, path));
+}
+
+static void write_archive(const char *path, int traffic)
+{
+    enum { DIRECTORY = 56, DATA = 0x180, COUNT_LIMIT = 6, STRIDE = ANIM_TEST_RRAN_BYTES };
+    BYTE wire[DATA + COUNT_LIMIT * STRIDE] = {0};
+    unsigned shapes = traffic ? 3 : 4, count = traffic ? 4 : 6;
+    for (unsigned i = 0; i < count; ++i) {
+        size_t offset = DATA + i * STRIDE, entry = DIRECTORY + 16 + i * 32;
+        size_t size = i < shapes ? anim_test_shape(wire + offset, traffic && i == 0 ? 12 : 3, traffic) :
+                                    anim_test_cans(wire + offset);
+        REQUIRE(size <= STRIDE);
+        anim_put(wire, entry, i < shapes ? ANIM_TEST_ANIM : ANIM_TEST_CANS);
+        anim_put(wire, entry + 4, i < shapes ? i + 1 : i + 1 - shapes);
+        anim_put(wire, entry + 8, (DWORD)offset); anim_put(wire, entry + 12, (DWORD)size);
+    }
+    anim_put(wire, 8, 2); anim_put(wire, 16, DIRECTORY);
+    anim_put(wire, 20, 16 + 32 * count); anim_put(wire, 48, 16 + 32 * count);
+    anim_put(wire, DIRECTORY, 0x44495220); anim_put(wire, DIRECTORY + 4, 16 + 32 * count);
+    anim_put(wire, DIRECTORY + 8, count);
+    FILE *file = fopen(path, "wb");
+    REQUIRE(file && fwrite(wire, 1, sizeof(wire), file) == sizeof(wire) && !fclose(file));
+}
+
+static void check_riders(void)
+{
+    struct IndexedArchive *archive = LoadPreparedArchive(global_path, 0);
+    REQUIRE(archive);
+    AnimChunkPair riders[2] = {0}, shadows[2] = {0};
+#if defined(_WIN64)
+    REQUIRE((uintptr_t)archive->pImage > UINT32_MAX);
+    REQUIRE(rr95_bind_racer_animation_pairs(archive, riders, shadows));
+    REQUIRE(rr95_archive_animation(archive, ANIM_TAG_ANIM, 1) == riders[0].pAnim);
+#else
+    for (int i = 0; i < 2; ++i) {
+        riders[i] = (AnimChunkPair){LoadTaggedChunk(ANIM_TAG_CANS, i + 1, 8), LoadTaggedChunk(ANIM_TAG_ANIM, i + 1, 8)};
+        shadows[i] = (AnimChunkPair){riders[i].pCans, LoadTaggedChunk(ANIM_TAG_ANIM, i + 3, 8)};
+        REQUIRE(riders[i].pCans && riders[i].pAnim && shadows[i].pAnim);
+        FixupDataPointers(riders[i].pAnim);
+        FixupDataPointers(shadows[i].pAnim);
+    }
+#endif
+    for (int i = 0; i < 2; ++i) {
+        AnimFrame step;
+        DWORD flags;
+        REQUIRE(riders[i].pCans == shadows[i].pCans && riders[i].pAnim != shadows[i].pAnim);
+        REQUIRE(ResolveAnimVariantSet(&riders[i], (const int[]){ANIM_TEST_CAR, 0x100}, &step));
+        REQUIRE(step.nGroup == 0 && step.bTicks == 2 && step.bTransition == 1 && step.pFlagList[0] == 2);
+        struct ShapeFrame *body = ResolveAnimFrameCel(&riders[i], step.nGroup, 0, &flags);
+        REQUIRE(body && flags == 0x10000000 && body->pNode->nWidth == (int)g_adwReciprocalTable[16]);
+        struct ShapeFrame *shadow = ResolveAnimFrameCel(&shadows[i], step.nGroup, 1, &flags);
+        REQUIRE(shadow && flags == 0x20000000 && shadow->pNode != body->pNode && shadow->nBoxCount == 1);
+        REQUIRE(body->pAnchor->x == -3 && body->pAnchor->y == 7 && shadow->pAnchor->y == 9);
+        REQUIRE(*body->pSource == ANIM_TEST_RAW + 2 && *shadow->pSource == ANIM_TEST_RAW + 2);
+#if defined(_WIN64)
+        REQUIRE(body->pNode->pPalette[0] == 0x1234 && body->pNode->dwPaletteCount == 4);
+        REQUIRE((uintptr_t)body->pSource > UINT32_MAX);
+        REQUIRE(!ResolveAnimFrameCel(&riders[i], 0, 2, &flags));
+        REQUIRE(!SelectShapeFrameRecord(riders[i].pAnim, -1));
+#else
+        REQUIRE(*(const WORD *)body->pNode->dwPlut == 0x1234);
+#endif
+    }
+    REQUIRE(!FreeAssetCache(archive) && !pool_live);
+}
+
+static void check_traffic(void)
+{
+    for (unsigned run = 0; run < 2; ++run) {
+        AnimChannel channels[3] = {0};
+        LoadCourseTrafficArt();
+        REQUIRE(g_pTrafficArchive && g_nTrafficTypeCount == 3);
+        for (unsigned i = 0; i < 3; ++i) {
+            InitializeTrafficVehicleAnim(&channels[i], (signed char)i);
+            REQUIRE(channels[i].chunks.pCans && channels[i].chunks.pCans == channels[0].chunks.pCans);
+            REQUIRE(channels[i].ppSequences[0]->nGroup == 0 && g_adwTrafficTypeFlags[i] == 0x10000000);
+            struct ShapeFrame *first = SelectShapeFrameRecord(channels[i].chunks.pAnim, 0);
+            struct ShapeFrame *last = SelectShapeFrameRecord(channels[i].chunks.pAnim, 2);
+            REQUIRE(first && last && first->pSource == last->pSource);
+            const struct DynamicFrame *frame = (const struct DynamicFrame *)last->pSource;
+            REQUIRE(frame->dwMagic == DYNAMIC_FRAME_MAGIC && *frame->pPixels == 0x20);
+        }
+        struct ShapeFrame *fourth = SelectShapeFrameRecord(channels[0].chunks.pAnim, 9);
+        struct ShapeFrame *twelfth = SelectShapeFrameRecord(channels[0].chunks.pAnim, 11);
+        REQUIRE(fourth && twelfth && fourth->pSource == twelfth->pSource);
+        REQUIRE(((struct DynamicFrame *)fourth->pSource)->dwFlags & 1);
+        REQUIRE(*((struct DynamicFrame *)fourth->pSource)->pPixels == 0x29);
+        ClearTrafficArtSlots();
+        REQUIRE(!pool_live);
+#if defined(_WIN64)
+        REQUIRE(!g_pTrafficArchive && !g_nTrafficTypeCount && !g_aTrafficArtRecords[0].pAnim);
+#else
+        g_pTrafficArchive = NULL; /* The reference leaves its released handle behind. */
+#endif
+    }
+}
+
+#if defined(_WIN64)
+static uint64_t bank_version;
+uint64_t rr95_maf_borrow_version(DWORD art) { (void)art; return bank_version; }
+
+static void check_compact_mip(void)
+{
+    enum { MIP = 0x1c, PIXELS = 0x22, TEXELS = 16 };
+    BYTE wire[MIP + PIXELS + TEXELS] = {0};
+    anim_put(wire, 0, DYNAMIC_FRAME_MAGIC);
+    anim_put(wire, 8, 0x00070001); /* 2x8 source rectangle. */
+    anim_put(wire, MIP + 4, 2);
+    anim_put(wire, MIP + 8, 8);
+    anim_put(wire, MIP + 12, 1);
+    anim_put(wire, MIP + 28, PIXELS); /* Pixels overlap only unused mask words. */
+    memset(wire + MIP + PIXELS, 0xf6, TEXELS);
+    struct DynamicFrame *frame = rr95_decode_dynamic_frame(wire, sizeof(wire));
+    REQUIRE(frame && frame->pPixels == wire + MIP + PIXELS && frame->pPixels[15] == 0xf6);
+    free(frame);
+    REQUIRE(!rr95_decode_dynamic_frame(wire, sizeof(wire) - 1));
+    pglc_test_put16(wire, 8, 3); /* Requested draw rectangle crosses the stored pitch. */
+    REQUIRE(!rr95_decode_dynamic_frame(wire, sizeof(wire)));
+    frame = rr95_decode_animation_frame(wire, sizeof(wire));
+    REQUIRE(frame && frame->nRight == 1);
+    free(frame);
+    anim_put(wire, MIP + 28, 31); /* Not allowed to overlap the offset itself. */
+    REQUIRE(!rr95_decode_animation_frame(wire, sizeof(wire)));
+}
+
+static void check_streamed(void)
+{
+    enum { SHAPE = 32, CANS = SHAPE + ANIM_TEST_RRAN_BYTES, BYTES = 4096 };
+    BYTE *image = (BYTE *)PoolAlloc(BYTES);
+    REQUIRE(image && (uintptr_t)image > UINT32_MAX);
+    anim_put(image, 0, 1); anim_put(image, 4, 8);
+    anim_put(image, 8, 3); anim_put(image, 12, SHAPE - 8);
+    anim_put(image, 16, 24 - 8); anim_put(image, 20, CANS - 8);
+    anim_put(image, 24, 0x4f465354); anim_put(image, 28, SHAPE - 24);
+    size_t shape_size = anim_test_shape(image + SHAPE, 12, 1);
+    size_t cans_size = anim_test_cans(image + CANS);
+    DWORD saved;
+    REQUIRE(VirtualProtect(image, BYTES, PAGE_READONLY, &saved));
+    RR95MafFamily family = {0};
+    REQUIRE(rr95_maf_family_bind(&family, image, BYTES) == RR95_MAF_DECODE_OK);
+    AnimChunkPair art = {rr95_maf_family_get_entry(&family, 0, 2), rr95_maf_family_get_entry(&family, 0, 0)};
+    REQUIRE(art.pCans && art.pAnim && art.pAnim == rr95_maf_family_get_entry(&family, 0, 1));
+    struct ShapeFrame *frame = SelectShapeFrameRecord(art.pAnim, 2);
+    REQUIRE(frame && frame->nBoxCount == 1);
+    struct RoadTile tile = {0};
+    rr95_scene_copy_collision(&tile, 0, 0, &tile.scenery, frame);
+    REQUIRE(tile.scenery.pBoxes && tile.scenery.pBoxes != frame->pBoxes);
+    REQUIRE(tile.scenery.pFrameData && (DWORD)tile.scenery.pFrameData[0] == 0x456789ab);
+
+    struct HazardActor actor = {0};
+    bank_version = 1;
+    REQUIRE(rr95_hazard_art_current(&actor));
+    actor.dwAnimAnim = art.pAnim;
+    actor.dwAnimCans = art.pCans;
+    actor.bAnimReady = 1;
+    rr95_hazard_draw_snapshot(&actor);
+    REQUIRE(actor.pDrawAnim == art.pAnim);
+    rr95_maf_family_destroy(&family);
+    bank_version = 2;
+    REQUIRE(rr95_hazard_art_current(&actor) && !actor.bAnimReady && !actor.pDrawAnim && !actor.dwAnimCans);
+    REQUIRE(tile.scenery.pBoxes[0] == -8 && (DWORD)tile.scenery.pFrameData[0] == 0x456789ab);
+    rr95_scene_clear_collision();
+    REQUIRE(!tile.scenery.pBoxes && !tile.scenery.pFrameData);
+
+    REQUIRE(!rr95_rran_decode(image + SHAPE, shape_size - 1));
+    REQUIRE(!rr95_cans_decode(image + CANS, cans_size - 1));
+    REQUIRE(VirtualProtect(image, BYTES, PAGE_READWRITE, &saved));
+    anim_put(image + SHAPE, 28 + 11 * 28 + 12, UINT32_MAX);
+    anim_put(image + SHAPE, 28 + 11 * 28 + 16, 1);
+    REQUIRE(rr95_maf_family_bind(&family, image, BYTES) == RR95_MAF_DECODE_CHUNK_REJECTED);
+    REQUIRE(!family.tree.root && !family.sprites);
+    PoolFree(image);
+}
+#endif
+
+int main(void)
+{
+    for (unsigned i = 0; i < 1024; ++i) g_adwReciprocalTable[i] = i;
+    temp_file(global_path); temp_file(traffic_path);
+    write_archive(global_path, 0); write_archive(traffic_path, 1);
+    check_riders();
+    check_traffic();
+#if defined(_WIN64)
+    check_compact_mip();
+    check_streamed();
+#endif
+    REQUIRE(!pool_live && DeleteFileA(global_path) && DeleteFileA(traffic_path));
+    puts("RRAN source sharing, CANS selections, archive reuse and animation teardown passed.");
+    return 0;
+}

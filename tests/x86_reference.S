@@ -1,37 +1,5 @@
 /* Independent test oracle: the original arithmetic and TEXSPAN instruction templates. */
-.intel_syntax noprefix
-.text
-
-.macro product name, shift
-.globl _\name
-.def _\name; .scl 2; .type 32; .endef
-_\name:
-    mov eax, [esp+4]
-    imul dword ptr [esp+8]
-.if \shift == 32
-    mov eax, edx
-.else
-    shrd eax, edx, \shift
-.endif
-    ret
-.endm
-product RefMulHigh, 32
-product RefMulShift8, 8
-product RefFixedMul, 16
-
-.macro divide name, shift
-.globl _\name
-.def _\name; .scl 2; .type 32; .endef
-_\name:
-    mov eax, [esp+4]
-    cdq
-    shld edx, eax, \shift
-    shl eax, \shift
-    idiv dword ptr [esp+8]
-    ret
-.endm
-divide RefDivShift8, 8
-divide RefFixedDiv, 16
+#include "x86_math_reference.S"
 
 .macro texel shift, warped
 .if \warped

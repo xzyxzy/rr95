@@ -13,8 +13,15 @@
 
 #define RR95_WINDOW_TITLE "RR95"
 
+#if defined(__i386__)
+#define RR95_IMPORT_SYMBOL(name, bytes) "__imp__" #name "@" #bytes
+#elif defined(__x86_64__)
+#define RR95_IMPORT_SYMBOL(name, bytes) "__imp_" #name
+#else
+#error Unsupported Windows import ABI
+#endif
 #define SHIM_IMPORT(name, bytes) \
-    void *rr95_import_##name __asm__("__imp__" #name "@" #bytes) = (void *)shim_##name
+    void *rr95_import_##name __asm__(RR95_IMPORT_SYMBOL(name, bytes)) = (void *)shim_##name
 
 typedef struct ShimKeyPress {
     uint32_t at_ms;

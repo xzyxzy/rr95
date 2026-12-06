@@ -2,6 +2,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 /* WinMM owns RIFF parsing and buffering; PCM is decoded only when read. */
 typedef struct StreamingWave {
@@ -10,10 +11,15 @@ typedef struct StreamingWave {
     bool *closed_during_open;
 } StreamingWave;
 
+/* The SDK reserves three DWORDs here even on x64. Use their byte storage
+ * rather than casting a pointer to a single DWORD. */
+_Static_assert(sizeof(((MMIOINFO *)0)->adwInfo) >= sizeof(StreamingWave *), "MMIO private storage");
+
 static LRESULT CALLBACK stream_io(LPSTR raw, UINT message, LPARAM first, LPARAM second)
 {
     MMIOINFO *info = (MMIOINFO *)raw;
-    StreamingWave *wave = (StreamingWave *)(uintptr_t)info->adwInfo[0];
+    StreamingWave *wave;
+    memcpy(&wave, info->adwInfo, sizeof(wave));
     if (!wave) return -1;
     switch (message) {
     case MMIOM_OPEN: return 0;
@@ -38,7 +44,7 @@ static LRESULT CALLBACK stream_io(LPSTR raw, UINT message, LPARAM first, LPARAM 
         if (wave->closed_during_open) *wave->closed_during_open = true;
         rr_mp3_stream_close(wave->stream);
         free(wave);
-        info->adwInfo[0] = 0;
+        memset(info->adwInfo, 0, sizeof(wave));
         return 0;
     default: return -1;
     }
@@ -60,7 +66,7 @@ HMMIO rr95_mmio_open_stream(RRMP3Stream *stream)
     wave->closed_during_open = &closed;
     MMIOINFO info = {0};
     info.pIOProc = stream_io;
-    info.adwInfo[0] = (DWORD_PTR)wave;
+    memcpy(info.adwInfo, &wave, sizeof(wave));
     HMMIO handle = mmioOpenA(NULL, &info, MMIO_READ | MMIO_ALLOCBUF);
     if (!closed) {
         wave->closed_during_open = NULL;

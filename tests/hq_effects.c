@@ -14,6 +14,7 @@
 static int failures, errors, live_buffers, fail_buffer;
 #define CHECK(x) do { if (!(x)) { fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #x); ++failures; } } while (0)
 extern IUnknown *g_pDirectSound;
+IUnknown *g_pRacePrimaryBuffer;
 BYTE g_bSwapSpeakers;
 static RRMixer *mixer;
 typedef struct Buffer { IDirectSoundBuffer iface; RRSound *sound; } Buffer;
@@ -70,6 +71,7 @@ static HRESULT WINAPI create_buffer(IDirectSound *self, const DSBUFFERDESC *desc
 {
     (void)self; (void)outer;
     *out = NULL;
+    CHECK(desc->dwSize == sizeof(*desc));
     if (fail_buffer == 1) { fail_buffer = 0; return E_OUTOFMEMORY; }
     Buffer *buffer = calloc(1, sizeof *buffer);
     if (!buffer) return E_OUTOFMEMORY;
@@ -147,6 +149,20 @@ int main(int argc, char **argv)
     CHECK(!rr95_hq_effects_available() && !rr95_hq_effects_enabled());
     CHECK(!rr95_hq_effects_select(true));
     check_fallback(original);
+#if defined(_WIN64)
+    for (unsigned i = 0; i < SOUND_EFFECT_SLOTS; i += SOUND_EFFECT_SLOTS - 1) {
+        SoundEffect *track = g_SoundEffectTable.apTracks[i] = LoadSoundEffect(original);
+        CHECK((uintptr_t)track > UINT32_MAX);
+        if (track) CHECK((uintptr_t)track->pWaveFormat > UINT32_MAX && (uintptr_t)track->pSoundBuffer > UINT32_MAX);
+    }
+    g_SoundEffectTable.bMidiLoaded = 0x67;
+    CHECK(live_buffers == 2);
+    ReleaseSoundEffectStreams();
+    for (unsigned i = 0; i < SOUND_EFFECT_SLOTS; ++i) CHECK(!g_SoundEffectTable.apTracks[i]);
+    CHECK(!live_buffers && g_SoundEffectTable.bMidiLoaded == 0x67);
+    ReleaseSoundEffectStreams();
+    CHECK(!live_buffers);
+#endif
     const unsigned formats[][3] = {{44100, 1, 16}, {44100, 2, 16}, {48000, 1, 16}, {11025, 1, 8}};
     for (unsigned f = 0; f < sizeof formats / sizeof *formats; ++f) {
         unsigned rate = formats[f][0], channels = formats[f][1], bits = formats[f][2];

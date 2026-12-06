@@ -10,6 +10,7 @@
 #define RR_RESIDENCY_RECORDS_ONLY
 #include "TRACKREC.H"
 
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -54,6 +55,44 @@ RRStatus __real_rr_settings_flush(RRSettings *store);
 RRStatus __wrap_rr_settings_flush(RRSettings *store) { return fail_flush ? RR_ERROR_IO : __real_rr_settings_flush(store); }
 
 void shim_log(const char *format, ...) { (void)format; }
+#if defined(__x86_64__)
+DWORD g_adwReciprocalTable[1024];
+BYTE g_abFloorLog2[257];
+static uint64_t art_epoch;
+uint64_t rr95_maf_render_epoch(void) { return art_epoch; }
+
+int rr95_maf_image_sizes(int id, DWORD *decoded, DWORD *packed)
+{
+    *decoded = *packed = 72;
+    return fail_art && id == 2;
+}
+
+static void put_u32(BYTE *data, unsigned offset, DWORD value)
+{
+    data[offset] = (BYTE)value;
+    data[offset + 1] = (BYTE)(value >> 8);
+    data[offset + 2] = (BYTE)(value >> 16);
+    data[offset + 3] = (BYTE)(value >> 24);
+}
+int rr95_maf_read_image(int id, void *out, size_t capacity, size_t *written)
+{
+    BYTE *data = out;
+    CHECK(capacity == 72);
+    /* Three native-view tables: scalar art, an empty table, and two tagged leaves. */
+    put_u32(data, 0, 3); put_u32(data, 4, 16); put_u32(data, 8, 24); put_u32(data, 12, 28);
+    put_u32(data, 16, 1); put_u32(data, 20, 20);
+    put_u32(data, 24, 0);
+    put_u32(data, 28, 1); put_u32(data, 32, 16);
+    put_u32(data, 36, UINT32_C(0x414e494d)); put_u32(data, 40, (DWORD)id);
+    put_u32(data, 44, 2); put_u32(data, 48, 12); put_u32(data, 52, 20);
+    put_u32(data, 56, UINT32_C(0x414e494d)); put_u32(data, 60, (DWORD)id);
+    /* Animation selection is stubbed here, so use opaque tagged leaves. */
+    put_u32(data, 64, UINT32_C(0x464f524d)); put_u32(data, 68, (DWORD)id + 10);
+    ++loads;
+    *written = 72;
+    return 0;
+}
+#else
 DWORD *__fastcall GetFamilyChunkHeader(int id)
 {
     static DWORD header[] = {56, 56, 0, 0};
@@ -78,9 +117,10 @@ DWORD *__fastcall LoadMafFamilyChunk(int id, DWORD **out)
     data[12] = id;
     data[13] = id + 10;
     ++loads;
-    return data;
+    return *out;
 }
 DWORD *__fastcall RelocateResourceChunkTree(DWORD *data) { return data; }
+#endif
 void rr95_far_texture_colors_begin(int family, void *data) { (void)family; (void)data; }
 void rr95_far_texture_colors_family(int family) { (void)family; }
 void *__fastcall GetMafEntry(DWORD entry, DWORD table) { (void)entry; (void)table; return NULL; }
@@ -123,7 +163,11 @@ void __fastcall DrawSlotRoad(struct RenderSlot *slot)
         if (b) CHECK(v->pBucket != slot->apViews[0]->pBucket);
         if (expected > 32) {
             const DWORD *art = rr95_draw_art(v->pTile, 0, 0, -1, -1);
+#if defined(__x86_64__)
+            CHECK(art && art[0] == UINT32_C(0x414e494d) && art[1] == (DWORD)(i < 32 ? 1 : 2));
+#else
             CHECK(art && *art == (i < 32 ? 1u : 2u));
+#endif
         }
     }
 }
@@ -160,8 +204,17 @@ int g_aHazardActorAnimIds[58];
 static int actor_family, actor_pose, actor_draws;
 char __fastcall ResolveAnimVariantSet(AnimChunkPair *art, const int *id, AnimFrame *frame)
 {
-    actor_family = *(int *)art->pAnim;
+    actor_family =
+#if defined(__x86_64__)
+        ((DWORD *)art->pAnim)[1];
+#else
+        *(int *)art->pAnim;
+#endif
+#if defined(__x86_64__)
+    CHECK(((DWORD *)art->pCans)[1] == (DWORD)actor_family + 10);
+#else
     CHECK(*(int *)art->pCans == actor_family + 10);
+#endif
     actor_pose = (int)(id - g_aHazardActorAnimIds);
     frame->nGroup = actor_pose;
     return 1;
@@ -190,7 +243,11 @@ static void distant_actor(int tiles)
     CHECK(!actor.bAnimReady && !actor.pDrawFrame && !actor.pSpriteShape);
     /* The actor stepped across the family boundary. Its pose still belongs to its spawn tile. */
     actor.pAnchorTile = (BYTE *)near_view->pTile;
+#if defined(__x86_64__)
+    actor.pDrawFrame = (AnimFrame *)(uintptr_t)1;
+#else
     actor.pDrawFrame = 1;
+#endif
     actor.bDrawSeq = 5;
     actor.bDrawFrame = 2;
     CHECK(rr95_draw_far_actor(&actor, far_view) && actor_draws == 2 && actor_family == 1 && actor_pose == 38);
@@ -267,6 +324,16 @@ int main(int argc, char **argv)
         frame(tiles[mode], 255, false);
         frame(tiles[mode], 0, true);
     }
+#if defined(__x86_64__)
+    /* A cached tile number is not enough if a bank's art generation changed. */
+    struct RenderBucket *bucket = rr95_draw_slots[0].apViews[0]->pBucket;
+    bucket->apRowShape[0] = &course;
+    frame(32, 0, true);
+    CHECK(bucket->apRowShape[0] == &course);
+    ++art_epoch;
+    frame(32, 0, true);
+    CHECK(bucket->nKey == FIRST && bucket->qwArtEpoch == art_epoch && !bucket->apRowShape[0]);
+#endif
     fail_flush = true;
     CHECK(!rr95_draw_distance_select(RR_DRAW_HIGH) && rr95_draw_distance_choice() == RR_DRAW_NORMAL);
     fail_flush = false;

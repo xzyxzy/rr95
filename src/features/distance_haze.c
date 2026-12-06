@@ -27,7 +27,7 @@ typedef struct QuadRamp {
     const void *queue;
     int depth, low;
     bool hazed;
-    double x[4], y[4], near, far;
+    double x[4], y[4], near_alpha, far_alpha;
     RRHazeRamp ramp;
 } QuadRamp;
 
@@ -348,11 +348,11 @@ static const uint8_t *steps_of(uint32_t pixc)
     return entry->step;
 }
 
-bool rr95_distance_haze_span(uint32_t pixc, int depth, int *low, double *near, double *far)
+bool rr95_distance_haze_span(uint32_t pixc, int depth, int *low, double *near_alpha, double *far_alpha)
 {
     const uint8_t *steps = steps_of(pixc);
     *low = 0;
-    *near = *far = 1;
+    *near_alpha = *far_alpha = 1;
     if (depth < 0 || depth >= DEPTHS || !steps[depth]) return false;
     if ((pixc & UINT32_C(0xffff8000)) == UINT32_C(0x8000) && pixc != 0x8000) return true;
     int nearest = depth, farthest = depth;
@@ -360,8 +360,8 @@ bool rr95_distance_haze_span(uint32_t pixc, int depth, int *low, double *near, d
     while (farthest > 0 && steps[farthest - 1] == steps[depth]) --farthest;
     double slots = nearest - farthest + 1;
     *low = nearest + 1 < DEPTHS ? steps[nearest + 1] : 0;
-    *near = (nearest - depth) / slots;
-    *far = (nearest - depth + 1) / slots;
+    *near_alpha = (nearest - depth) / slots;
+    *far_alpha = (nearest - depth + 1) / slots;
     return true;
 }
 
@@ -483,7 +483,7 @@ static void resolve(QuadRamp *q)
 {
     double start, dx, dy;
     RRHazeShape shape = RR_HAZE_SHAPE_LEVEL;
-    if (q->near != q->far) {
+    if (q->near_alpha != q->far_alpha) {
         int far_edge = shared_edge(q, q->depth - 1), near_edge = shared_edge(q, q->depth + 1);
         if (near_edge >= 0 && (far_edge < 0 || far_edge == (near_edge + 2) % 4))
             shape = across(q->x, q->y, near_edge, &start, &dx, &dy);
@@ -494,12 +494,12 @@ static void resolve(QuadRamp *q)
     }
     q->ramp.low = (unsigned char)q->low;
     if (shape == RR_HAZE_SHAPE_ACROSS) {
-        double span = (q->far - q->near) * 255;
-        q->ramp.at = (float)((q->near * 255 + start * span) + 0.5 * (dx + dy) * span);
+        double span = (q->far_alpha - q->near_alpha) * 255;
+        q->ramp.at = (float)((q->near_alpha * 255 + start * span) + 0.5 * (dx + dy) * span);
         q->ramp.dx = (float)(dx * span);
         q->ramp.dy = (float)(dy * span);
     } else {
-        q->ramp.at = (float)((shape == RR_HAZE_SHAPE_LEVEL ? q->far : (q->near + q->far) / 2) * 255);
+        q->ramp.at = (float)((shape == RR_HAZE_SHAPE_LEVEL ? q->far_alpha : (q->near_alpha + q->far_alpha) / 2) * 255);
         q->ramp.dx = q->ramp.dy = 0;
     }
 }
@@ -522,7 +522,7 @@ void rr95_distance_haze_ramp(const void *node, unsigned long pixc, const void *q
     QuadRamp *entry = &ramps[ramp_count++];
     entry->queue = queue;
     entry->depth = depth;
-    entry->hazed = rr95_distance_haze_span((uint32_t)pixc, depth, &entry->low, &entry->near, &entry->far);
+    entry->hazed = rr95_distance_haze_span((uint32_t)pixc, depth, &entry->low, &entry->near_alpha, &entry->far_alpha);
     for (int i = 0; i < 4; ++i) {
         entry->x[i] = corners[i * 2] * corner_unit;
         entry->y[i] = corners[i * 2 + 1] * corner_unit;

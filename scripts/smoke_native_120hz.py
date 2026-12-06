@@ -10,15 +10,25 @@ import time
 
 ROOT = Path(__file__).resolve().parent.parent
 
+# Track picker directions from the default City selection.
+COURSES = {
+    "city": (1, ()),
+    "sierra": (2, ("down",)),
+    "peninsula": (3, ("right",)),
+    "napa": (4, ("right", "down")),
+    "pacific": (5, ("right", "right")),
+}
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--arch", choices=["x86", "x64"], default="x86")
     parser.add_argument("--config", choices=["Debug", "Release"], default="Release")
     parser.add_argument("--data-dir", required=True)
     parser.add_argument("--preset", type=int, choices=[30, 60, 120], default=120)
     parser.add_argument("--fps", type=int, choices=[30, 60, 90, 120], default=None,
                         help="runtime-only presentation override")
-    parser.add_argument("--course", choices=["city", "sierra"], default="city")
+    parser.add_argument("--course", choices=COURSES, default="city")
     parser.add_argument("--left-route", action="store_true")
     parser.add_argument("--no-cops", action="store_true")
     parser.add_argument("--require-finish", action="store_true")
@@ -39,7 +49,12 @@ def main():
         parser.error("--classic requires --pad")
     if args.classic and args.left_route:
         parser.error("--left-route uses the standard keyboard or pad driver")
-    executable = ROOT / "build" / args.config.lower() / "bin/rr95.exe"
+    build = ROOT / "build"
+    if args.arch == "x64":
+        build /= "x64"
+    executable = build / args.config.lower() / "bin/rr95.exe"
+    if not executable.is_file():
+        parser.error(f"Game executable not found: {executable}")
     profile = "classic" if args.classic else "pad" if args.pad else "keys"
     route = "left" if args.left_route else "right"
     native = args.preset == 120
@@ -87,8 +102,10 @@ def main():
         command += ["--autopilot-left"]
     if args.no_cops:
         command += ["--no-cops"]
-    if args.course == "sierra":
-        command += ["--pad", "5500:dpad-down:150"] if args.pad else ["--press", "5500:down"]
+    course_id, directions = COURSES[args.course]
+    # Use keyboard directions for track selection even when driving with the pad.
+    for i, direction in enumerate(directions):
+        command += ["--press", f"{5500 + 500 * i}:{direction}"]
     if args.pause:
         command += ["--press", "24000:pause", "--press", "27000:pause"]
     print(f"Running {args.config} {label}, {args.opponents} opponents, {args.duration} seconds", flush=True)
@@ -99,9 +116,10 @@ def main():
         r"(?:native120|frame_limit): ([\d.]+) steps/s, ([\d.]+) frames/s, (\d+) overdue steps", text)]
     outcomes = [int(value) for value in re.findall(r"autopilot: race outcome (\d+)", text)]
     positions = [int(value) for value in re.findall(r"autopilot: frame \d+, z (\d+),", text)]
-    report = {"config": args.config, "native": native, "render_cap": render_cap, "preset": args.preset,
+    courses = [int(value) for value in re.findall(r"achievements: race on course (\d+)", text)]
+    report = {"arch": args.arch, "config": args.config, "native": native, "render_cap": render_cap, "preset": args.preset,
               "physics_target": physics,
-              "course": args.course, "route": route, "race_outcomes": outcomes,
+              "course": args.course, "courses_started": courses, "route": route, "race_outcomes": outcomes,
               "furthest_tile": max(positions, default=0),
               "profile": profile, "opponents": args.opponents, "race_speed": args.race_speed,
               "duration": time.monotonic() - started, "return_code": result.returncode,
@@ -113,8 +131,12 @@ def main():
         report["max_backlog"] = max(sample[2] for sample in samples)
     (folder / "result.json").write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps(report, indent=2), flush=True)
-    if result.returncode or not samples:
-        raise SystemExit(1)
+    if result.returncode:
+        raise SystemExit(f"Game exited with status {result.returncode} (see {log})")
+    if courses != [course_id]:
+        raise SystemExit(f"Expected one start on course {course_id}, got {courses} (see {log})")
+    if not samples:
+        raise SystemExit(f"No race timing samples (see {log})")
     if args.require_finish and not any(outcome in (2, 3) for outcome in outcomes):
         raise SystemExit("The run did not finish a race")
 
