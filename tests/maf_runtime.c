@@ -296,8 +296,9 @@ static void normal_loads(int mode)
 }
 
 #if defined(_WIN64)
-static HANDLE entered_read, continue_read, entered_shutdown;
-static volatile LONG paused_family = -1, reading, record_prepares, prepare_count, fail_at;
+enum { MAF_REQUEST_PREPARE = 1 };
+static HANDLE entered_read, continue_read, entered_shutdown, entered_prepare, continue_prepare;
+static volatile LONG paused_family = -1, paused_prepare = -1, reading, record_prepares, prepare_count, fail_at;
 static int prepares[MAF_REQUEST_COUNT];
 static struct { BYTE *base, *data; size_t size; } guarded[8];
 static unsigned guarded_live;
@@ -363,6 +364,10 @@ int __wrap_rr95_archive_family_sizes(struct IndexedArchive *archive, int family,
         REQUIRE(index < MAF_REQUEST_COUNT);
         prepares[index] = family;
         InterlockedIncrement(&prepare_count);
+    }
+    if (InterlockedCompareExchange(&paused_prepare, -1, family) == family) {
+        REQUIRE(SetEvent(entered_prepare));
+        REQUIRE(WaitForSingleObject(continue_prepare, 5000) == WAIT_OBJECT_0);
     }
     return __real_rr95_archive_family_sizes(archive, family, size, packed);
 }
@@ -471,6 +476,36 @@ static void sprite_stream(void)
     REQUIRE(!pool_live && !guarded_live && !g_pIndexedArchiveList);
 }
 
+static void prepare_keeps_bank(void)
+{
+    DWORD start;
+    open_mode(2);
+    InitializeMafStreams(&course);
+    REQUIRE(!LoadMafBankSync(STORED, 0) && !LoadMafBankSync(STORED, 1));
+    InterlockedExchange(&paused_prepare, COMPRESSED);
+    PostMafBankRequest(COMPRESSED, 0, MAF_REQUEST_PREPARE);
+    DrainMafBankRequestRing();
+    REQUIRE(WaitForSingleObject(entered_prepare, 5000) == WAIT_OBJECT_0);
+    rr95_maf_render_begin();
+    REQUIRE(rr95_maf_borrow_version(0) && rr95_maf_borrow_version(1 << MAF_ENTRY_BANK_SHIFT));
+    check_bank(0, STORED);
+    rr95_maf_render_end();
+    check_bank(0, STORED);
+    PostMafBankRequest(COMPRESSED, 1, MAF_REQUEST_LOAD);
+    DrainMafBankRequestRing();
+    REQUIRE(rr95_maf_resident_family(1) == STORED);
+    REQUIRE(SetEvent(continue_prepare));
+    start = GetTickCount();
+    while (rr95_maf_resident_family(1) != COMPRESSED && GetTickCount() - start < 5000) {
+        DrainMafBankRequestRing();
+        Sleep(1);
+    }
+    check_bank(1, COMPRESSED);
+    check_bank(0, STORED);
+    ShutdownMafArchive();
+    REQUIRE(!pool_live && !guarded_live && !g_pIndexedArchiveList);
+}
+
 static DWORD WINAPI close_active_archive(void *unused)
 {
     (void)unused;
@@ -558,10 +593,14 @@ int main(void)
     entered_read = CreateEventW(NULL, FALSE, FALSE, NULL);
     continue_read = CreateEventW(NULL, FALSE, FALSE, NULL);
     entered_shutdown = CreateEventW(NULL, FALSE, FALSE, NULL);
-    REQUIRE(entered_read && continue_read && entered_shutdown);
+    entered_prepare = CreateEventW(NULL, FALSE, FALSE, NULL);
+    continue_prepare = CreateEventW(NULL, FALSE, FALSE, NULL);
+    REQUIRE(entered_read && continue_read && entered_shutdown && entered_prepare && continue_prepare);
     sprite_stream();
     active_worker();
+    prepare_keeps_bank();
     REQUIRE(CloseHandle(entered_read) && CloseHandle(continue_read) && CloseHandle(entered_shutdown));
+    REQUIRE(CloseHandle(entered_prepare) && CloseHandle(continue_prepare));
     startup_failures();
     normal_loads(0);
 #endif

@@ -25,8 +25,8 @@ struct MafStreamBank {
     uint64_t version;
 };
 
-/* The game thread owns lifecycle and the queue. Dispatch lends the I/O and
- * bank locks to the worker with one pending request per wake. */
+/* The game thread owns lifecycle and the queue. Dispatch lends the I/O lock,
+ * and for a load the bank lock, to the worker with one pending request per wake. */
 static struct {
     void *root_image;
     uint64_t root_version;
@@ -186,12 +186,12 @@ static unsigned __stdcall stream_worker(void *unused)
         unsigned bank = (unsigned)request.nBank;
         if (request.nKind == MAF_REQUEST_LOAD) {
             load_locked(bank, request.nFamily);
+            release(&stream.banks[bank].busy);
         } else {
             DWORD decoded, packed;
             /* A prepare is just a read-ahead; it cannot evict a resident family. */
             rr95_archive_family_sizes(g_pFamiliesArchive, request.nFamily, &decoded, &packed);
         }
-        release(&stream.banks[bank].busy);
         release(&stream.io_busy);
     }
     return 0;
@@ -285,13 +285,16 @@ void rr95_maf_drain_requests(void)
     request = stream.queue[stream.first];
     bank = &stream.banks[request.nBank];
     if (!take(&bank->busy)) { release(&stream.io_busy); return; }
+    /* A prepare only probes the bank, as retail does. Holding it through the
+     * header read would hide the resident family from the next render scope. */
+    if (request.nKind != MAF_REQUEST_LOAD) release(&bank->busy);
     stream.first = (stream.first + 1) % MAF_REQUEST_COUNT;
     --stream.queued;
     if (bank->family != request.nFamily) {
         stream.pending = request;
-        if (SetEvent(stream.wake)) return; /* Worker releases both locks. */
+        if (SetEvent(stream.wake)) return; /* The worker releases what it was lent. */
     }
-    release(&bank->busy);
+    if (request.nKind == MAF_REQUEST_LOAD) release(&bank->busy);
     release(&stream.io_busy);
 }
 
