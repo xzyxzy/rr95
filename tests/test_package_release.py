@@ -100,6 +100,7 @@ class ReleaseBuildTests(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
+        (self.root / ".git").mkdir()
         patch = mock.patch.object(release, "ROOT", self.root)
         patch.start()
         self.addCleanup(patch.stop)
@@ -167,6 +168,39 @@ class ReleaseBuildTests(unittest.TestCase):
                 mock.patch.object(release.subprocess, "check_output", return_value=b"assets/rr95data/UI/base.png\0"), \
                 self.assertRaisesRegex(RuntimeError, "share/licenses/SDL3/LICENSE.txt above SDL3_DIR"):
             release.common_files("x64")
+
+    def write_data(self, *names):
+        for name in names:
+            path = self.root / "assets/rr95data" / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(name.encode())
+
+    def test_source_zip_without_git_lists_data_from_disk(self):
+        (self.root / ".git").rmdir()
+        self.make_build("x86")
+        self.write_data("UI/base.png", "NAMES.TXT", "UI/Sub/b.png", "a-b.txt")
+        (self.root / "assets/rr95data/EMPTY").mkdir()
+        with mock.patch.object(release, "read_pe_imports"), \
+                mock.patch.object(release.subprocess, "check_output", side_effect=AssertionError("git was run")):
+            files = release.common_files("x86")
+        data = [name for name in files if name.startswith("rr95data/")]
+        self.assertEqual(data, ["rr95data/NAMES.TXT", "rr95data/UI/Sub/b.png", "rr95data/UI/base.png", "rr95data/a-b.txt"])
+        self.assertEqual(files["rr95data/UI/base.png"], self.root / "assets/rr95data/UI/base.png")
+
+    def test_git_checkout_packages_only_tracked_data(self):
+        self.make_build("x86")
+        self.write_data("UI/base.png", "untracked.txt")
+        with mock.patch.object(release, "read_pe_imports"), \
+                mock.patch.object(release.subprocess, "check_output", return_value=b"assets/rr95data/UI/base.png\0") as git:
+            files = release.common_files("x86")
+        self.assertEqual([name for name in files if name.startswith("rr95data/")], ["rr95data/UI/base.png"])
+        self.assertEqual(git.call_args.args[0][:2], ["git", "ls-files"])
+
+    def test_source_zip_without_data_is_rejected(self):
+        (self.root / ".git").rmdir()
+        self.make_build("x86")
+        with mock.patch.object(release, "read_pe_imports"), self.assertRaisesRegex(RuntimeError, "No files in assets/rr95data"):
+            release.common_files("x86")
 
     def test_misplaced_or_non_release_cache_is_rejected(self):
         for arch, config in (("x86", "Release"), ("x64", "Debug")):

@@ -75,12 +75,21 @@ def common_files(arch="x86"):
     })
     if arch == "x64":
         files["licenses/winpthreads.txt"] = mingw / "winpthreads/COPYING"
-    tracked = subprocess.check_output(["git", "ls-files", "-z", "--", "assets/rr95data/"], cwd=ROOT)
-    if not tracked:
-        raise RuntimeError("No tracked files in assets/rr95data")
-    for path in tracked.decode("utf-8").rstrip("\0").split("\0"):
+    for path in data_files():
         files[path.removeprefix("assets/")] = ROOT / path
     return files
+
+
+def data_files():
+    if (ROOT / ".git").exists():
+        tracked = subprocess.check_output(["git", "ls-files", "-z", "--", "assets/rr95data/"], cwd=ROOT)
+        names = tracked.decode("utf-8").rstrip("\0").split("\0") if tracked else []
+    else:
+        data = ROOT / "assets/rr95data"
+        names = sorted(path.relative_to(ROOT).as_posix() for path in data.rglob("*") if path.is_file())
+    if not names:
+        raise RuntimeError("No files in assets/rr95data")
+    return names
 
 
 def data_member_path(member):
