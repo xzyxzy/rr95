@@ -1,4 +1,5 @@
 #include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -6,23 +7,36 @@
 #include "NETOWN.H"
 #include "RACERLIFE.H"
 #include "RACERFLOW.H"
+#include "NETFRAME.H"
 
 #define REQUIRE(condition) do { \
     if (!(condition)) { fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #condition); exit(1); } \
 } while (0)
 
 enum { LOCAL_CLIENT = 2, OTHER_CLIENT = 4, BIKE_SLOT = 6, IDLE_SLOT = 9, RETAIL_SLOT_OFFSET = 0x328, FILL = 5 };
+enum { PACKET_COUNT = 20, PACKET_BYTES = 0x80, POOL_BYTES = PACKET_COUNT * PACKET_BYTES };
 
 struct Racer *g_pPlayerRacer, *g_pCopRacer;
 BYTE g_bIsNetworkHost, g_bHasJoinedNetwork;
 WORD g_awClientInWorldMasks[NETWORK_CLIENT_COUNT];
 signed char g_abNetworkRacerOwner[RACER_SLOT_COUNT];
+void *g_pNetworkPacketPool;
+extern DWORD *g_pNetworkPacketAvailableList;
+
+DWORD *AcquireNetworkPacket(void);
+void InitializeNetworkBuffer(void);
+void FreeNetworkPacketPool(void);
+void *__real_malloc(size_t bytes);
+void __real_free(void *allocation);
 
 static struct Racer player, bike;
 static int owner_answer, expected_bit, assign_source, assign_racer, request_client, request_racer, dirty_client;
 static BYTE dirty_tag, dirty_kind, dirty_racer;
 static unsigned racing_calls, assign_calls, request_calls, rider_dirty_calls, client_dirty_calls;
 static unsigned status_calls, find_calls, cop_calls;
+static BYTE *pool_block;
+static unsigned pool_allocations, pool_frees;
+static int pool_armed;
 
 char __fastcall IsNetworkClientRacing(int client)
 {
@@ -66,6 +80,40 @@ char CheckAllRacersRaceReady(void) { ++cop_calls; return 0; }
 void __fastcall SetCopReleasePending(BYTE mode) { (void)mode; ++cop_calls; }
 void PublishCopState(void) { ++cop_calls; }
 void __fastcall SendRacerStatus(struct Racer *racer) { REQUIRE(racer == &bike); ++status_calls; }
+
+void *__wrap_malloc(size_t bytes)
+{
+    if (!pool_armed || bytes != POOL_BYTES) return __real_malloc(bytes);
+    REQUIRE(!pool_block);
+#if defined(_WIN64)
+    uintptr_t high;
+    for (high = 7; high < 64 && !pool_block; ++high) {
+        pool_block = VirtualAlloc((void *)(high << 32 | 0x12340000), POOL_BYTES, MEM_RESERVE | MEM_COMMIT,
+                                  PAGE_READWRITE);
+    }
+    REQUIRE(pool_block && (uintptr_t)pool_block >> 32 && (DWORD)(uintptr_t)pool_block);
+#else
+    pool_block = __real_malloc(bytes);
+    REQUIRE(pool_block);
+#endif
+    ++pool_allocations;
+    return pool_block;
+}
+
+void __wrap_free(void *allocation)
+{
+    if (!allocation || allocation != pool_block) {
+        __real_free(allocation);
+        return;
+    }
+#if defined(_WIN64)
+    REQUIRE(VirtualFree(pool_block, 0, MEM_RELEASE));
+#else
+    __real_free(pool_block);
+#endif
+    pool_block = NULL;
+    ++pool_frees;
+}
 
 static void reset(BYTE host, BYTE joined)
 {
@@ -142,9 +190,62 @@ static void ownership(void)
     REQUIRE(!cop_calls);
 }
 
+static DWORD *packet(int index)
+{
+    return (DWORD *)(pool_block + index * PACKET_BYTES);
+}
+
+static int in_pool(const void *address)
+{
+    uintptr_t offset = (uintptr_t)address - (uintptr_t)pool_block;
+    return pool_block && offset < POOL_BYTES && offset % PACKET_BYTES == 0;
+}
+
+static void take(const int *order, int count)
+{
+    int i;
+    for (i = 0; i < count; ++i) {
+        DWORD *taken;
+        REQUIRE(in_pool(g_pNetworkPacketAvailableList));
+        taken = AcquireNetworkPacket();
+        REQUIRE(taken == packet(order[i]));
+        memset(taken, 0xa0 + i, PACKET_BYTES);
+        REQUIRE(!g_pNetworkPacketAvailableList || in_pool(g_pNetworkPacketAvailableList));
+    }
+    REQUIRE(!g_pNetworkPacketAvailableList && !AcquireNetworkPacket());
+}
+
+static void packet_pool(void)
+{
+    static const int returned[] = {3, 17, 0, 19, 8};
+    enum { RETURNED = sizeof(returned) / sizeof(returned[0]) };
+    int order[PACKET_COUNT], i, round;
+    DWORD stray[2] = {0};
+    pool_armed = 1;
+    for (round = 1; round <= 2; ++round) {
+        InitializeNetworkBuffer();
+        REQUIRE(pool_allocations == (unsigned)round && g_pNetworkPacketPool == pool_block);
+        InitializeNetworkBuffer();
+        REQUIRE(pool_allocations == (unsigned)round);
+        for (i = 0; i < PACKET_COUNT; ++i) order[i] = PACKET_COUNT - 1 - i;
+        take(order, PACKET_COUNT);
+        for (i = 0; i < RETURNED; ++i) ReturnNetworkPacketToPool(packet(returned[i]));
+        for (i = 0; i < RETURNED; ++i) order[i] = returned[RETURNED - 1 - i];
+        take(order, RETURNED);
+        ReturnNetworkPacketToPool(NULL);
+        REQUIRE(!g_pNetworkPacketAvailableList);
+        FreeNetworkPacketPool();
+        REQUIRE(pool_frees == (unsigned)round && !g_pNetworkPacketPool && !pool_block);
+        ReturnNetworkPacketToPool(stray);
+        REQUIRE(!g_pNetworkPacketAvailableList && !stray[0] && !stray[1]);
+    }
+    pool_armed = 0;
+}
+
 int main(void)
 {
     ownership();
-    printf("Network ownership passed (%u-bit pointers).\n", (unsigned)(8 * sizeof(void *)));
+    packet_pool();
+    printf("Network ownership and the 20-packet pool passed (%u-bit pointers).\n", (unsigned)(8 * sizeof(void *)));
     return 0;
 }

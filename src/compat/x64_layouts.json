@@ -187,6 +187,10 @@
   "src/game/NETSEND.CPP": [
     {"old": "UINT nMessage, DWORD dwUser,\n                                    DWORD dwReserved1, DWORD dwReserved2)", "new": "UINT nMessage, DWORD_PTR dwUser,\n                                    DWORD_PTR dwReserved1, DWORD_PTR dwReserved2)", "count": 1}
   ],
+  "src/game/NETACK.C": [
+    {"old": "g_pNetworkPacketAvailableList = (DWORD *)*pPacket;", "new": "memcpy(&g_pNetworkPacketAvailableList, pPacket, sizeof(g_pNetworkPacketAvailableList));", "count": 1},
+    {"old": "*pPacket = (DWORD)g_pNetworkPacketAvailableList;", "new": "memcpy(pPacket, &g_pNetworkPacketAvailableList, sizeof(g_pNetworkPacketAvailableList));", "count": 1}
+  ],
   "src/game/VIDEO.H": [
     {"old": "sizeof(MCI_DGV_OPEN_PARMS) == 0x1c", "new": "sizeof(MCI_DGV_OPEN_PARMS) == 0x30 && offsetof(MCI_DGV_OPEN_PARMS, hWndParent) == 0x28", "count": 1},
     {"old": "sizeof(MCI_DGV_WINDOW_PARMS) == 0x10", "new": "sizeof(MCI_DGV_WINDOW_PARMS) == 0x1c && offsetof(MCI_DGV_WINDOW_PARMS, hWnd) == 0x08", "count": 1},

@@ -462,8 +462,8 @@ if(BUILD_TESTING)
         PROPERTIES COMPILE_OPTIONS -Werror)
 
     rr95_add_unit_test(rr95_network_runtime_tests NAME network_runtime GAME_OBJECTS
-        SOURCES tests/network_runtime.c ${RR95_NETWORK_RUNTIME_TEST_SOURCES})
-    target_link_options(rr95_network_runtime_tests PRIVATE -Wl,--gc-sections)
+        SOURCES tests/network_runtime.c ${RR95_NETWORK_RUNTIME_TEST_SOURCES} ${RR95_GAME_DIR}/bss/NETLAYERBSS2.CPP)
+    target_link_options(rr95_network_runtime_tests PRIVATE -Wl,--gc-sections -Wl,--wrap=malloc -Wl,--wrap=free)
     set_source_files_properties(tests/network_runtime.c PROPERTIES COMPILE_OPTIONS -Werror)
 
     rr95_add_unit_test(rr95_full_color_pictures_tests NAME full_color_pictures GAME_OBJECTS

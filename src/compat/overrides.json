@@ -1363,7 +1363,8 @@
       "HandleTileHazardCollision", "ComputeVectorAngle", "GetSineForAngle", "GetSinCosForAngle",
       "UpdateTrafficSpawnTimers"
     ],
-    "network_runtime": ["UpdateRacerReadyState", "ReassignRacerOwner"]
+    "network_runtime": ["UpdateRacerReadyState", "ReassignRacerOwner",
+      "InitializeNetworkBuffer", "AcquireNetworkPacket", "ReturnNetworkPacketToPool", "FreeNetworkPacketPool"]
   },
   "implementations": [
     "src/compat/texture_spans.c",
