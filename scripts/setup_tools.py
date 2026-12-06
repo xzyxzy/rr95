@@ -42,6 +42,13 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
+def find_bsdtar():
+    if bsdtar := shutil.which("bsdtar"):
+        return bsdtar
+    windows_tar = Path(os.environ.get("SystemRoot", "C:/Windows")) / "System32/tar.exe"
+    return str(windows_tar) if windows_tar.is_file() else None
+
+
 def acquire(item):
     name, (url, expected) = item
     downloads = TOOLS / "downloads"
@@ -76,7 +83,7 @@ def acquire(item):
         seven_zip = shutil.which("7z") or "C:/Program Files/7-Zip/7z.exe"
         if Path(seven_zip).is_file():
             command = [seven_zip, "x", "-y", str(archive), f"-o{destination}"]
-        elif bsdtar := shutil.which("bsdtar"):
+        elif bsdtar := find_bsdtar():
             command = [bsdtar, "-xf", str(archive), "-C", str(destination)]
         else:
             raise RuntimeError("7-Zip or bsdtar is needed to extract MinGW; set it on PATH")

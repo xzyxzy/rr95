@@ -96,6 +96,34 @@ class ToolSetupTests(unittest.TestCase):
             setup_tools.acquire(item)
         run.assert_called_once_with([bsdtar, "-xf", str(archive), "-C", str(self.tools / "test")], check=True)
 
+    def test_windows_tar_extracts_without_7zip_or_bsdtar_on_path(self):
+        archive, item = self.cached_archive()
+        system_root = self.tools / "Windows"
+        (system_root / "System32").mkdir(parents=True)
+        (system_root / "System32/tar.exe").touch()
+        lookup = {"7z": str(self.tools / "missing-7z.exe"), "tar": "C:/Program Files/Git/usr/bin/tar.exe"}
+        with (patch.object(setup_tools, "TOOLS", self.tools),
+              patch.dict(setup_tools.os.environ, {"SystemRoot": str(system_root)}),
+              patch.object(setup_tools.shutil, "which", side_effect=lookup.get),
+              patch.object(setup_tools.subprocess, "run") as run,
+              contextlib.redirect_stdout(io.StringIO())):
+            setup_tools.acquire(item)
+        run.assert_called_once_with([str(system_root / "System32/tar.exe"), "-xf", str(archive),
+                                     "-C", str(self.tools / "test")], check=True)
+
+    def test_missing_extractor_is_reported(self):
+        _, item = self.cached_archive()
+        lookup = {"7z": str(self.tools / "missing-7z.exe"), "tar": "C:/Program Files/Git/usr/bin/tar.exe"}
+        with (patch.object(setup_tools, "TOOLS", self.tools),
+              patch.dict(setup_tools.os.environ, {"SystemRoot": str(self.tools / "no-windows")}),
+              patch.object(setup_tools.shutil, "which", side_effect=lookup.get),
+              patch.object(setup_tools.subprocess, "run") as run,
+              contextlib.redirect_stdout(io.StringIO()),
+              self.assertRaisesRegex(RuntimeError, "7-Zip or bsdtar")):
+            setup_tools.acquire(item)
+        run.assert_not_called()
+        self.assertFalse((self.tools / "test/.package-sha256").exists())
+
     def test_matching_marker_skips_extraction(self):
         _, item = self.cached_archive()
         marker = self.tools / "test/.package-sha256"
