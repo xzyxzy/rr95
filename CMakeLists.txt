@@ -461,6 +461,11 @@ if(BUILD_TESTING)
     set_source_files_properties(tests/screen_runtime.c tests/race_records.c src/compat/screen_images_native.c
         PROPERTIES COMPILE_OPTIONS -Werror)
 
+    rr95_add_unit_test(rr95_network_runtime_tests NAME network_runtime GAME_OBJECTS
+        SOURCES tests/network_runtime.c ${RR95_NETWORK_RUNTIME_TEST_SOURCES})
+    target_link_options(rr95_network_runtime_tests PRIVATE -Wl,--gc-sections)
+    set_source_files_properties(tests/network_runtime.c PROPERTIES COMPILE_OPTIONS -Werror)
+
     rr95_add_unit_test(rr95_full_color_pictures_tests NAME full_color_pictures GAME_OBJECTS
         SOURCES tests/full_color_pictures.c src/features/full_color_pictures.c $<TARGET_OBJECTS:rr95_jpeg_objects>
         LIBRARIES rr95_port_core rr95_settings ARGS "${CMAKE_CURRENT_BINARY_DIR}/full-color-pictures")
@@ -976,7 +981,8 @@ if(BUILD_TESTING)
         rr95_display_menu_tests rr95_menu_navigation_tests rr95_menu_runtime_tests rr95_save_runtime_tests rr95_save_slots_tests
         rr95_menu_help_shadow_tests rr95_options_shadow_tests
         rr95_full_color_twin_tests rr95_detail_art_tests rr95_full_color_picture_tests
-        rr95_jpeg_compat rr95_screen_runtime_tests rr95_race_records_tests rr95_distance_haze_tests rr95_language_tests
+        rr95_jpeg_compat rr95_screen_runtime_tests rr95_race_records_tests rr95_network_runtime_tests
+        rr95_distance_haze_tests rr95_language_tests
         rr95_side_blur_tests rr95_window_place_tests rr95_window_memory_tests
         rr95_game_folder_tests rr95_pad_tests rr95_input_source_tests rr95_audio_tests rr95_video_tests
         rr95_hq_effects_tests rr95_hq_music_tests rr95_sound_mix_tests rr95_race_music_tests rr95_ps1_engine_tests

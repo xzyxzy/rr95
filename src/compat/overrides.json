@@ -1285,6 +1285,14 @@
       "edits": [
         {"old": "if (g_hMessageDialog) EndDialog(g_hMessageDialog, nResult);", "new": "if (!rr95_lan_message_end(nResult) && g_hMessageDialog) EndDialog(g_hMessageDialog, nResult);", "count": 1}
       ]
+    },
+    "UpdateRacerReadyState": {
+      "headers": [],
+      "edits": [{"old": "((BYTE *)g_pPlayerRacer) + 0x328", "new": "(BYTE *)&g_pPlayerRacer->bSlot", "count": 3}]
+    },
+    "ReassignRacerOwner": {
+      "headers": [],
+      "edits": [{"old": "((BYTE *)g_pPlayerRacer) + 0x328", "new": "(BYTE *)&g_pPlayerRacer->bSlot", "count": 1}]
     }
   },
   "test_functions": ["InterpolateTrackPoint", "InterpolateTextureEdge", "DrawTextureSpans", "WorldToScreenCoord"],
@@ -1354,7 +1362,8 @@
       "DetectCollisions", "ResolveCollision", "CollideWithFixedObstacle", "CheckRoadsideObjectCollisions",
       "HandleTileHazardCollision", "ComputeVectorAngle", "GetSineForAngle", "GetSinCosForAngle",
       "UpdateTrafficSpawnTimers"
-    ]
+    ],
+    "network_runtime": ["UpdateRacerReadyState", "ReassignRacerOwner"]
   },
   "implementations": [
     "src/compat/texture_spans.c",
