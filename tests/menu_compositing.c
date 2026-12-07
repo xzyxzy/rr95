@@ -740,6 +740,38 @@ static size_t alpha_pixels(const RECT *rect)
     return count;
 }
 
+static void test_snapshot_read(const char *path)
+{
+    configure(path, true, true);
+    RECT label = {20, 120, 200, 150};
+    draw("Options", label, RGB(255, 255, 255), DT_SINGLELINE);
+    publish();
+    shim_present_if_dirty();
+    uint64_t text_generation = last.text_generation;
+    uint64_t presents = rr_renderer_sdl3_present_count(g_shim.renderer);
+    CHECK(last.text_pixels && !last.text_native && rr95_sharp_text_wanted());
+    CHECK(last.art_backdrop && last.art_backdrop[0] == RR_MENU_BACKDROP_ORIGINAL);
+
+    DDSURFACEDESC desc = {.dwSize = sizeof desc};
+    CHECK(IDirectDrawSurface_Lock(g_pMenuFrontSurface, NULL, &desc, DDLOCK_WAIT | DDLOCK_READONLY, NULL) == DD_OK);
+    CHECK(desc.lpSurface && desc.lPitch >= 640 * 2);
+    CHECK(IDirectDrawSurface_Unlock(g_pMenuFrontSurface, NULL) == DD_OK);
+    shim_present_if_dirty();
+    CHECK(rr_renderer_sdl3_present_count(g_shim.renderer) == presents);
+
+    /* An expose can redraw the window without rebuilding any menu surfaces. */
+    shim_mark_display_dirty();
+    shim_present_if_dirty();
+    CHECK(rr_renderer_sdl3_present_count(g_shim.renderer) == presents + 1);
+    CHECK(last.text_pixels && last.text_generation == text_generation);
+    CHECK(last.art_backdrop && last.art_backdrop[0] == RR_MENU_BACKDROP_ORIGINAL);
+
+    CHECK(IDirectDrawSurface_Lock(g_pMenuFrontSurface, NULL, &desc, DDLOCK_WAIT, NULL) == DD_OK);
+    CHECK(IDirectDrawSurface_Unlock(g_pMenuFrontSurface, NULL) == DD_OK);
+    shim_present_if_dirty();
+    CHECK(!last.text_pixels && !rr95_sharp_text_wanted());
+}
+
 static void test_redraw(const char *path)
 {
     configure(path, true, false);
@@ -1901,6 +1933,7 @@ int main(int argc, char **argv)
     test_image_capture(settings_path);
     test_live_font_toggle(settings_path);
     test_text(settings_path);
+    test_snapshot_read(settings_path);
     test_redraw(settings_path);
     test_wide_regions(settings_path);
     test_vertical_regions(settings_path);
