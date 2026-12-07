@@ -647,6 +647,9 @@ if(BUILD_TESTING)
         LIBRARIES rr95_settings user32 gdi32 ARGS "${CMAKE_CURRENT_BINARY_DIR}/fork-cop-fix.ini")
     set_source_files_properties(tests/fork_cop_fix.c src/features/fork_cop_fix.c PROPERTIES COMPILE_OPTIONS -Werror)
     target_link_options(rr95_fork_cop_fix_tests PRIVATE -Wl,--gc-sections)
+    if(RR95_ARCH STREQUAL "x64")
+        target_sources(rr95_fork_cop_fix_tests PRIVATE src/compat/racer_data_native.c)
+    endif()
 
     if(RR95_ARCH STREQUAL "x86")
         rr95_add_unit_test(rr95_city_pedestrian_fix_tests NAME city_pedestrian_fix GAME_OBJECTS
@@ -911,6 +914,9 @@ if(BUILD_TESTING)
     set_source_files_properties(tests/rider_aggression.c src/features/rider_aggression.c
         src/features/rider_aggression_race.c PROPERTIES COMPILE_OPTIONS -Werror)
     target_link_options(rr95_rider_aggression_tests PRIVATE -Wl,--gc-sections)
+    if(RR95_ARCH STREQUAL "x64")
+        target_sources(rr95_rider_aggression_tests PRIVATE src/compat/racer_data_native.c)
+    endif()
     rr95_add_unit_test(rr95_lan_adapter_tests NAME lan_adapter SOURCES tests/lan_adapter.c src/features/lan_adapter.c
         LIBRARIES rr95_settings ws2_32 iphlpapi ARGS "${CMAKE_CURRENT_BINARY_DIR}/lan-adapter.ini")
     rr95_add_unit_test(rr95_lan_lobby_tests NAME lan_lobby SOURCES tests/lan_lobby.c src/features/lan_lobby.c)
