@@ -4,6 +4,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "../compat/race_resolution_limits.h"
+
 enum {
     RR_MAP_ROAD = 0,
     RR_MAP_SPLIT = 1,
@@ -14,8 +16,8 @@ enum {
     RR_MAP_MAX_POINTS = 2000000,
     RR_MAP_BOX_W = 150,
     RR_MAP_BOX_H = 230,
-    RR_MAP_MAX_W = RR_MAP_BOX_W * 3 / 2,
-    RR_MAP_MAX_H = RR_MAP_BOX_H * 3 / 2,
+    RR_MAP_MAX_W = (RR_MAP_BOX_W * RR_RACE_MAX_HEIGHT + 240) / 480,
+    RR_MAP_MAX_H = (RR_MAP_BOX_H * RR_RACE_MAX_HEIGHT + 240) / 480,
     RR_MAP_BOX_LEFT = 14,
     RR_MAP_BOX_TOP = 64,
     RR_MAP_MINIDASH_TOP = 24,
@@ -96,6 +98,13 @@ typedef struct RRMapColors {
     uint8_t seen[1024];
     uint8_t moving[256], used[256];
 } RRMapColors;
+
+static inline int rr_course_map_view_height(int height)
+{
+    if (height < 240) return 240;
+    if (height > RR_RACE_MAX_HEIGHT) return RR_RACE_MAX_HEIGHT;
+    return height;
+}
 
 void rr_course_map_clear(RRCourseMap *map);
 void rr_course_map_free(RRCourseMap *map);
