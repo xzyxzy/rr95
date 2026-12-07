@@ -1,0 +1,14 @@
+// RT_DIALOG 500 from ROADRASH.EXE, language 0x0409.
+// SETTINGSDLG.C applies the localized text and pixel geometry after creation.
+#include <windows.h>
+
+LANGUAGE LANG_ENGLISH, SUBLANG_ENGLISH_US
+500 DIALOG 0, 0, 100, 100
+STYLE 0x90c000c0
+FONT 8, "MS Sans Serif"
+BEGIN
+    CONTROL "", 4007, "STATIC", 0x50020001, 110, 33, 8, 10
+    CONTROL "", 1, "BUTTON", 0x50010001, 116, 211, 76, 12
+    CONTROL "", 2, "BUTTON", 0x50010000, 116, 211, 76, 12
+    CONTROL "", 5001, "BUTTON", 0x50000003, 70, 85, 55, 8
+END

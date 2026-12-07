@@ -1,0 +1,25 @@
+// VS_VERSION_INFO 1 from ROADRASH.EXE, language 0x0409.
+// Retail carries no VarFileInfo block; each value length counts its terminator.
+#include <windows.h>
+
+LANGUAGE LANG_ENGLISH, SUBLANG_ENGLISH_US
+1 VERSIONINFO
+FILEVERSION 1,0,0,0
+PRODUCTVERSION 1,0,0,0
+FILEFLAGSMASK 0x3f
+FILEFLAGS 0x28
+FILEOS 0x40004
+FILETYPE 0x1
+FILESUBTYPE 0x0
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904e4"
+        BEGIN
+            VALUE "FileDescription", "Road Rash for Windows 95 Executable"
+            VALUE "FileVersion", "1.0A"
+            VALUE "LegalCopyright", "Copyright \251 1996 Electronic Arts, Inc."
+            VALUE "Trademark information", "Road Rash is a trademark of Electronic Arts, Inc."
+        END
+    END
+END

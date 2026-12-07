@@ -1,0 +1,8 @@
+1 ICON "rr95.ico"
+#include "VERSION.RC"
+#include "MIXER.RC"
+#include "ROSTER.RC"
+#include "MESSAGE.RC"
+#include "HOSTENTRY.RC"
+102 ICON "ROADRASH.ICO"
+#include "STRINGS.RC"

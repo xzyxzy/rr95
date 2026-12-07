@@ -1,0 +1,71 @@
+"""Verify that the retained fork assembly still matches its upstream instructions."""
+
+from pathlib import Path
+import re
+import unittest
+
+from scripts.prepare_game_sources import definitions, manifest_sources
+
+ROOT = Path(__file__).resolve().parent.parent
+BRANCHES = {"jmp", "je", "jne", "jle", "jl", "jge", "jg", "jae"}
+
+
+def instructions(text, constants):
+    text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+    labels = {}
+    rows = []
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith(("#", ".intel", ".text", ".p2align", ".globl", ".def")):
+            continue
+        if line.endswith(":"):
+            labels[line[:-1]] = len(rows)
+        else:
+            rows.append(line)
+    normalized = []
+    for row in rows:
+        mnemonic, _, operands = row.partition(" ")
+        if mnemonic in BRANCHES:
+            operands = str(labels[operands])
+        elif mnemonic == "call":
+            operands = operands.strip('"')
+            if operands.startswith("@"):
+                operands = operands[1:].rsplit("@", 1)[0]
+        else:
+            for name, value in constants.items():
+                operands = re.sub(r"\b" + name + r"\b", str(value), operands)
+            def number(match):
+                value = match.group().lower()
+                return str(int(value[:-1], 16) if value.endswith("h") else
+                           int(value, 16) if value.startswith("0x") else int(value))
+            operands = re.sub(r"\b0x[0-9a-fA-F]+\b|\b[0-9][0-9a-fA-F]*h\b|\b[0-9]+\b", number, operands)
+        operands = re.sub(r"\s+", "", operands).lower()
+        operands = re.sub(r"\+0(?=\])", "", operands)
+        normalized.append((mnemonic.lower(), operands))
+    return normalized
+
+
+class ForkAssemblyTests(unittest.TestCase):
+    def test_instruction_and_branch_identity_across_owner_joins(self):
+        bodies = []
+        for relative in manifest_sources(ROOT):
+            text = (ROOT / "src/game" / relative).read_bytes().decode("latin-1")
+            for definition in definitions(text, {"ReconcileForkProfiles"}):
+                bodies.append(text[definition["body"]:definition["end"]])
+        self.assertEqual(len(bodies), 1, "the function must have exactly one active upstream owner")
+        original = re.search(r"__asm\s*\{(.*?)\}\s*\}", bodies[0], re.S)
+        self.assertIsNotNone(original, "upstream changed the body; review the retained override")
+        constants = {"TILE_SHAPE_RHIL": 4, "FORK_EVENT_BEFORE_MERGE": 4, "FORK_EVENT_MERGE_SPAN": 6}
+        header = (ROOT / "src/compat/fork_profiles_constants.h").read_text()
+        constants.update({name: int(value, 0) for name, value in
+                          re.findall(r"(?m)^#define\s+(RR_\w+)\s+(0x[0-9a-f]+|\d+)$", header)})
+        retained = (ROOT / "src/compat/fork_profiles_i686.S").read_text()
+        expected = instructions(original[1], constants)
+        actual = instructions(retained, constants)
+        self.assertEqual(len(expected), len(actual), "instruction count changed")
+        for index, (left, right) in enumerate(zip(expected, actual)):
+            self.assertEqual(left, right, f"instruction {index} changed")
+
+
+if __name__ == "__main__":
+    unittest.main()

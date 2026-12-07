@@ -1,0 +1,712 @@
+cmake_minimum_required(VERSION 3.24)
+project(rr95 VERSION 1.0.0 LANGUAGES C CXX RC ASM)
+
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+set(CMAKE_C_EXTENSIONS ON)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+
+if(NOT MINGW OR NOT CMAKE_SIZEOF_VOID_P EQUAL 4)
+    message(FATAL_ERROR "The initial port requires 32-bit MinGW. Use cmake/toolchains/mingw-i686.cmake.")
+endif()
+
+find_package(SDL3 3.4.20 CONFIG REQUIRED)
+
+add_library(rr95_api INTERFACE)
+target_include_directories(rr95_api INTERFACE "${PROJECT_SOURCE_DIR}/include")
+
+include(cmake/game_sources.cmake)
+find_package(Python3 3.11 REQUIRED COMPONENTS Interpreter)
+find_package(Git QUIET)
+
+set(RR95_GENERATED_DIR "${CMAKE_BINARY_DIR}/generated")
+set(RR95_BUILD_INFO_HEADER "${RR95_GENERATED_DIR}/rr95_build_info.h")
+add_custom_target(rr95_build_info ALL
+    COMMAND "${CMAKE_COMMAND}" -DOUTPUT=${RR95_BUILD_INFO_HEADER} -DVERSION=${PROJECT_VERSION}
+        -DSOURCE_DIR=${PROJECT_SOURCE_DIR} -DGIT_EXECUTABLE=${GIT_EXECUTABLE}
+        -P "${PROJECT_SOURCE_DIR}/cmake/build_info.cmake"
+    BYPRODUCTS "${RR95_BUILD_INFO_HEADER}"
+    VERBATIM
+)
+set(RR95_COMPILER_VIEWS "${CMAKE_CURRENT_BINARY_DIR}/compiler_sources")
+execute_process(
+    COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/scripts/prepare_game_sources.py"
+        --root "${PROJECT_SOURCE_DIR}" --output "${RR95_COMPILER_VIEWS}"
+    RESULT_VARIABLE prepare_result OUTPUT_VARIABLE prepare_output ERROR_VARIABLE prepare_error
+)
+if(NOT prepare_result EQUAL 0)
+    message(FATAL_ERROR "Compiler override preparation failed: ${prepare_error}")
+endif()
+string(STRIP "${prepare_output}" prepare_output)
+message(STATUS "${prepare_output}")
+include("${RR95_COMPILER_VIEWS}/sources.cmake")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    "${PROJECT_SOURCE_DIR}/scripts/prepare_game_sources.py"
+    "${PROJECT_SOURCE_DIR}/src/compat/overrides.json"
+    "${PROJECT_SOURCE_DIR}/upstream/rr95-files.txt"
+    "${PROJECT_SOURCE_DIR}/cmake/game_sources.cmake"
+    ${RR95_GAME_SOURCE_INPUTS}
+)
+set_source_files_properties(${RR95_PORT_C_SOURCES} PROPERTIES LANGUAGE C)
+set_source_files_properties(${RR95_PORT_CXX_SOURCES} PROPERTIES LANGUAGE CXX)
+
+function(rr95_configure_game_objects target)
+    target_include_directories(${target} PRIVATE "${RR95_GAME_DIR}" "${PROJECT_SOURCE_DIR}/src/compat")
+    target_compile_definitions(${target} PRIVATE
+        WIN32 _WINDOWS CINTERFACE COBJMACROS
+        DIRECTDRAW_VERSION=0x0300 DIRECTSOUND_VERSION=0x0300
+    )
+    target_compile_options(${target} PRIVATE
+        -Wall -Wextra -Wno-unknown-pragmas -fno-strict-aliasing -fwrapv
+        -ffunction-sections -fdata-sections
+        -include "${PROJECT_SOURCE_DIR}/src/compat/jpeg_helpers_abi.h"
+    )
+endfunction()
+
+add_library(rr95_port_overrides OBJECT EXCLUDE_FROM_ALL
+    ${RR95_OVERRIDE_OWNER_SOURCES} ${RR95_COMPAT_SOURCES}
+)
+rr95_configure_game_objects(rr95_port_overrides)
+add_custom_target(rr95_compiler_checks DEPENDS rr95_port_overrides)
+
+# Keep full object compilation selectable independently of the test executables.
+set(game_sources ${RR95_PORT_C_SOURCES} ${RR95_PORT_CXX_SOURCES})
+list(REMOVE_ITEM game_sources ${RR95_OVERRIDE_OWNER_SOURCES})
+add_library(rr95_game OBJECT EXCLUDE_FROM_ALL
+    ${game_sources} $<TARGET_OBJECTS:rr95_port_overrides>
+)
+rr95_configure_game_objects(rr95_game)
+add_custom_target(rr95_full_compiler_checks DEPENDS rr95_game rr95_port_overrides)
+
+add_library(rr95_resources OBJECT src/compat/rr95_resources.rc)
+target_include_directories(rr95_resources PRIVATE "${PROJECT_SOURCE_DIR}/assets" "${RR95_GAME_DIR}")
+set_source_files_properties(src/compat/rr95_resources.rc PROPERTIES OBJECT_DEPENDS "${PROJECT_SOURCE_DIR}/assets/rr95.ico")
+
+function(rr95_configure_executable target)
+    target_link_options(${target} PRIVATE -static-libgcc -static-libstdc++)
+endfunction()
+
+add_library(rr95_settings STATIC src/settings/settings_ini.c src/settings/settings_schema.c src/settings/display_settings.c
+    src/settings/feature_flags.c)
+target_link_libraries(rr95_settings PUBLIC rr95_api)
+target_compile_options(rr95_settings PRIVATE -Wall -Wextra -Wpedantic -Werror)
+
+add_library(rr95_port_core STATIC src/renderer/pixel_convert.c src/renderer/side_blur.c src/renderer/wide_layout.c src/renderer/sky_layer.c src/renderer/haze_layer.c src/renderer/twin.c src/renderer/detail_art.c src/renderer/full_color_picture.c src/platform/window_place.c src/shim/keymap.c src/shim/registry_defaults.c src/shim/pad_map.c src/shim/input_source.c
+    src/audio/mixer.c src/audio/ps1_spu.c src/app/game_folder.c src/audio/midi_stream.c src/video/avi.c src/video/clip_clock.c
+    src/video/cinepak.c src/video/ima_adpcm.c src/video/video_decoder.c src/features/opponents_grid.c
+    src/renderer/course_map_shape.c src/renderer/course_map_smooth.c)
+target_link_libraries(rr95_port_core PUBLIC rr95_api rr95_settings)
+target_compile_options(rr95_port_core PRIVATE -Wall -Wextra -Wpedantic -Werror)
+
+add_library(rr95_music_codecs STATIC src/audio/rrm.c src/audio/mp3.c)
+target_link_libraries(rr95_music_codecs PUBLIC rr95_api)
+target_compile_options(rr95_music_codecs PRIVATE -Wall -Wextra -Werror)
+
+add_executable(rrm_convert tools/rrm/convert.c)
+set_target_properties(rrm_convert PROPERTIES OUTPUT_NAME "rrm-convert")
+target_link_libraries(rrm_convert PRIVATE rr95_music_codecs)
+target_compile_options(rrm_convert PRIVATE -Wall -Wextra -Werror)
+target_link_options(rrm_convert PRIVATE -municode)
+rr95_configure_executable(rrm_convert)
+
+add_library(rr95_mp4 STATIC src/platform/windows/mp4_mf.c)
+target_link_libraries(rr95_mp4 PUBLIC rr95_api mfuuid ole32)
+target_compile_options(rr95_mp4 PRIVATE -Wall -Wextra -Werror -Wno-cast-function-type)
+
+add_library(rr95_sdl3_backend STATIC src/platform/sdl3/platform_sdl3.c src/platform/sdl3/renderer_sdl3.c
+    src/platform/sdl3/renderer_sdl3_wide.c src/platform/sdl3/renderer_sdl3_sky.c src/platform/sdl3/audio_sdl3.c
+    src/platform/sdl3/art_png_sdl3.c)
+target_link_libraries(rr95_sdl3_backend PUBLIC rr95_api rr95_port_core SDL3::SDL3)
+target_compile_options(rr95_sdl3_backend PRIVATE -Wall -Wextra -Werror)
+
+# Object files, not an archive: each one defines import slots (__imp__Name@N)
+# that must win over the system import libraries for every game call site.
+add_library(rr95_shim OBJECT
+    src/shim/shim_core.c src/shim/shim_window.c src/shim/shim_ddraw.c src/shim/shim_registry.c
+    src/shim/shim_media.c src/shim/shim_joystick.c src/shim/shim_audio.c src/shim/shim_dsound.c src/shim/shim_midi.c
+    src/features/fast_midi_changes.c src/features/skip_music_silence.c src/shim/midi_native.c src/shim/shim_mci.c src/shim/shim_sync.c src/compat/excluded_units.c src/compat/excluded_serial.cpp src/compat/race_close.c
+    src/compat/race_autopilot.c src/compat/pad_controls.c src/app/main.c src/app/folder_picker.c
+    src/app/display_options.c src/app/display_menu.c src/app/display_strings.c src/features/language.c src/features/units.c
+    src/features/anniversary_videos.c src/features/showroom_videos.c src/features/jessie_video_audio.c
+    src/features/widescreen.c src/features/race_resolution.c src/features/full_color_pictures.c src/features/feature_files.c src/features/sharp_text.c src/features/options_shadow.c src/features/options_categories.c src/features/menu_help_shadow.c src/app/window_memory.c
+    src/features/bike_colors.c src/features/bike_colors_saturn.c src/features/clouds.c src/features/clouds_race.c src/features/full_color_sky.c
+    src/features/sky_gradient.c src/features/race_picture.c src/features/bike_shadows.c src/features/distance_haze.c src/features/distance_haze_race.c src/features/full_color_twin.c
+    src/features/race_music.c src/features/ps1_music.c src/features/ps1_engines.c src/features/rev_at_start.c src/features/siren_3do.c src/features/hq_music.c src/features/hq_effects.c src/shim/shim_mmio.c
+    src/features/skip_intro_credits.c src/features/background_audio.c src/features/background_play.c src/features/opponents.c
+    src/features/opponents_race.c src/features/rider_names.c src/features/rider_paint.c src/features/race_detail.c src/features/draw_distance.c src/features/cop_frequency.c src/features/cop_frequency_race.c
+    src/features/cop_aggression.c src/features/cop_aggression_race.c
+    src/features/rider_aggression.c src/features/rider_aggression_race.c src/features/klub_grudge.c src/features/lean_fix.c
+    src/features/fork_cop_fix.c src/features/city_pedestrian_fix.c src/features/punch_shadow_fix.c src/features/building_end_faces.c src/features/bike_menu_order.c
+    src/features/far_texture_colors.c src/features/far_texture_colors_race.c
+    src/features/symmetric_steering.c src/features/restroom_pictures.c src/features/menu_navigation.c src/features/sound_mix.c src/features/gamepad_glyphs.c
+    src/features/ps1_controls.c src/features/vibration.c src/features/taunt.c src/features/cd_player.c src/features/cd_player_logic.c src/features/race_pause_controls.c src/features/native_120hz.c src/features/frame_limit.c
+    src/features/build_info.c src/features/save_slots.c src/features/panel_kit.c src/features/panel_input.c src/features/save_screen.c src/features/grudges.c src/features/grudge_sheet.c
+    src/features/rider_livery.c src/features/rider_colors.c src/features/rider_colors_race.c src/features/rider_colors_screen.c
+    src/features/achievements.c src/features/achievements_race.c src/features/achievements_runtime.c src/features/achievements_screen.c
+    src/features/lan_adapter.c src/features/lan_lobby.c src/features/lan_lobby_screen.c src/features/course_map.c
+    src/features/course_map_layer.c
+)
+target_link_libraries(rr95_shim PRIVATE rr95_api SDL3::SDL3)
+target_include_directories(rr95_shim PRIVATE "${RR95_GAME_DIR}" "${RR95_GENERATED_DIR}")
+add_dependencies(rr95_shim rr95_build_info)
+target_compile_definitions(rr95_shim PRIVATE
+    WIN32 _WINDOWS CINTERFACE COBJMACROS DIRECTDRAW_VERSION=0x0300 DIRECTSOUND_VERSION=0x0300)
+target_compile_options(rr95_shim PRIVATE -Wall -Wextra -Werror -Wno-cast-function-type)
+set_source_files_properties(src/features/native_120hz.c PROPERTIES COMPILE_OPTIONS "-fwrapv;-fno-strict-aliasing")
+
+add_executable(rr95 WIN32
+    $<TARGET_OBJECTS:rr95_shim> $<TARGET_OBJECTS:rr95_game> $<TARGET_OBJECTS:rr95_port_overrides>
+    $<TARGET_OBJECTS:rr95_resources>
+)
+set_target_properties(rr95 PROPERTIES LINKER_LANGUAGE CXX)
+target_link_libraries(rr95 PRIVATE rr95_sdl3_backend rr95_settings rr95_port_core rr95_mp4 rr95_music_codecs
+    gdi32 user32 winmm msacm32 ws2_32 iphlpapi comctl32)
+rr95_configure_executable(rr95)
+add_custom_command(TARGET rr95 POST_BUILD
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:SDL3::SDL3>" "$<TARGET_FILE_DIR:rr95>"
+    COMMAND "${CMAKE_COMMAND}" -E copy_directory_if_different "${PROJECT_SOURCE_DIR}/assets/rr95data"
+        "$<TARGET_FILE_DIR:rr95>/rr95data"
+    VERBATIM
+)
+
+function(rr95_add_unit_test target)
+    cmake_parse_arguments(PARSE_ARGV 1 test "GAME_OBJECTS" "NAME" "SOURCES;LIBRARIES;OPTIONS;ARGS")
+    add_executable(${target} ${test_SOURCES})
+    if(test_GAME_OBJECTS)
+        rr95_configure_game_objects(${target})
+    endif()
+    if(test_OPTIONS)
+        target_compile_options(${target} PRIVATE ${test_OPTIONS})
+    elseif(NOT test_GAME_OBJECTS)
+        target_compile_options(${target} PRIVATE -Wall -Wextra -Werror)
+    endif()
+    if(test_LIBRARIES)
+        target_link_libraries(${target} PRIVATE ${test_LIBRARIES})
+    endif()
+    rr95_configure_executable(${target})
+    add_test(NAME ${test_NAME} COMMAND ${target} ${test_ARGS})
+    set_property(GLOBAL APPEND PROPERTY RR95_UNIT_TESTS ${target})
+endfunction()
+
+include(CTest)
+if(BUILD_TESTING)
+    add_library(rr95_header_checks OBJECT)
+    target_link_libraries(rr95_header_checks PRIVATE rr95_api)
+    target_compile_options(rr95_header_checks PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    foreach(header status keycodes pad platform renderer settings audio)
+        foreach(language c cpp)
+            set(path "${CMAKE_CURRENT_BINARY_DIR}/header_checks/${header}.${language}")
+            file(GENERATE OUTPUT "${path}" CONTENT
+                "#include <rr95/${header}.h>\n#if defined(_WINDOWS_) || defined(SDL_MAJOR_VERSION)\n#error Public headers must not import Windows or SDL\n#endif\n")
+            target_sources(rr95_header_checks PRIVATE "${path}")
+        endforeach()
+    endforeach()
+
+    rr95_add_unit_test(rr95_contract_tests NAME contracts SOURCES tests/contracts.c tests/contracts.cpp
+        LIBRARIES rr95_api OPTIONS -Wall -Wextra -Wpedantic -Werror)
+
+    rr95_add_unit_test(rr95_sdl_link_test NAME sdl3_runtime SOURCES tests/sdl_link.c
+        LIBRARIES rr95_api SDL3::SDL3 OPTIONS -Wall -Wextra -Wpedantic -Werror)
+    add_custom_command(TARGET rr95_sdl_link_test POST_BUILD
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+            "$<TARGET_FILE:SDL3::SDL3>" "$<TARGET_FILE_DIR:rr95_sdl_link_test>"
+        VERBATIM
+    )
+
+    rr95_add_unit_test(rr95_compiler_behavior NAME compiler_behavior GAME_OBJECTS
+        SOURCES tests/compiler_behavior.c tests/x86_reference.S ${RR95_BEHAVIOR_C_SOURCES} ${RR95_COMPAT_SOURCES}
+        LIBRARIES rr95_port_core)
+    add_dependencies(rr95_compiler_behavior rr95_port_overrides rr95_full_compiler_checks)
+    target_link_options(rr95_compiler_behavior PRIVATE -Wl,--gc-sections)
+    set_tests_properties(compiler_behavior PROPERTIES TIMEOUT 120)
+
+    rr95_add_unit_test(rr95_jpeg_compat NAME jpeg_compat GAME_OBJECTS
+        SOURCES tests/jpeg_compat.c ${RR95_JPEG_LIBRARY_C_SOURCES})
+    target_compile_definitions(rr95_jpeg_compat PRIVATE RR95_JPEG_ABI=1)
+    set_source_files_properties(tests/jpeg_compat.c PROPERTIES COMPILE_OPTIONS -Werror)
+    set_tests_properties(jpeg_compat PROPERTIES TIMEOUT 120)
+
+    add_library(rr95_jpeg_objects OBJECT EXCLUDE_FROM_ALL ${RR95_JPEG_LIBRARY_C_SOURCES})
+    rr95_configure_game_objects(rr95_jpeg_objects)
+
+    rr95_add_unit_test(rr95_full_color_pictures_tests NAME full_color_pictures GAME_OBJECTS
+        SOURCES tests/full_color_pictures.c src/features/full_color_pictures.c $<TARGET_OBJECTS:rr95_jpeg_objects>
+        LIBRARIES rr95_port_core rr95_settings ARGS "${CMAKE_CURRENT_BINARY_DIR}/full-color-pictures")
+    set_source_files_properties(tests/full_color_pictures.c PROPERTIES COMPILE_OPTIONS -Werror)
+
+    # Resource-only text DLLs for deterministic locale tests, not game data.
+    foreach(code ENU DEU FRA ITA ESP FIN BAD)
+        set(fixture "#include <windows.h>\nSTRINGTABLE\nBEGIN\n")
+        if(code STREQUAL "BAD")
+            string(APPEND fixture "0 \"16 505\"\n")
+        else()
+            string(APPEND fixture "0 \"65536 505\"\n")
+        endif()
+        foreach(id RANGE 1 505)
+            if(id EQUAL 366)
+                string(APPEND fixture "${id} \"${code} saves:*.rrs=All files\\0*.*\\0\"\n")
+            elseif(id EQUAL 143)
+                string(APPEND fixture "${id} \"00:00\"\n")
+            else()
+                string(APPEND fixture "${id} \"${code} text ${id}\"\n")
+            endif()
+        endforeach()
+        string(APPEND fixture "END\n")
+        set(resource "${CMAKE_CURRENT_BINARY_DIR}/language-fixtures/${code}.rc")
+        file(GENERATE OUTPUT "${resource}" CONTENT "${fixture}")
+        add_library(rr95_language_fixture_${code} SHARED "${resource}")
+        set_target_properties(rr95_language_fixture_${code} PROPERTIES LINKER_LANGUAGE C PREFIX ""
+            OUTPUT_NAME "${code}" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/language-fixtures/TEXT")
+    endforeach()
+
+    rr95_add_unit_test(rr95_language_tests NAME language GAME_OBJECTS
+        SOURCES tests/language.c src/features/language.c src/features/units.c src/app/display_strings.c
+            ${RR95_LANGUAGE_TEST_SOURCES}
+        LIBRARIES rr95_settings user32 gdi32 OPTIONS -Werror -Wno-cast-function-type
+        ARGS "${CMAKE_CURRENT_BINARY_DIR}/language-test" "${CMAKE_CURRENT_BINARY_DIR}/language-fixtures")
+    target_link_options(rr95_language_tests PRIVATE -Wl,--wrap=malloc -Wl,--wrap=free)
+    foreach(code ENU DEU FRA ITA ESP FIN BAD)
+        add_dependencies(rr95_language_tests rr95_language_fixture_${code})
+    endforeach()
+
+    rr95_add_unit_test(rr95_unit_selection_tests NAME unit_selection
+        SOURCES tests/units.c src/features/units.c src/app/display_strings.c
+        LIBRARIES rr95_settings user32 gdi32 ARGS "${CMAKE_CURRENT_BINARY_DIR}/unit-selection.ini")
+
+    rr95_add_unit_test(rr95_display_settings_tests NAME display_settings SOURCES tests/display_settings.c
+        LIBRARIES rr95_settings ARGS "${CMAKE_CURRENT_BINARY_DIR}/display-settings.ini")
+
+    rr95_add_unit_test(rr95_display_menu_tests NAME display_menu
+        SOURCES tests/display_menu.c src/app/display_menu.c src/app/display_options.c src/app/display_strings.c
+            src/features/options_shadow.c src/features/options_categories.c
+        LIBRARIES rr95_settings user32 gdi32 ARGS "${CMAKE_CURRENT_BINARY_DIR}/display-menu.ini")
+    target_include_directories(rr95_display_menu_tests PRIVATE "${RR95_GAME_DIR}")
+
+    rr95_add_unit_test(rr95_options_shadow_tests NAME options_shadow
+        SOURCES tests/options_shadow.c src/features/options_shadow.c
+        LIBRARIES user32)
+    target_include_directories(rr95_options_shadow_tests PRIVATE "${RR95_GAME_DIR}")
+
+    rr95_add_unit_test(rr95_menu_help_shadow_tests NAME menu_help_shadow
+        SOURCES tests/menu_help_shadow.c src/features/menu_help_shadow.c
+        LIBRARIES user32)
+    target_include_directories(rr95_menu_help_shadow_tests PRIVATE "${RR95_GAME_DIR}")
+
+    rr95_add_unit_test(rr95_menu_runtime_tests NAME menu_runtime GAME_OBJECTS
+        SOURCES tests/menu_runtime.c src/shim/shim_window.c src/app/display_menu.c src/app/display_options.c
+            src/app/display_strings.c src/features/menu_navigation.c src/features/gamepad_glyphs.c
+            src/features/cd_player_logic.c src/features/feature_files.c
+            src/features/options_shadow.c src/features/options_categories.c src/features/build_info.c
+            ${RR95_MENU_RUNTIME_TEST_SOURCES}
+        LIBRARIES rr95_sdl3_backend rr95_settings SDL3::SDL3 user32 gdi32 OPTIONS -Wno-cast-function-type
+        ARGS "${CMAKE_CURRENT_BINARY_DIR}/menu-runtime.ini")
+    target_include_directories(rr95_menu_runtime_tests PRIVATE "${RR95_GENERATED_DIR}")
+    add_dependencies(rr95_menu_runtime_tests rr95_build_info)
+    set_source_files_properties(tests/menu_runtime.c PROPERTIES COMPILE_OPTIONS -Werror)
+    set_source_files_properties(${RR95_MENU_RUNTIME_TEST_SOURCES} PROPERTIES
+        COMPILE_OPTIONS "-include;${PROJECT_SOURCE_DIR}/tests/menu_runtime_globals.h")
+    target_link_options(rr95_menu_runtime_tests PRIVATE -Wl,--gc-sections)
+    add_custom_command(TARGET rr95_menu_runtime_tests POST_BUILD
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:SDL3::SDL3>" "$<TARGET_FILE_DIR:rr95_menu_runtime_tests>"
+        VERBATIM)
+
+    rr95_add_unit_test(rr95_port_tests NAME port_units SOURCES tests/port_units.c
+        LIBRARIES rr95_port_core rr95_settings ARGS "${CMAKE_CURRENT_BINARY_DIR}/port_units")
+    rr95_add_unit_test(rr95_wide_layout_tests NAME wide_layout SOURCES tests/wide_layout.c LIBRARIES rr95_port_core)
+    rr95_add_unit_test(rr95_full_color_sky_tests NAME full_color_sky
+        SOURCES tests/full_color_sky.c src/features/full_color_sky.c src/features/sky_gradient.c LIBRARIES rr95_port_core)
+    rr95_add_unit_test(rr95_full_color_twin_tests NAME full_color_twin SOURCES tests/full_color_twin.c
+        LIBRARIES rr95_port_core OPTIONS -Wall -Wextra -Wpedantic -Werror)
+    rr95_add_unit_test(rr95_race_picture_tests NAME race_picture SOURCES tests/race_picture.c src/features/race_picture.c
+        LIBRARIES rr95_settings ARGS "${CMAKE_CURRENT_BINARY_DIR}/race-picture.ini")
+    rr95_add_unit_test(rr95_bike_shadows_tests NAME bike_shadows SOURCES tests/bike_shadows.c src/features/bike_shadows.c
+        LIBRARIES rr95_settings ARGS "${CMAKE_CURRENT_BINARY_DIR}/bike-shadows.ini")
+    rr95_add_unit_test(rr95_distance_haze_tests NAME distance_haze SOURCES tests/distance_haze.c src/features/distance_haze.c
+        LIBRARIES rr95_settings rr95_port_core ARGS "${CMAKE_CURRENT_BINARY_DIR}/distance-haze.ini")
+    rr95_add_unit_test(rr95_detail_art_tests NAME detail_art SOURCES tests/detail_art.c LIBRARIES rr95_port_core)
+    rr95_add_unit_test(rr95_full_color_picture_tests NAME full_color_picture SOURCES tests/full_color_picture.c
+        LIBRARIES rr95_port_core)
+    rr95_add_unit_test(rr95_side_blur_tests NAME side_blur SOURCES tests/side_blur.c LIBRARIES rr95_port_core)
+    rr95_add_unit_test(rr95_window_place_tests NAME window_place SOURCES tests/window_place.c LIBRARIES rr95_port_core)
+
+    rr95_add_unit_test(rr95_window_memory_tests NAME window_memory SOURCES tests/window_memory.c src/app/window_memory.c
+        LIBRARIES rr95_settings ARGS "${CMAKE_CURRENT_BINARY_DIR}/window-memory.ini")
+    target_link_options(rr95_window_memory_tests PRIVATE -Wl,--wrap=rr_settings_close -Wl,--wrap=rr_settings_open_key)
+
+    rr95_add_unit_test(rr95_game_folder_tests NAME game_folder SOURCES tests/game_folder_units.c
+        LIBRARIES rr95_port_core rr95_settings ARGS "${CMAKE_CURRENT_BINARY_DIR}/game_folder")
+    rr95_add_unit_test(rr95_pad_tests NAME pad_units SOURCES tests/pad_units.c LIBRARIES rr95_port_core)
+    rr95_add_unit_test(rr95_input_source_tests NAME input_source SOURCES tests/input_source.c LIBRARIES rr95_port_core)
+
+    rr95_add_unit_test(rr95_gamepad_glyphs_tests NAME gamepad_glyphs
+        SOURCES tests/gamepad_glyphs.c src/features/gamepad_glyphs.c src/features/cd_player_logic.c
+            src/features/feature_files.c src/app/display_strings.c
+        LIBRARIES rr95_port_core rr95_settings SDL3::SDL3 user32 gdi32
+        OPTIONS -Wall -Wextra -Werror -Wno-cast-function-type ARGS "${CMAKE_CURRENT_BINARY_DIR}/modern-input.ini")
+    target_compile_definitions(rr95_gamepad_glyphs_tests PRIVATE RR95_TEST_ASSET_ROOT="${PROJECT_SOURCE_DIR}/assets/")
+    target_include_directories(rr95_gamepad_glyphs_tests PRIVATE "${RR95_GAME_DIR}")
+
+    rr95_add_unit_test(rr95_audio_tests NAME audio_units SOURCES tests/audio_units.c LIBRARIES rr95_port_core)
+    rr95_add_unit_test(rr95_video_tests NAME video_units SOURCES tests/video_units.c LIBRARIES rr95_port_core)
+    rr95_add_unit_test(rr95_anniversary_video_tests NAME anniversary_videos
+        SOURCES tests/anniversary_videos.c src/features/anniversary_videos.c src/features/showroom_videos.c
+        LIBRARIES rr95_settings user32 ARGS "${CMAKE_CURRENT_BINARY_DIR}/anniversary-videos")
+
+    rr95_add_unit_test(rr95_skip_intro_tests NAME skip_intro_credits GAME_OBJECTS
+        SOURCES tests/skip_intro_credits.c src/features/skip_intro_credits.c ${RR95_SKIP_INTRO_TEST_SOURCES}
+        LIBRARIES rr95_settings user32 gdi32 ARGS "${CMAKE_CURRENT_BINARY_DIR}/skip-intro.ini")
+    set_source_files_properties(tests/skip_intro_credits.c src/features/skip_intro_credits.c PROPERTIES COMPILE_OPTIONS -Werror)
+    target_link_options(rr95_skip_intro_tests PRIVATE -Wl,--gc-sections)
+
+    rr95_add_unit_test(rr95_klub_grudge_tests NAME klub_grudge GAME_OBJECTS
+        SOURCES tests/klub_grudge.c src/features/klub_grudge.c ${RR95_KLUB_GRUDGE_TEST_SOURCES}
+        LIBRARIES rr95_settings user32 gdi32 ARGS "${CMAKE_CURRENT_BINARY_DIR}/klub-grudge.ini")
+    set_source_files_properties(tests/klub_grudge.c src/features/klub_grudge.c PROPERTIES COMPILE_OPTIONS -Werror)
+    target_link_options(rr95_klub_grudge_tests PRIVATE -Wl,--gc-sections)
+
+    rr95_add_unit_test(rr95_grudges_tests NAME grudges GAME_OBJECTS
+        SOURCES tests/grudges.c src/features/grudges.c src/features/klub_grudge.c ${RR95_KLUB_GRUDGE_TEST_SOURCES}
+        LIBRARIES rr95_settings user32 gdi32 ARGS "${CMAKE_CURRENT_BINARY_DIR}/grudges.ini")
+    set_source_files_properties(tests/grudges.c src/features/grudges.c PROPERTIES COMPILE_OPTIONS -Werror)
+    target_link_options(rr95_grudges_tests PRIVATE -Wl,--gc-sections)
+
+    rr95_add_unit_test(rr95_lean_fix_tests NAME lean_fix GAME_OBJECTS
+        SOURCES tests/lean_fix.c src/features/lean_fix.c ${RR95_LEAN_FIX_TEST_SOURCES}
+        LIBRARIES rr95_settings user32 gdi32 ARGS "${CMAKE_CURRENT_BINARY_DIR}/lean-fix.ini")
+    set_source_files_properties(tests/lean_fix.c src/features/lean_fix.c PROPERTIES COMPILE_OPTIONS -Werror)
+    target_link_options(rr95_lean_fix_tests PRIVATE -Wl,--gc-sections)
+
+    rr95_add_unit_test(rr95_race_detail_tests NAME race_detail GAME_OBJECTS
+        SOURCES tests/race_detail.c src/features/race_resolution.c src/features/race_detail.c ${RR95_RACE_DETAIL_TEST_SOURCES}
+        LIBRARIES rr95_settings ARGS "${CMAKE_CURRENT_BINARY_DIR}/race-detail.ini")
+    set_source_files_properties(tests/race_detail.c PROPERTIES COMPILE_OPTIONS -Werror)
+    target_link_options(rr95_race_detail_tests PRIVATE -Wl,--gc-sections)
+
+    rr95_add_unit_test(rr95_draw_distance_tests NAME draw_distance GAME_OBJECTS
+        SOURCES tests/draw_distance.c src/features/draw_distance.c ${RR95_DRAW_DISTANCE_TEST_SOURCES}
+        LIBRARIES rr95_settings ARGS "${CMAKE_CURRENT_BINARY_DIR}/draw-distance.ini")
+    set_source_files_properties(tests/draw_distance.c PROPERTIES COMPILE_OPTIONS -Werror)
+    target_link_options(rr95_draw_distance_tests PRIVATE -Wl,--gc-sections -Wl,--wrap=rr_settings_flush)
+
+    rr95_add_unit_test(rr95_fork_cop_fix_tests NAME fork_cop_fix GAME_OBJECTS
+        SOURCES tests/fork_cop_fix.c src/features/fork_cop_fix.c ${RR95_FORK_COP_FIX_TEST_SOURCES}
+        LIBRARIES rr95_settings user32 gdi32 ARGS "${CMAKE_CURRENT_BINARY_DIR}/fork-cop-fix.ini")
+    set_source_files_properties(tests/fork_cop_fix.c src/features/fork_cop_fix.c PROPERTIES COMPILE_OPTIONS -Werror)
+    target_link_options(rr95_fork_cop_fix_tests PRIVATE -Wl,--gc-sections)
+
+    rr95_add_unit_test(rr95_city_pedestrian_fix_tests NAME city_pedestrian_fix GAME_OBJECTS
+        SOURCES tests/city_pedestrian_fix.c src/features/city_pedestrian_fix.c ${RR95_CITY_PEDESTRIAN_FIX_TEST_SOURCES}
+        LIBRARIES rr95_settings ARGS "${CMAKE_CURRENT_BINARY_DIR}/city-pedestrian-fix.ini")
+    set_source_files_properties(tests/city_pedestrian_fix.c PROPERTIES COMPILE_OPTIONS -Werror)
+    target_link_options(rr95_city_pedestrian_fix_tests PRIVATE -Wl,--gc-sections)
+
+    rr95_add_unit_test(rr95_punch_shadow_fix_tests NAME punch_shadow_fix
+        SOURCES tests/punch_shadow_fix.c src/features/punch_shadow_fix.c
+        LIBRARIES rr95_settings ARGS "${CMAKE_CURRENT_BINARY_DIR}/punch-shadow-fix.ini")
+    rr95_add_unit_test(rr95_building_end_faces_tests NAME building_end_faces GAME_OBJECTS
+        SOURCES tests/building_end_faces.c src/features/building_end_faces.c
+        LIBRARIES rr95_settings ARGS "${CMAKE_CURRENT_BINARY_DIR}/building-end-faces.ini")
+    set_source_files_properties(tests/building_end_faces.c src/features/building_end_faces.c
+        PROPERTIES COMPILE_OPTIONS -Werror)
+    rr95_add_unit_test(rr95_far_texture_colors_tests NAME far_texture_colors GAME_OBJECTS
+        SOURCES tests/far_texture_colors.c src/features/far_texture_colors.c src/features/far_texture_colors_race.c
+        LIBRARIES rr95_settings ARGS "${CMAKE_CURRENT_BINARY_DIR}/far-texture-colors-test")
+    set_source_files_properties(tests/far_texture_colors.c src/features/far_texture_colors.c
+        src/features/far_texture_colors_race.c PROPERTIES COMPILE_OPTIONS -Werror)
+    rr95_add_unit_test(rr95_course_map_tests NAME course_map GAME_OBJECTS
+        SOURCES tests/course_map.c src/features/course_map.c
+        LIBRARIES rr95_port_core rr95_settings ARGS "${CMAKE_CURRENT_BINARY_DIR}/course-map.ini")
+    set_source_files_properties(tests/course_map.c src/features/course_map.c PROPERTIES COMPILE_OPTIONS -Werror)
+
+    rr95_add_unit_test(rr95_bike_menu_order_tests NAME bike_menu_order GAME_OBJECTS
+        SOURCES tests/bike_menu_order.c src/features/bike_menu_order.c ${RR95_BIKE_MENU_ORDER_TEST_SOURCES}
+        LIBRARIES rr95_settings user32 gdi32 ARGS "${CMAKE_CURRENT_BINARY_DIR}/bike-menu-order.ini")
+    set_source_files_properties(tests/bike_menu_order.c src/features/bike_menu_order.c PROPERTIES COMPILE_OPTIONS -Werror)
+    set_source_files_properties(${RR95_BIKE_MENU_ORDER_TEST_SOURCES} PROPERTIES
+        COMPILE_OPTIONS "-include;${PROJECT_SOURCE_DIR}/tests/menu_runtime_globals.h")
+    target_link_options(rr95_bike_menu_order_tests PRIVATE -Wl,--gc-sections)
+
+    rr95_add_unit_test(rr95_native120_tests NAME native_120hz GAME_OBJECTS
+        SOURCES tests/native_120hz.c src/features/native_120hz.c src/features/lean_fix.c src/features/race_detail.c ${RR95_NATIVE_TIMING_TEST_SOURCES}
+        LIBRARIES rr95_api rr95_settings user32 gdi32 winmm
+        OPTIONS -Wno-cast-function-type "SHELL:-include \"${PROJECT_SOURCE_DIR}/tests/ps1_controls_declarations.h\"")
+    target_link_options(rr95_native120_tests PRIVATE -Wl,--gc-sections)
+
+    rr95_add_unit_test(rr95_frame_limit_tests NAME frame_limit SOURCES tests/frame_limit.c src/features/frame_limit.c
+        LIBRARIES rr95_settings ARGS "${CMAKE_CURRENT_BINARY_DIR}/frame-limit.ini")
+    target_link_options(rr95_frame_limit_tests PRIVATE -Wl,--wrap=rr_settings_flush)
+
+    rr95_add_unit_test(rr95_save_slots_tests NAME save_slots SOURCES tests/save_slots.c src/features/save_slots.c
+        OPTIONS -Wall -Wextra -Werror -Wno-format-truncation ARGS "${CMAKE_CURRENT_BINARY_DIR}/save_slots"
+        "${RR95_COMPILER_VIEWS}/views")
+
+    rr95_add_unit_test(rr95_ps1_controls_tests NAME ps1_controls GAME_OBJECTS
+        SOURCES tests/ps1_controls.c src/features/ps1_controls.c src/app/display_strings.c src/shim/pad_map.c
+            ${RR95_PLAYSTATION_CONTROLS_TEST_SOURCES}
+        LIBRARIES rr95_settings rr95_port_core user32 gdi32 winmm
+        OPTIONS "SHELL:-include \"${PROJECT_SOURCE_DIR}/tests/ps1_controls_declarations.h\""
+        ARGS "${CMAKE_CURRENT_BINARY_DIR}/ps1-controls.ini")
+    set_source_files_properties(tests/ps1_controls.c src/features/ps1_controls.c PROPERTIES COMPILE_OPTIONS -Werror)
+    target_link_options(rr95_ps1_controls_tests PRIVATE -Wl,--gc-sections)
+
+    rr95_add_unit_test(rr95_vibration_tests NAME vibration GAME_OBJECTS
+        SOURCES tests/vibration.c src/features/vibration.c src/app/display_strings.c
+            ${RR95_VIBRATION_INPUT_TEST_SOURCES}
+        LIBRARIES rr95_settings rr95_port_core user32 gdi32 OPTIONS -Werror -Wno-cast-function-type
+        ARGS "${CMAKE_CURRENT_BINARY_DIR}/vibration.ini")
+    target_link_options(rr95_vibration_tests PRIVATE -Wl,--gc-sections -Wl,--wrap=rr_settings_flush)
+
+    rr95_add_unit_test(rr95_taunt_tests NAME taunt GAME_OBJECTS
+        SOURCES tests/taunt.c src/features/taunt.c src/app/display_strings.c src/shim/pad_map.c src/shim/input_source.c
+            ${RR95_TAUNT_TEST_SOURCES}
+        LIBRARIES rr95_settings user32 gdi32 ARGS "${CMAKE_CURRENT_BINARY_DIR}/taunt.ini")
+    set_source_files_properties(tests/taunt.c src/features/taunt.c PROPERTIES COMPILE_OPTIONS "-Werror;-Wno-cast-function-type")
+    target_link_options(rr95_taunt_tests PRIVATE -Wl,--gc-sections -Wl,--wrap=rr_settings_flush)
+
+    rr95_add_unit_test(rr95_vibration_sdl_tests NAME vibration_sdl
+        SOURCES tests/vibration_sdl.c LIBRARIES rr95_sdl3_backend SDL3::SDL3)
+    target_link_options(rr95_vibration_sdl_tests PRIVATE -Wl,--wrap=SDL_GetGamepads)
+
+    rr95_add_unit_test(rr95_race_pause_tests NAME race_pause GAME_OBJECTS
+        SOURCES tests/race_pause_controls.c src/features/race_pause_controls.c src/compat/pad_controls.c
+            src/compat/race_close.c ${RR95_RACE_PAUSE_TEST_SOURCES}
+        LIBRARIES rr95_settings rr95_port_core user32 gdi32 winmm ARGS "${CMAKE_CURRENT_BINARY_DIR}/race-pause.ini")
+    target_link_options(rr95_race_pause_tests PRIVATE -Wl,--gc-sections)
+    set_source_files_properties(tests/race_pause_controls.c src/features/race_pause_controls.c PROPERTIES COMPILE_OPTIONS -Werror)
+
+    rr95_add_unit_test(rr95_symmetric_steering_tests NAME symmetric_steering GAME_OBJECTS
+        SOURCES tests/symmetric_steering.c src/features/symmetric_steering.c src/shim/pad_map.c
+            ${RR95_SYMMETRIC_STEERING_TEST_SOURCES}
+        LIBRARIES rr95_settings user32 gdi32 winmm ARGS "${CMAKE_CURRENT_BINARY_DIR}/symmetric-steering.ini")
+    set_source_files_properties(tests/symmetric_steering.c src/features/symmetric_steering.c PROPERTIES COMPILE_OPTIONS -Werror)
+    target_include_directories(rr95_symmetric_steering_tests PRIVATE "${PROJECT_SOURCE_DIR}/include")
+    target_link_options(rr95_symmetric_steering_tests PRIVATE -Wl,--gc-sections)
+
+    rr95_add_unit_test(rr95_restroom_pictures_tests NAME restroom_pictures GAME_OBJECTS
+        SOURCES tests/restroom_pictures.c src/features/restroom_pictures.c ${RR95_RESTROOM_PICTURES_TEST_SOURCES}
+        LIBRARIES rr95_settings rr95_port_core user32 gdi32 winmm ARGS "${CMAKE_CURRENT_BINARY_DIR}/restroom-pictures")
+    set_source_files_properties(tests/restroom_pictures.c src/features/restroom_pictures.c PROPERTIES COMPILE_OPTIONS -Werror)
+    target_include_directories(rr95_restroom_pictures_tests PRIVATE "${PROJECT_SOURCE_DIR}/include")
+    target_link_options(rr95_restroom_pictures_tests PRIVATE -Wl,--gc-sections)
+
+    rr95_add_unit_test(rr95_sound_mix_tests NAME sound_mix GAME_OBJECTS
+        SOURCES tests/sound_mix.c src/features/sound_mix.c ${RR95_SOUND_MIX_TEST_SOURCES}
+        LIBRARIES rr95_settings user32 gdi32 winmm ARGS "${CMAKE_CURRENT_BINARY_DIR}/sound-mix.ini")
+    set_source_files_properties(tests/sound_mix.c src/features/sound_mix.c PROPERTIES COMPILE_OPTIONS -Werror)
+    target_link_options(rr95_sound_mix_tests PRIVATE -Wl,--gc-sections)
+
+    rr95_add_unit_test(rr95_menu_navigation_tests NAME menu_navigation
+        SOURCES tests/menu_navigation.c src/features/menu_navigation.c
+        LIBRARIES rr95_settings ARGS "${CMAKE_CURRENT_BINARY_DIR}/menu-navigation.ini")
+    target_include_directories(rr95_menu_navigation_tests PRIVATE "${RR95_GAME_DIR}")
+
+    rr95_add_unit_test(rr95_panel_input_tests NAME panel_input
+        SOURCES tests/panel_input.c src/features/panel_input.c src/features/menu_navigation.c
+        LIBRARIES rr95_settings ARGS "${CMAKE_CURRENT_BINARY_DIR}/panel-input.ini")
+    target_include_directories(rr95_panel_input_tests PRIVATE "${RR95_GAME_DIR}")
+
+    rr95_add_unit_test(rr95_background_audio_tests NAME background_audio
+        SOURCES tests/background_audio.c src/features/background_audio.c src/features/fast_midi_changes.c src/shim/shim_midi.c src/shim/shim_window.c
+        LIBRARIES rr95_port_core rr95_settings SDL3::SDL3 OPTIONS -Wall -Wextra -Werror -Wno-cast-function-type
+        ARGS "${CMAKE_CURRENT_BINARY_DIR}/background-audio.ini")
+    target_link_options(rr95_background_audio_tests PRIVATE -Wl,--gc-sections)
+
+    rr95_add_unit_test(rr95_music_silence_tests NAME music_silence SOURCES tests/music_silence.c src/features/skip_music_silence.c
+        LIBRARIES rr95_music_codecs rr95_settings ARGS "${CMAKE_CURRENT_BINARY_DIR}/music-silence-test.ini")
+    rr95_add_unit_test(rr95_background_play_tests NAME background_play
+        SOURCES tests/background_play.c src/features/background_play.c src/features/background_audio.c
+        LIBRARIES rr95_settings ARGS "${CMAKE_CURRENT_BINARY_DIR}/background-play.ini")
+    target_include_directories(rr95_background_play_tests PRIVATE "${RR95_GAME_DIR}")
+
+    rr95_add_unit_test(rr95_rrm_tests NAME rrm_format SOURCES tests/rrm.c LIBRARIES rr95_music_codecs)
+    add_test(NAME rrm_converter COMMAND "${Python3_EXECUTABLE}"
+        "${PROJECT_SOURCE_DIR}/tests/test_rrm_converter.py" "$<TARGET_FILE:rrm_convert>" -v)
+
+    rr95_add_unit_test(rr95_hq_music_tests NAME hq_music GAME_OBJECTS
+        SOURCES tests/hq_music.c src/features/hq_music.c src/features/skip_music_silence.c src/shim/shim_mmio.c ${RR95_HQ_MUSIC_TEST_SOURCES}
+        LIBRARIES rr95_music_codecs rr95_port_core rr95_settings winmm user32 ARGS "${CMAKE_CURRENT_BINARY_DIR}/hq-music")
+    set_source_files_properties(tests/hq_music.c src/features/hq_music.c src/shim/shim_mmio.c PROPERTIES COMPILE_OPTIONS -Werror)
+    target_link_options(rr95_hq_music_tests PRIVATE -Wl,--gc-sections)
+
+    rr95_add_unit_test(rr95_hq_effects_tests NAME hq_effects GAME_OBJECTS
+        SOURCES tests/hq_effects.c src/features/hq_effects.c ${RR95_HQ_EFFECTS_TEST_SOURCES}
+        LIBRARIES rr95_port_core rr95_settings winmm ARGS "${CMAKE_CURRENT_BINARY_DIR}/hq-effects")
+    set_source_files_properties(tests/hq_effects.c src/features/hq_effects.c PROPERTIES COMPILE_OPTIONS -Werror)
+    target_link_options(rr95_hq_effects_tests PRIVATE -Wl,--gc-sections)
+
+    rr95_add_unit_test(rr95_jessie_audio_tests NAME jessie_video_audio
+        SOURCES tests/jessie_video_audio.c src/features/jessie_video_audio.c
+        LIBRARIES rr95_settings ARGS "${CMAKE_CURRENT_BINARY_DIR}/jessie-audio")
+
+    rr95_add_unit_test(rr95_ps1_engine_tests NAME ps1_engines SOURCES tests/ps1_engines.c
+        LIBRARIES rr95_settings rr95_port_core ARGS "${CMAKE_CURRENT_BINARY_DIR}/ps1-engines")
+    target_include_directories(rr95_ps1_engine_tests PRIVATE "${RR95_GAME_DIR}")
+
+    rr95_add_unit_test(rr95_rev_at_start_tests NAME rev_at_start GAME_OBJECTS
+        SOURCES tests/rev_at_start.c src/features/rev_at_start.c ${RR95_REV_AT_START_TEST_SOURCES}
+        LIBRARIES rr95_settings ARGS "${CMAKE_CURRENT_BINARY_DIR}/rev-at-start.ini")
+    set_source_files_properties(tests/rev_at_start.c src/features/rev_at_start.c PROPERTIES COMPILE_OPTIONS -Werror)
+    target_link_options(rr95_rev_at_start_tests PRIVATE -Wl,--gc-sections)
+
+    rr95_add_unit_test(rr95_siren_3do_tests NAME siren_3do GAME_OBJECTS
+        SOURCES tests/siren_3do.c ${RR95_COP_SIREN_TEST_SOURCES}
+        LIBRARIES rr95_settings rr95_port_core ARGS "${CMAKE_CURRENT_BINARY_DIR}/siren-3do")
+    set_source_files_properties(tests/siren_3do.c PROPERTIES COMPILE_OPTIONS -Werror)
+    target_link_options(rr95_siren_3do_tests PRIVATE -Wl,--gc-sections)
+
+    rr95_add_unit_test(rr95_ps1_music_tests NAME ps1_music SOURCES tests/ps1_music.c src/features/ps1_music.c
+        LIBRARIES rr95_settings rr95_port_core)
+    add_test(NAME ps1_music_extractor COMMAND "${Python3_EXECUTABLE}" -m unittest discover
+        -s "${PROJECT_SOURCE_DIR}/tests" -p test_ps1_music_extractor.py -v)
+
+    rr95_add_unit_test(rr95_cd_player_tests NAME cd_player SOURCES tests/cd_player.c src/features/cd_player_logic.c
+        LIBRARIES rr95_settings ARGS "${CMAKE_CURRENT_BINARY_DIR}/cd-player.ini")
+
+    rr95_add_unit_test(rr95_race_music_tests NAME race_music GAME_OBJECTS
+        SOURCES tests/race_music.c src/features/race_music.c src/features/ps1_music.c src/features/skip_music_silence.c ${RR95_RACE_MUSIC_TEST_SOURCES}
+        LIBRARIES rr95_port_core rr95_settings user32 OPTIONS -Wno-cast-function-type
+        ARGS "${CMAKE_CURRENT_BINARY_DIR}/race-music")
+    set_source_files_properties(tests/race_music.c src/features/race_music.c src/features/ps1_music.c PROPERTIES COMPILE_OPTIONS -Werror)
+    target_include_directories(rr95_race_music_tests PRIVATE "${RR95_GAME_DIR}")
+
+    add_executable(rr95_mp4_fixture tests/mp4_fixture.c)
+    target_link_libraries(rr95_mp4_fixture PRIVATE mfplat mfreadwrite mfuuid ole32)
+    target_compile_options(rr95_mp4_fixture PRIVATE -Wall -Wextra -Werror)
+    rr95_configure_executable(rr95_mp4_fixture)
+    set(RR95_MP4_FIXTURE "${CMAKE_CURRENT_BINARY_DIR}/mp4-fixture.mp4")
+    set(RR95_MP4_WIDE_FIXTURE "${CMAKE_CURRENT_BINARY_DIR}/mp4-sidebars.mp4")
+    add_custom_command(OUTPUT "${RR95_MP4_FIXTURE}" "${RR95_MP4_WIDE_FIXTURE}"
+        COMMAND "$<TARGET_FILE:rr95_mp4_fixture>" "${RR95_MP4_FIXTURE}"
+        COMMAND "$<TARGET_FILE:rr95_mp4_fixture>" "${RR95_MP4_WIDE_FIXTURE}" --sidebars
+        DEPENDS rr95_mp4_fixture VERBATIM)
+    add_custom_target(rr95_mp4_fixture_data DEPENDS "${RR95_MP4_FIXTURE}" "${RR95_MP4_WIDE_FIXTURE}")
+    rr95_add_unit_test(rr95_mp4_tests NAME mp4 SOURCES tests/mp4.c LIBRARIES rr95_mp4 rr95_port_core
+        ARGS "${RR95_MP4_FIXTURE}" "${CMAKE_CURRENT_BINARY_DIR}")
+    add_dependencies(rr95_mp4_tests rr95_mp4_fixture_data)
+
+    rr95_add_unit_test(rr95_bike_colors_tests NAME bike_colors
+        SOURCES tests/bike_colors.c src/features/bike_colors.c src/features/bike_colors_saturn.c src/app/display_strings.c
+        LIBRARIES rr95_settings user32 ARGS "${CMAKE_CURRENT_BINARY_DIR}/bike-colors.ini")
+    rr95_add_unit_test(rr95_cop_frequency_tests NAME cop_frequency
+        SOURCES tests/cop_frequency.c src/features/cop_frequency.c src/app/display_strings.c
+        LIBRARIES rr95_settings user32 ARGS "${CMAKE_CURRENT_BINARY_DIR}/cop-frequency.ini"
+        "${RR95_COMPILER_VIEWS}/views")
+    rr95_add_unit_test(rr95_rider_colors_tests NAME rider_colors
+        SOURCES tests/rider_colors.c src/features/rider_colors.c src/features/rider_livery.c src/features/bike_colors.c
+            src/features/bike_colors_saturn.c src/features/save_slots.c src/app/display_strings.c
+        LIBRARIES rr95_port_core rr95_settings user32 OPTIONS -Wall -Wextra -Werror -Wno-format-truncation
+        ARGS "${CMAKE_CURRENT_BINARY_DIR}/rider-colors-test")
+    rr95_add_unit_test(rr95_rider_colors_screen_tests NAME rider_colors_screen GAME_OBJECTS
+        SOURCES tests/rider_colors_screen.c src/features/rider_livery.c LIBRARIES rr95_api user32 gdi32
+        OPTIONS -Wall -Wextra -Werror)
+    set_source_files_properties(tests/rider_colors_screen.c PROPERTIES COMPILE_OPTIONS "-fwhole-program;-O2")
+    rr95_add_unit_test(rr95_achievements_tests NAME achievements
+        SOURCES tests/achievements.c src/features/achievements.c
+        LIBRARIES rr95_settings user32 ARGS "${CMAKE_CURRENT_BINARY_DIR}/achievements-test"
+        "${RR95_COMPILER_VIEWS}/views")
+    rr95_add_unit_test(rr95_cop_aggression_tests NAME cop_aggression
+        SOURCES tests/cop_aggression.c src/features/cop_aggression.c src/app/display_strings.c
+        LIBRARIES rr95_settings user32 ARGS "${CMAKE_CURRENT_BINARY_DIR}/cop-aggression.ini"
+        "${RR95_COMPILER_VIEWS}/views")
+    rr95_add_unit_test(rr95_rider_aggression_tests NAME rider_aggression GAME_OBJECTS
+        SOURCES tests/rider_aggression.c src/features/rider_aggression.c src/features/rider_aggression_race.c
+            src/features/cop_aggression.c src/features/cop_aggression_race.c
+            src/app/display_strings.c ${RR95_RIDER_AGGRESSION_TEST_SOURCES}
+        LIBRARIES rr95_settings user32 gdi32
+        OPTIONS "SHELL:-include \"${PROJECT_SOURCE_DIR}/tests/ps1_controls_declarations.h\""
+        ARGS "${CMAKE_CURRENT_BINARY_DIR}/rider-aggression.ini"
+        "${RR95_COMPILER_VIEWS}/views")
+    set_source_files_properties(tests/rider_aggression.c src/features/rider_aggression.c
+        src/features/rider_aggression_race.c PROPERTIES COMPILE_OPTIONS -Werror)
+    target_link_options(rr95_rider_aggression_tests PRIVATE -Wl,--gc-sections)
+    rr95_add_unit_test(rr95_lan_adapter_tests NAME lan_adapter SOURCES tests/lan_adapter.c src/features/lan_adapter.c
+        LIBRARIES rr95_settings ws2_32 iphlpapi ARGS "${CMAKE_CURRENT_BINARY_DIR}/lan-adapter.ini")
+    rr95_add_unit_test(rr95_lan_lobby_tests NAME lan_lobby SOURCES tests/lan_lobby.c src/features/lan_lobby.c)
+
+    rr95_add_unit_test(rr95_clouds_tests NAME clouds SOURCES tests/clouds.c src/features/clouds.c
+        LIBRARIES rr95_settings user32 ARGS "${CMAKE_CURRENT_BINARY_DIR}/clouds-test")
+    add_test(NAME clouds_3do_extract COMMAND "${Python3_EXECUTABLE}" -m unittest discover
+        -s tests -p test_clouds3do.py -v)
+    set_tests_properties(clouds_3do_extract PROPERTIES WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}")
+
+    rr95_add_unit_test(rr95_opponents_tests NAME opponents SOURCES tests/opponents.c src/features/opponents.c
+        LIBRARIES rr95_port_core rr95_settings ARGS "${CMAKE_CURRENT_BINARY_DIR}/opponents.ini")
+    rr95_add_unit_test(rr95_rider_names_tests NAME rider_names SOURCES tests/rider_names.c src/features/rider_names.c
+        ARGS "${CMAKE_CURRENT_BINARY_DIR}/rider-names" "${PROJECT_SOURCE_DIR}/assets/rr95data/NAMES.TXT")
+    rr95_add_unit_test(rr95_rider_paint_tests NAME rider_paint
+        SOURCES tests/rider_paint.c src/features/rider_paint.c src/features/rider_livery.c)
+    rr95_add_unit_test(rr95_build_info_tests NAME build_info SOURCES tests/build_info.c src/features/build_info.c src/app/display_strings.c
+        ARGS "${CMAKE_CURRENT_BINARY_DIR}/build-info")
+    target_include_directories(rr95_build_info_tests PRIVATE "${RR95_GENERATED_DIR}")
+    add_dependencies(rr95_build_info_tests rr95_build_info)
+    rr95_add_unit_test(rr95_sdl_backend_test NAME sdl3_backend SOURCES tests/sdl_backend.c
+        LIBRARIES rr95_sdl3_backend SDL3::SDL3 ARGS "${CMAKE_CURRENT_BINARY_DIR}/sdl_backend")
+
+    rr95_add_unit_test(rr95_ddraw_shim_test NAME ddraw_shim SOURCES tests/ddraw_shim.c src/shim/shim_ddraw.c
+        LIBRARIES rr95_sdl3_backend SDL3::SDL3 gdi32 OPTIONS -Wall -Wextra -Werror -Wno-cast-function-type
+        ARGS "${CMAKE_CURRENT_BINARY_DIR}/ddraw_shim")
+    target_compile_definitions(rr95_ddraw_shim_test PRIVATE WIN32 _WINDOWS CINTERFACE COBJMACROS DIRECTDRAW_VERSION=0x0300)
+
+    rr95_add_unit_test(rr95_sync_shim_test NAME sync_shim SOURCES tests/sync_shim.c src/shim/shim_sync.c
+        LIBRARIES rr95_api OPTIONS -Wall -Wextra -Werror -Wno-cast-function-type)
+
+    rr95_add_unit_test(rr95_menu_compositing_tests NAME menu_compositing
+        SOURCES tests/menu_compositing.c src/shim/shim_ddraw.c src/features/widescreen.c src/features/race_resolution.c src/features/feature_files.c
+            src/features/sharp_text.c src/features/full_color_pictures.c $<TARGET_OBJECTS:rr95_jpeg_objects>
+            src/features/full_color_sky.c src/features/race_picture.c
+        LIBRARIES rr95_sdl3_backend rr95_settings SDL3::SDL3 gdi32 user32
+        OPTIONS -Wall -Wextra -Werror -Wno-cast-function-type ARGS "${CMAKE_CURRENT_BINARY_DIR}/menu-compositing")
+    target_include_directories(rr95_menu_compositing_tests PRIVATE "${RR95_GAME_DIR}")
+    target_compile_definitions(rr95_menu_compositing_tests PRIVATE
+        WIN32 _WINDOWS CINTERFACE COBJMACROS DIRECTDRAW_VERSION=0x0300)
+
+    rr95_add_unit_test(rr95_joystick_shim_test NAME joystick_shim SOURCES tests/joystick_shim.c src/shim/shim_joystick.c
+        LIBRARIES rr95_sdl3_backend rr95_port_core SDL3::SDL3 OPTIONS -Wall -Wextra -Werror -Wno-cast-function-type)
+    target_compile_definitions(rr95_joystick_shim_test PRIVATE WIN32 _WINDOWS)
+
+    rr95_add_unit_test(rr95_mci_shim_test NAME mci_shim
+        SOURCES tests/mci_shim.c src/shim/shim_mci.c src/features/anniversary_videos.c
+            src/features/jessie_video_audio.c src/features/showroom_videos.c
+        LIBRARIES rr95_sdl3_backend rr95_port_core rr95_mp4 rr95_music_codecs SDL3::SDL3
+        OPTIONS -Wall -Wextra -Werror -Wno-cast-function-type
+        ARGS "${CMAKE_CURRENT_BINARY_DIR}/mci_shim" "${RR95_MP4_FIXTURE}" "${RR95_MP4_WIDE_FIXTURE}")
+    target_compile_definitions(rr95_mci_shim_test PRIVATE WIN32 _WINDOWS)
+    target_link_options(rr95_mci_shim_test PRIVATE -Wl,--wrap=rr_mp4_decode_at
+        -Wl,--wrap=rr95_jessie_audio_ready -Wl,--wrap=rr95_jessie_audio_wait)
+    add_dependencies(rr95_mci_shim_test rr95_mp4_fixture_data)
+
+    add_test(NAME shim_imports COMMAND "${Python3_EXECUTABLE}"
+        "${PROJECT_SOURCE_DIR}/tests/check_shim_imports.py"
+        --exe "$<TARGET_FILE:rr95>" --objdump "${RR95_MINGW_ROOT}/bin/objdump.exe")
+
+    rr95_add_unit_test(rr95_cpp_runtime NAME cpp_runtime SOURCES tests/cpp_runtime.cpp
+        OPTIONS -Wall -Wextra -Wpedantic -Werror)
+
+    add_test(NAME postcard_tools COMMAND "${Python3_EXECUTABLE}" -m unittest discover
+        -s tests -p test_postcards.py -v)
+    add_test(NAME import_safety COMMAND "${Python3_EXECUTABLE}" -m unittest discover
+        -s tests -p test_import_source.py -v)
+    add_test(NAME compiler_views COMMAND "${Python3_EXECUTABLE}" -m unittest discover
+        -s tests -p test_prepare_game_sources.py -v)
+    add_test(NAME fork_assembly_provenance COMMAND "${Python3_EXECUTABLE}" -m unittest discover
+        -s tests -p test_fork_assembly.py -v)
+    add_test(NAME settings_doc COMMAND "${Python3_EXECUTABLE}"
+        "${PROJECT_SOURCE_DIR}/scripts/check_settings_doc.py")
+    set_tests_properties(postcard_tools import_safety compiler_views fork_assembly_provenance PROPERTIES
+        WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}")
+
+    get_property(unit_tests GLOBAL PROPERTY RR95_UNIT_TESTS)
+    list(TRANSFORM unit_tests REPLACE "^(.+)$" "$<TARGET_FILE_NAME:\\1>")
+    add_test(NAME runtime_package COMMAND "${Python3_EXECUTABLE}"
+        "${PROJECT_SOURCE_DIR}/tests/check_runtime_dependencies.py"
+        --bin "$<TARGET_FILE_DIR:rr95_cpp_runtime>" --objdump "${RR95_MINGW_ROOT}/bin/objdump.exe"
+        --language-fixtures "${CMAKE_CURRENT_BINARY_DIR}/language-fixtures"
+        --mp4-fixture "${RR95_MP4_FIXTURE}"
+        --mp4-wide-fixture "${RR95_MP4_WIDE_FIXTURE}"
+        --executables ${unit_tests})
+    set_tests_properties(runtime_package PROPERTIES TIMEOUT 180
+        DEPENDS "contracts;sdl3_runtime;compiler_behavior;cpp_runtime;jpeg_compat;port_units;audio_units;game_folder;pad_units;video_units")
+endif()

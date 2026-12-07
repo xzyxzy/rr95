@@ -1,0 +1,26 @@
+set(commit "unknown")
+if(GIT_EXECUTABLE)
+    execute_process(COMMAND "${GIT_EXECUTABLE}" -C "${SOURCE_DIR}" rev-parse --short=7 HEAD
+        OUTPUT_VARIABLE head RESULT_VARIABLE head_result OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+    if(head_result EQUAL 0 AND head)
+        set(commit "${head}")
+        execute_process(COMMAND "${GIT_EXECUTABLE}" -C "${SOURCE_DIR}" status --porcelain --untracked-files=no
+            OUTPUT_VARIABLE changes RESULT_VARIABLE status_result ERROR_QUIET)
+        if(status_result EQUAL 0 AND NOT changes STREQUAL "")
+            string(APPEND commit "-dirty")
+        endif()
+    endif()
+endif()
+
+string(TIMESTAMP day "%d")
+string(REGEX REPLACE "^0" "" day "${day}")
+string(TIMESTAMP rest "%b %Y %H:%M")
+
+set(content "#define RR95_VERSION \"${VERSION}\"\n#define RR95_COMMIT \"${commit}\"\n#define RR95_BUILT \"${day} ${rest}\"\n")
+set(previous "")
+if(EXISTS "${OUTPUT}")
+    file(READ "${OUTPUT}" previous)
+endif()
+if(NOT previous STREQUAL content)
+    file(WRITE "${OUTPUT}" "${content}")
+endif()

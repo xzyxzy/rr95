@@ -1,0 +1,11 @@
+// LINK 3.00 accepts one .res input; keep every resource in this bundle.
+// The include order is the order of retail's resource data.
+#include "VERSION.RC"
+#include "MIXER.RC"
+#include "ROSTER.RC"
+#include "TAPI.RC"
+#include "MESSAGE.RC"
+#include "DIALUP.RC"
+#include "HOSTENTRY.RC"
+102 ICON "ROADRASH.ICO"
+#include "STRINGS.RC"

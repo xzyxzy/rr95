@@ -1,0 +1,8 @@
+/.tools/
+/build*/
+/CMakeUserPresets.json
+/rr95.ini
+/rr95.ini.tmp
+__pycache__/
+*.pyc
+/tools/artcompare/out/

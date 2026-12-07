@@ -1,0 +1,3 @@
+LIBRARY AWEMAN32.dll
+EXPORTS
+    AweManager@16 @2 NONAME

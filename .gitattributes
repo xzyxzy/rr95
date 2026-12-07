@@ -1,0 +1,5 @@
+# Match upstream: LF in Git, CRLF in the source archive and working tree.
+src/game/** text eol=crlf
+src/game/**/*.[iI][cC][oO] binary
+third_party/dr_mp3/dr_mp3.h -text
+/LICENSE text eol=lf

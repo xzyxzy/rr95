@@ -1,0 +1,71 @@
+name: Draft Windows release
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: write
+
+concurrency: rr95-windows-release
+
+jobs:
+  release:
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: '3.12'
+
+      - name: Set up build tools
+        run: python scripts/setup_tools.py
+      - name: Enable Media Foundation for the video tests
+        shell: powershell
+        run: |
+          $feature = Install-WindowsFeature -Name Server-Media-Foundation
+          if (-not $feature.Success) { throw 'Could not enable Windows Media Foundation' }
+      - name: Build and test rr95
+        run: python scripts/build.py --config Release
+      - name: Test the packager
+        run: python -m unittest discover -s tests -p test_package_release.py -v
+
+      - name: Check the release tag against the build
+        run: |
+          version=$(python -c 'from scripts.package_release import build_version; print(build_version(), end="")')
+          tag="v$version"
+          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" != "$tag" ]]; then
+            printf 'The build needs tag %s, not %s.\n' "$tag" "$GITHUB_REF_NAME" >&2
+            exit 1
+          fi
+          if git show-ref --verify --quiet "refs/tags/$tag" && [[ "$(git rev-parse "refs/tags/$tag^{commit}")" != "$(git rev-parse HEAD)" ]]; then
+            printf 'Tag %s already points to a different commit.\n' "$tag" >&2
+            exit 1
+          fi
+          printf 'VERSION=%s\n' "$version" >> "$GITHUB_ENV"
+
+      - name: Download the Full data pack
+        env:
+          DATA_URL: ${{ secrets.DATA_URL || vars.DATA_URL }}
+        run: |
+          : "${DATA_URL:?Set the DATA_URL repository variable to the direct ZIP download}"
+          curl --fail --location --silent --show-error --retry 3 --proto '=https' --proto-redir '=https' \
+            --output "$RUNNER_TEMP/rr95data.zip" -- "$DATA_URL"
+      - name: Package Lite and Full
+        run: python scripts/package_release.py "$RUNNER_TEMP/rr95data.zip"
+
+      - name: Attach both ZIPs to a new draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          prefix="build/release-packages/rr95-$VERSION-win32"
+          gh release create "v$VERSION" "$prefix-lite.zip" "$prefix-full.zip" \
+            --repo "$GITHUB_REPOSITORY" --target "$(git rev-parse HEAD)" --draft --title "rr95 $VERSION" \
+            --notes 'Download Lite for the minimum install, or Full for the same build with optional art, audio and video. Both require your own copy of Road Rash.'
