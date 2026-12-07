@@ -1,7 +1,15 @@
 # rr95.ini settings
 
-rr95 creates `rr95.ini` beside `rr95.exe` on first run. If the executable is inside your Road Rash
-game folder, look in `%APPDATA%\rr95\rr95.ini` instead. Use `--settings <file>` to choose another file.
+rr95 prefers a writable `rr95.ini` beside `rr95.exe`. If it cannot save or create that file, it
+uses `rr95\rr95.ini` under your Windows Documents folder (including a redirected Documents
+folder). An existing writable Documents INI is preferred over a missing or unwritable portable
+INI. If there is no Documents INI yet, rr95 carries over the settings it can read from the
+portable file without changing it.
+
+If the executable is inside your original Road Rash game folder, rr95 uses the Documents location
+without trying to write beside the EXE. An explicit `--settings <file>` is not redirected. If no
+allowed settings path can be saved, rr95 shows the failing path and error. New saves and
+achievements are stored beside the active INI; existing saves are not moved.
 
 Close the game before editing the file. You can also change most settings in the menus;
 the last column shows where. Open **Options** from the **Restroom**.

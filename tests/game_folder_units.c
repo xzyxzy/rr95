@@ -390,21 +390,28 @@ static void test_lookup_order(void)
 
 static void test_settings_paths(void)
 {
-    char path[MAX_PATH];
+    RRSettingsPaths paths;
     make_folder(at("exe_plain"));
     make_game("exe_game");
-    make_folder(at("appdata"));
-    CHECK(rr95_choose_settings_path(at("exe_plain"), NULL, at("appdata"), path, sizeof path));
-    CHECK(!_stricmp(path, at("exe_plain\\rr95.ini")));
-    CHECK(rr95_choose_settings_path(at("exe_game"), NULL, at("appdata"), path, sizeof path));
-    CHECK(!_stricmp(path, at("appdata\\rr95\\rr95.ini")));
-    CHECK(!rr95_choose_settings_path(at("exe_game"), NULL, NULL, path, sizeof path));
+    make_folder(at("documents"));
+    CHECK(rr95_choose_settings_paths(at("exe_plain"), NULL, NULL, &paths));
+    CHECK(!_stricmp(paths.primary, at("exe_plain\\rr95.ini")) && !paths.fallback[0]);
+    CHECK(rr95_choose_settings_paths(at("exe_game"), NULL, at("documents"), &paths));
+    CHECK(!_stricmp(paths.primary, at("documents\\rr95\\rr95.ini")) && !paths.fallback[0]);
+    CHECK(!rr95_choose_settings_paths(at("exe_game"), NULL, NULL, &paths));
     make_folder(at("exe_game\\tools"));
-    CHECK(rr95_choose_settings_path(at("exe_game\\tools"), at("exe_game"), at("appdata"), path, sizeof path));
-    CHECK(!_stricmp(path, at("appdata\\rr95\\rr95.ini")));
-    CHECK(rr95_choose_settings_path(at("exe_plain"), at("exe_game"), at("appdata"), path, sizeof path));
-    CHECK(!_stricmp(path, at("exe_plain\\rr95.ini")));
-    CHECK(!rr95_choose_settings_path(at("exe_game"), at("appdata"), at("appdata"), path, sizeof path));
+    CHECK(rr95_choose_settings_paths(at("exe_game\\tools"), at("exe_game"), at("documents"), &paths));
+    CHECK(!_stricmp(paths.primary, at("documents\\rr95\\rr95.ini")) && !paths.fallback[0]);
+    CHECK(rr95_choose_settings_paths(at("exe_plain"), at("exe_game"), at("documents"), &paths));
+    CHECK(!_stricmp(paths.primary, at("exe_plain\\rr95.ini")) && !_stricmp(paths.fallback, at("documents\\rr95\\rr95.ini")));
+    CHECK(!rr95_choose_settings_paths(at("exe_game"), NULL, at("exe_game"), &paths));
+    CHECK(!rr95_choose_settings_paths(at("exe_game\\tools"), at("exe_game"), at("exe_game"), &paths));
+    CHECK(rr95_choose_settings_paths(at("exe_game"), at("exe_game"), at("documents"), &paths));
+    RRStartupSettings result;
+    CHECK(rr95_prepare_startup_settings(paths.primary, paths.fallback, at("exe_game"), true, &result) == RR_OK);
+    CHECK(result.store && result.path == paths.primary);
+    rr_settings_discard(result.store);
+    CHECK(GetFileAttributesA(at("exe_game\\rr95.ini")) == INVALID_FILE_ATTRIBUTES);
 
     const char *ini = at("saved.ini");
     char folder[MAX_PATH];
@@ -444,28 +451,187 @@ static void test_remembered_folder(void)
     make_game("remember\\game");
     make_folder(at("remember\\game\\rr95"));
     make_folder(at("remember\\portable"));
-    make_folder(at("remember\\appdata"));
+    make_folder(at("remember\\documents"));
     const char *inside = at("remember\\game\\rr95");
     const char *portable = at("remember\\portable");
-    const char *app_data = at("remember\\appdata");
-    CHECK(!rr95_read_remembered_game_folder(inside, app_data, folder, sizeof folder));
+    const char *documents = at("remember\\documents");
+    CHECK(!rr95_read_remembered_game_folder(inside, documents, folder, sizeof folder));
     CHECK(folder[0] == 0);
-    write_saved(at("remember\\appdata\\rr95\\rr95.ini"), at("remember\\game"));
-    CHECK(rr95_read_remembered_game_folder(inside, app_data, folder, sizeof folder));
+    write_saved(at("remember\\documents\\rr95\\rr95.ini"), at("remember\\game"));
+    CHECK(rr95_read_remembered_game_folder(inside, documents, folder, sizeof folder));
     CHECK(!_stricmp(folder, at("remember\\game")));
-    CHECK(!rr95_read_remembered_game_folder(portable, app_data, folder, sizeof folder));
-    CHECK(folder[0] == 0);
-    write_saved(at("remember\\portable\\rr95.ini"), at("remember\\game"));
-    CHECK(rr95_read_remembered_game_folder(portable, app_data, folder, sizeof folder));
+    CHECK(rr95_read_remembered_game_folder(portable, documents, folder, sizeof folder));
     CHECK(!_stricmp(folder, at("remember\\game")));
-    write_saved(at("remember\\game\\rr95\\rr95.ini"), at("remember\\portable"));
-    CHECK(rr95_read_remembered_game_folder(inside, app_data, folder, sizeof folder));
-    CHECK(!_stricmp(folder, at("remember\\portable")));
-    CHECK(DeleteFileA(at("remember\\game\\rr95\\rr95.ini")));
-    CHECK(rr95_read_remembered_game_folder(at("remember\\game"), app_data, folder, sizeof folder));
+    write_saved(at("remember\\portable\\rr95.ini"), at("remember\\other-game"));
+    CHECK(rr95_read_remembered_game_folder(portable, documents, folder, sizeof folder));
+    CHECK(!_stricmp(folder, at("remember\\other-game")));
+    write_saved(at("remember\\game\\rr95.ini"), at("remember\\other-game"));
+    CHECK(rr95_read_remembered_game_folder(at("remember\\game"), documents, folder, sizeof folder));
     CHECK(!_stricmp(folder, at("remember\\game")));
     CHECK(!rr95_read_remembered_game_folder(inside, NULL, folder, sizeof folder));
-    CHECK(!rr95_read_remembered_game_folder(inside, app_data, folder, 4));
+    CHECK(!rr95_read_remembered_game_folder(inside, documents, folder, 4));
+}
+
+static void test_settings_startup(void)
+{
+    make_game("startup\\game");
+    make_folder(at("startup\\portable"));
+    make_folder(at("startup\\blocked\\rr95.ini.tmp"));
+    make_folder(at("startup\\documents"));
+    make_folder(at("startup\\blocked-documents\\rr95\\rr95.ini.tmp"));
+    const char *game = at("startup\\game");
+    const char *portable = at("startup\\portable");
+    const char *blocked = at("startup\\blocked");
+    const char *documents = at("startup\\documents");
+    const char *documents_ini = at("startup\\documents\\rr95\\rr95.ini");
+    RRSettingsPaths paths;
+    RRStartupSettings result;
+    char folder[MAX_PATH];
+
+    CHECK(rr95_choose_settings_paths(portable, game, documents, &paths));
+    CHECK(!_stricmp(paths.primary, at("startup\\portable\\rr95.ini")) && !_stricmp(paths.fallback, documents_ini));
+    CHECK(rr95_prepare_startup_settings(paths.primary, paths.fallback, game, true, &result) == RR_OK);
+    CHECK(result.store && result.path == paths.primary);
+    rr_settings_discard(result.store);
+    CHECK(rr95_read_saved_game_folder(paths.primary, folder, sizeof folder) && !_stricmp(folder, game));
+    CHECK(GetFileAttributesA(documents_ini) == INVALID_FILE_ATTRIBUTES);
+
+    CHECK(rr95_choose_settings_paths(blocked, game, documents, &paths));
+    CHECK(!_stricmp(paths.primary, at("startup\\blocked\\rr95.ini")) && !_stricmp(paths.fallback, documents_ini));
+    CHECK(rr95_prepare_startup_settings(paths.primary, paths.fallback, game, true, &result) == RR_OK);
+    CHECK(result.store && result.path == paths.fallback);
+    rr_settings_discard(result.store);
+    CHECK(GetFileAttributesA(paths.primary) == INVALID_FILE_ATTRIBUTES);
+    CHECK(rr95_read_saved_game_folder(documents_ini, folder, sizeof folder) && !_stricmp(folder, game));
+    CHECK(rr95_choose_settings_paths(blocked, game, documents, &paths));
+    CHECK(!_stricmp(paths.primary, documents_ini) && !paths.fallback[0]);
+    CHECK(rr95_read_remembered_game_folder(blocked, documents, folder, sizeof folder));
+    CHECK(!_stricmp(folder, game));
+
+    CHECK(rr95_choose_settings_paths(blocked, game, at("startup\\blocked-documents"), &paths));
+    CHECK(paths.fallback[0]);
+    CHECK(rr95_prepare_startup_settings(paths.primary, paths.fallback, game, true, &result) == RR_ERROR_IO);
+    CHECK(!result.store && result.write_failed && result.path == paths.fallback);
+    CHECK(strstr(result.error, "blocked-documents") && strstr(result.error, "rr95.ini.tmp"));
+
+    CHECK(rr95_choose_settings_paths(blocked, game, game, &paths));
+    CHECK(!paths.fallback[0]);
+    CHECK(rr95_prepare_startup_settings(paths.primary, paths.fallback, game, true, &result) == RR_ERROR_IO);
+    CHECK(!result.store && result.write_failed && result.path == paths.primary);
+    CHECK(GetFileAttributesA(at("startup\\game\\rr95")) == INVALID_FILE_ATTRIBUTES);
+
+    /* A caller supplying --settings must not be redirected even if its file is new. */
+    const char *explicit_ini = at("startup\\blocked\\rr95.ini");
+    CHECK(rr95_prepare_startup_settings(explicit_ini, documents_ini, game, false, &result) == RR_ERROR_IO);
+    CHECK(!result.store && result.write_failed && result.path == explicit_ini);
+    CHECK(GetFileAttributesA(explicit_ini) == INVALID_FILE_ATTRIBUTES);
+}
+
+static void check_file_text(const char *path, const char *expected)
+{
+    FILE *file = fopen(path, "rb");
+    CHECK(file != NULL);
+    if (!file) return;
+    char text[3 * MAX_PATH];
+    size_t size = fread(text, 1, sizeof text, file);
+    CHECK(!ferror(file) && size == strlen(expected) && !memcmp(text, expected, size));
+    fclose(file);
+}
+
+static void check_window_width(RRSettings *store, uint32_t expected)
+{
+    RRSettingsKey *key = NULL;
+    CHECK(rr_settings_open_key(store, RR95_GAME_KEY, false, &key) == RR_OK);
+    if (!key) return;
+    uint32_t width;
+    RRSettingType type;
+    size_t size = sizeof width;
+    CHECK(rr_settings_get(key, "RR95WindowWidth", &type, &width, &size) == RR_OK &&
+          type == RR_SETTING_UINT32 && size == sizeof width && width == expected);
+    rr_settings_close_key(key);
+}
+
+static void test_copy_blocked_portable_settings(void)
+{
+    make_folder(at("copy-profile\\documents"));
+    const char *exe = at("copy-profile\\exe");
+    const char *ini = at("copy-profile\\exe\\rr95.ini");
+    const char *documents = at("copy-profile\\documents");
+    const char *documents_ini = at("copy-profile\\documents\\rr95\\rr95.ini");
+    const char *game = at("startup\\game");
+    const char original[] = "[Display]\r\nwindow_width = 1024\r\n";
+    write_file(ini, original);
+    CHECK(SetFileAttributesA(ini, FILE_ATTRIBUTE_READONLY));
+    RRSettingsPaths paths;
+    CHECK(rr95_choose_settings_paths(exe, game, documents, &paths));
+    CHECK(!_stricmp(paths.primary, ini) && !_stricmp(paths.fallback, documents_ini));
+    RRStartupSettings result;
+    CHECK(rr95_prepare_startup_settings(paths.primary, paths.fallback, game, true, &result) == RR_OK);
+    CHECK(result.store && result.path == paths.fallback && !result.write_failed);
+    check_window_width(result.store, 1024);
+    RRSettingsKey *key = NULL;
+    CHECK(rr_settings_open_key(result.store, RR95_GAME_KEY, false, &key) == RR_OK);
+    if (key) {
+        const uint32_t width = 1440;
+        CHECK(rr_settings_set(key, "RR95WindowWidth", RR_SETTING_UINT32, &width, sizeof width) == RR_OK);
+        rr_settings_close_key(key);
+        CHECK(rr_settings_flush(result.store) == RR_OK);
+    }
+    rr_settings_discard(result.store);
+    RRSettings *saved = NULL;
+    CHECK(rr_settings_open(documents_ini, &saved) == RR_OK);
+    check_window_width(saved, 1440);
+    rr_settings_discard(saved);
+    check_file_text(ini, original);
+    CHECK(SetFileAttributesA(ini, FILE_ATTRIBUTE_NORMAL));
+}
+
+static void test_prefer_writable_settings(void)
+{
+    make_game("prefer-profile\\game");
+    make_game("prefer-profile\\documents-game");
+    const char *exe = at("prefer-profile\\exe");
+    const char *ini = at("prefer-profile\\exe\\rr95.ini");
+    const char *documents = at("prefer-profile\\documents");
+    const char *documents_ini = at("prefer-profile\\documents\\rr95\\rr95.ini");
+    const char *game = at("prefer-profile\\game");
+    const char *documents_game = at("prefer-profile\\documents-game");
+    char portable_text[3 * MAX_PATH], documents_text[3 * MAX_PATH];
+    const char format[] = "[Game files]\ndata_folder = %s\n[Display]\nwindow_width = %u\n";
+    snprintf(portable_text, sizeof portable_text, format, game, 1024u);
+    snprintf(documents_text, sizeof documents_text, format, documents_game, 1600u);
+    write_file(ini, portable_text);
+    write_file(documents_ini, documents_text);
+
+    /* A new-profile write cannot replace a Documents INI that appeared meanwhile. */
+    RRSettings *snapshot = NULL;
+    CHECK(rr_settings_open(ini, &snapshot) == RR_OK);
+    CHECK(rr_settings_save_as_new(snapshot, documents_ini) == RR_ERROR_STATE);
+    rr_settings_discard(snapshot);
+    check_file_text(documents_ini, documents_text);
+
+    RRSettingsPaths paths;
+    char folder[MAX_PATH];
+    CHECK(rr95_choose_settings_paths(exe, game, documents, &paths));
+    CHECK(!_stricmp(paths.primary, ini) && !_stricmp(paths.fallback, documents_ini));
+    CHECK(rr95_read_remembered_game_folder(exe, documents, folder, sizeof folder) && !_stricmp(folder, game));
+
+    /* Deny the write after selection so the actual save, not just the probe, must fall back. */
+    make_folder(at("prefer-profile\\exe\\rr95.ini.tmp"));
+    RRStartupSettings result;
+    CHECK(rr95_prepare_startup_settings(paths.primary, paths.fallback, documents_game, true, &result) == RR_OK);
+    CHECK(result.store && result.path == paths.fallback);
+    check_window_width(result.store, 1600);
+    rr_settings_discard(result.store);
+    check_file_text(ini, portable_text);
+
+    CHECK(rr95_choose_settings_paths(exe, documents_game, documents, &paths));
+    CHECK(!_stricmp(paths.primary, documents_ini) && !paths.fallback[0]);
+    CHECK(rr95_read_remembered_game_folder(exe, documents, folder, sizeof folder) && !_stricmp(folder, documents_game));
+    RRSettings *saved = NULL;
+    CHECK(rr_settings_open(documents_ini, &saved) == RR_OK);
+    check_window_width(saved, 1600);
+    rr_settings_discard(saved);
 }
 
 static void test_paths(void)
@@ -512,6 +678,9 @@ int main(int argc, char **argv)
     test_lookup_order();
     test_settings_paths();
     test_remembered_folder();
+    test_settings_startup();
+    test_copy_blocked_portable_settings();
+    test_prefer_writable_settings();
     test_paths();
     if (failures) {
         fprintf(stderr, "%d game folder checks failed\n", failures);

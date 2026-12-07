@@ -4,6 +4,8 @@
 #include <stdbool.h>
 #include <stddef.h>
 
+#include "rr95/settings.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -72,11 +74,26 @@ bool rr95_find_game_folder(const RRFolderRequest *request, const RRFolderSystem 
 
 bool rr95_read_saved_game_folder(const char *settings_path, char *out, size_t size);
 
-/* rr95.ini goes beside rr95.exe unless that folder holds game files; then it goes under app_data. */
-bool rr95_choose_settings_path(const char *exe_folder, const char *game_folder, const char *app_data,
-                               char *out, size_t size);
+typedef struct RRSettingsPaths {
+    char primary[RR95_PATH_MAX];
+    char fallback[RR95_PATH_MAX];
+} RRSettingsPaths;
 
-bool rr95_read_remembered_game_folder(const char *exe_folder, const char *app_data, char *out, size_t size);
+typedef struct RRStartupSettings {
+    RRSettings *store;
+    const char *path;
+    bool write_failed;
+    char error[RR95_PATH_MAX + 128];
+} RRStartupSettings;
+
+bool rr95_documents_folder(char out[RR95_PATH_MAX]);
+/* Only automatic portable settings can try an alternate Documents path. */
+bool rr95_choose_settings_paths(const char *exe_folder, const char *game_folder, const char *documents,
+                                RRSettingsPaths *paths);
+bool rr95_read_remembered_game_folder(const char *exe_folder, const char *documents, char *out, size_t size);
+/* On success the caller owns store; path points to the primary or fallback argument. */
+RRStatus rr95_prepare_startup_settings(const char *primary, const char *fallback, const char *game_folder,
+                                      bool create_parent, RRStartupSettings *result);
 
 /* Fills the registry, environment and drive lookups with the real ones. */
 void rr95_folder_system_native(RRFolderSystem *system);

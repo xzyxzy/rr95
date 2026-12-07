@@ -4,6 +4,7 @@
 
 #include <ctype.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <limits.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -12,6 +13,8 @@
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
+#include <io.h>
+#include <sys/stat.h>
 #include <windows.h>
 typedef CRITICAL_SECTION SettingsLock;
 #define LOCK_INIT(l) InitializeCriticalSection(l)
@@ -20,6 +23,7 @@ typedef CRITICAL_SECTION SettingsLock;
 #define UNLOCK(l) LeaveCriticalSection(l)
 #else
 #include <pthread.h>
+#include <unistd.h>
 typedef pthread_mutex_t SettingsLock;
 #define LOCK_INIT(l) pthread_mutex_init(l, NULL)
 #define LOCK_FREE(l) pthread_mutex_destroy(l)
@@ -1561,7 +1565,27 @@ static void build_document(RRSettings *store, Writer *writer)
     }
 }
 
-RRStatus rr_settings_write_file(const char *path, const void *data, size_t bytes, char *error, size_t error_bytes)
+static FILE *open_settings_temp(const char *path, bool replace)
+{
+    if (replace) return fopen(path, "wb");
+#ifdef _WIN32
+    int fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_BINARY, _S_IREAD | _S_IWRITE);
+#else
+    int fd = open(path, O_WRONLY | O_CREAT | O_EXCL, 0666);
+#endif
+    if (fd < 0) return NULL;
+    FILE *file = fdopen(fd, "wb");
+    if (!file) {
+        int error = errno;
+        close(fd);
+        remove(path);
+        errno = error;
+    }
+    return file;
+}
+
+static RRStatus write_file_at(const char *path, const void *data, size_t bytes, bool replace,
+                              char *error, size_t error_bytes)
 {
     if (error && error_bytes) error[0] = 0;
     if (!path || !*path || (bytes && !data)) return RR_ERROR_ARGUMENT;
@@ -1570,7 +1594,7 @@ RRStatus rr_settings_write_file(const char *path, const void *data, size_t bytes
     if (!temporary) return RR_ERROR_MEMORY;
     memcpy(temporary, path, length);
     memcpy(temporary + length, ".tmp", 5);
-    FILE *file = fopen(temporary, "wb");
+    FILE *file = open_settings_temp(temporary, replace);
     if (!file) {
         if (error && error_bytes) snprintf(error, error_bytes, "cannot write %s: %s", temporary, strerror(errno));
         free(temporary);
@@ -1579,32 +1603,51 @@ RRStatus rr_settings_write_file(const char *path, const void *data, size_t bytes
     bool ok = !bytes || fwrite(data, 1, bytes, file) == bytes;
     ok = fflush(file) == 0 && !ferror(file) && ok;
     ok = fclose(file) == 0 && ok;
+    RRStatus failure = RR_ERROR_IO;
     if (ok) {
 #ifdef _WIN32
         /* Antivirus and the search indexer can hold the file for a moment. */
+        DWORD flags = MOVEFILE_WRITE_THROUGH | (replace ? MOVEFILE_REPLACE_EXISTING : 0);
         ok = false;
         for (int attempt = 0; attempt < 10 && !ok; ++attempt) {
             if (attempt) Sleep(20);
-            ok = MoveFileExA(temporary, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+            ok = MoveFileExA(temporary, path, flags) != 0;
             DWORD code = ok ? 0 : GetLastError();
+            if (!replace && (code == ERROR_FILE_EXISTS || code == ERROR_ALREADY_EXISTS)) {
+                failure = RR_ERROR_STATE;
+                break;
+            }
             if (!ok && code != ERROR_SHARING_VIOLATION && code != ERROR_ACCESS_DENIED &&
                 code != ERROR_LOCK_VIOLATION) break;
         }
 #else
-        ok = rename(temporary, path) == 0;
+        if (replace) ok = rename(temporary, path) == 0;
+        else {
+            ok = link(temporary, path) == 0;
+            if (ok) remove(temporary);
+            else if (errno == EEXIST) failure = RR_ERROR_STATE;
+        }
 #endif
     }
     if (!ok) {
-        if (error && error_bytes) snprintf(error, error_bytes, "cannot replace %s", path);
+        if (error && error_bytes) {
+            const char *why = failure == RR_ERROR_STATE ? "already exists:" : replace ? "cannot replace" : "cannot create";
+            snprintf(error, error_bytes, "%s %s", why, path);
+        }
         remove(temporary);
         free(temporary);
-        return RR_ERROR_IO;
+        return failure;
     }
     free(temporary);
     return RR_OK;
 }
 
-static RRStatus write_store(RRSettings *store)
+RRStatus rr_settings_write_file(const char *path, const void *data, size_t bytes, char *error, size_t error_bytes)
+{
+    return write_file_at(path, data, bytes, true, error, error_bytes);
+}
+
+static RRStatus write_store(RRSettings *store, const char *path, bool replace)
 {
     Writer writer = {store, {0}, store->crlf ? "\r\n" : "\n", false, false};
     build_document(store, &writer);
@@ -1612,8 +1655,8 @@ static RRStatus write_store(RRSettings *store)
         free(writer.text.data);
         return fail(store, RR_ERROR_MEMORY, "out of memory");
     }
-    RRStatus status = rr_settings_write_file(store->file_path, writer.text.data, writer.text.length, store->error,
-                                             sizeof store->error);
+    RRStatus status = write_file_at(path, writer.text.data, writer.text.length, replace, store->error,
+                                    sizeof store->error);
     free(writer.text.data);
     return status == RR_ERROR_MEMORY ? fail(store, status, "out of memory") : status;
 }
@@ -1624,7 +1667,23 @@ RRStatus rr_settings_flush(RRSettings *store)
         return RR_ERROR_ARGUMENT;
     }
     LOCK(&store->lock);
-    RRStatus status = write_store(store);
+    RRStatus status = write_store(store, store->file_path, true);
+    UNLOCK(&store->lock);
+    return status;
+}
+
+RRStatus rr_settings_save_as_new(RRSettings *store, const char *path)
+{
+    if (!store || !path || !*path) return RR_ERROR_ARGUMENT;
+    LOCK(&store->lock);
+    char *saved_path = duplicate(path, strlen(path));
+    RRStatus status = saved_path ? write_store(store, saved_path, false) : fail(store, RR_ERROR_MEMORY, "out of memory");
+    if (status == RR_OK) {
+        free(store->file_path);
+        store->file_path = saved_path;
+    } else {
+        free(saved_path);
+    }
     UNLOCK(&store->lock);
     return status;
 }

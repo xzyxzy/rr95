@@ -20,7 +20,7 @@ typedef enum RRSettingType {
 } RRSettingType;
 
 /*
- * The bootstrap supplies rr95.ini beside the executable, not the data root.
+ * The bootstrap chooses rr95.ini outside the original game data root.
  * This is one portable file-backed service, not a runtime-selectable backend.
  * Opaque handles permit alternate link-time implementations without a vtable.
  * A missing file starts an empty store; the adapter seeds existing game defaults.
@@ -61,6 +61,8 @@ RRStatus rr_settings_enum_value(RRSettingsKey *, size_t index,
                                 char *name, size_t *name_bytes, RRSettingType *type,
                                 void *data, size_t *data_bytes);
 RRStatus rr_settings_flush(RRSettings *);
+/* Save and switch to a new file without replacing an existing destination. */
+RRStatus rr_settings_save_as_new(RRSettings *, const char *path);
 /* Writes bytes to path through <path>.tmp and an atomic replace, the way flush writes the store. */
 RRStatus rr_settings_write_file(const char *path, const void *data, size_t bytes, char *error, size_t error_bytes);
 
