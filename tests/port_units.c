@@ -327,7 +327,7 @@ static void test_friendly_round_trip(const char *directory)
     const GameValue values[] = {
         {"Path", RR_SETTING_STRING, game_path, sizeof game_path},
         {"HiRes", RR_SETTING_BINARY, &one, 1},
-        {"RR95RaceHeight", RR_SETTING_UINT32, (uint8_t[]){2, 0, 0, 0}, 4},
+        {"RR95RaceHeight", RR_SETTING_UINT32, (uint8_t[]){3, 0, 0, 0}, 4},
         {"RR95ExtendedResolutions", RR_SETTING_BINARY, &one, 1},
         {"RR95WindowWidth", RR_SETTING_UINT32, (uint8_t[]){0x00, 0x05, 0, 0}, 4},
         {"RR95WindowHeight", RR_SETTING_UINT32, (uint8_t[]){0xc0, 0x03, 0, 0}, 4},
@@ -337,6 +337,7 @@ static void test_friendly_round_trip(const char *directory)
         {"RR95WindowMaximized", RR_SETTING_BINARY, &one, 1},
         {"RR95Monitor", RR_SETTING_UINT32, track, 4},
         {"RR95FrameLimit", RR_SETTING_UINT32, (uint8_t[]){30, 0, 0, 0}, 4},
+        {"RR95Vsync", RR_SETTING_BINARY, &one, 1},
         {"RR95IntegerScaling", RR_SETTING_BINARY, &one, 1},
         {"RR95Widescreen", RR_SETTING_BINARY, &zero, 1},
         {"RR95Language", RR_SETTING_UINT32, video, 4},
@@ -412,8 +413,10 @@ static void test_friendly_round_trip(const char *directory)
         {"RR95Odometer", RR_SETTING_UINT32, (uint8_t[]){1, 0, 0, 0}, 4},
         {"RR95MenuMusicVolume", RR_SETTING_UINT32, (uint8_t[]){60, 0, 0, 0}, 4},
         {"RR95PedestrianVolume", RR_SETTING_UINT32, (uint8_t[]){82, 0, 0, 0}, 4},
+        {"RR95VideoVolume", RR_SETTING_UINT32, (uint8_t[]){35, 0, 0, 0}, 4},
         {"RR95MenuMusicMuted", RR_SETTING_BINARY, &one, 1},
         {"RR95PedestrianMuted", RR_SETTING_BINARY, &zero, 1},
+        {"RR95VideoMuted", RR_SETTING_BINARY, &one, 1},
         {"Inset", RR_SETTING_BINARY, &zero, 1},
         {"HiResBikers", RR_SETTING_BINARY, &one, 1},
         {"HiResCars", RR_SETTING_BINARY, &zero, 1},
@@ -480,7 +483,7 @@ static void test_friendly_round_trip(const char *directory)
     if (!first) return;
     CHECK(has_line(first, "data_folder = C:\\Games\\Road Rash"));
     CHECK(has_line(first, "high_res_races = true"));
-    CHECK(strstr(first, "race_height = 720p") && has_line(first, "extended_resolutions = true"));
+    CHECK(strstr(first, "race_height = 1080p") && has_line(first, "extended_resolutions = true"));
     CHECK(has_line(first, "high_res_cars = false"));
     CHECK(has_line(first, "videos = small            ; off, small, full"));
     CHECK(has_line(first, "dashboard = off           ; full, mini, off"));
@@ -548,6 +551,7 @@ static void test_friendly_round_trip(const char *directory)
     CHECK(has_line(first, "[Sound]"));
     CHECK(strstr(first, "menu_music_volume = 60") != NULL);
     CHECK(strstr(first, "pedestrian_volume = 82") != NULL);
+    CHECK(strstr(first, "video_volume = 35") != NULL && has_line(first, "video_muted = true"));
     CHECK(has_line(first, "[HKEY_LOCAL_MACHINE\\SOFTWARE\\Electronic Arts\\RoadRash 95\\Phonebook\\pb3]"));
     CHECK(has_line(first, "\"Name\"=string:\"Biff\\x00\""));
     CHECK(has_line(first, "[HKEY_LOCAL_MACHINE\\SOFTWARE\\Electronic Arts\\RoadRash 95\\IPX Hosts]"));

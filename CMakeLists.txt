@@ -143,7 +143,7 @@ add_library(rr95_shim OBJECT
     src/features/odometer.c
     src/features/far_texture_colors.c src/features/far_texture_colors_race.c
     src/features/symmetric_steering.c src/features/restroom_pictures.c src/features/menu_navigation.c src/features/sound_mix.c src/features/gamepad_glyphs.c
-    src/features/ps1_controls.c src/features/vibration.c src/features/taunt.c src/features/cd_player.c src/features/cd_player_logic.c src/features/race_pause_controls.c src/features/native_120hz.c src/features/frame_limit.c
+    src/features/ps1_controls.c src/features/vibration.c src/features/taunt.c src/features/cd_player.c src/features/cd_player_logic.c src/features/race_pause_controls.c src/features/native_120hz.c src/features/frame_limit.c src/features/vsync.c
     src/features/build_info.c src/features/save_slots.c src/features/panel_kit.c src/features/panel_input.c src/features/save_screen.c src/features/grudges.c src/features/grudge_sheet.c
     src/features/rider_livery.c src/features/rider_colors.c src/features/rider_colors_race.c src/features/rider_colors_screen.c
     src/features/achievements.c src/features/achievements_race.c src/features/achievements_runtime.c src/features/achievements_screen.c

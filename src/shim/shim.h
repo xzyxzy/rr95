@@ -111,6 +111,7 @@ typedef struct ShimState {
     RRWindow *window;
     RRSettings *settings;
     RRDisplaySettings display;
+    bool vsync;
     bool default_window_size;
     DWORD main_thread;
     char data_directory[MAX_PATH];

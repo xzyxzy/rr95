@@ -439,7 +439,7 @@
     "StartMusicStream": {
       "headers": ["sound_mix_bridge.h"],
       "edits": [
-        {"old": "g_aMixerRows[MIXER_ROW_SONG][MIXER_LEVEL] * g_aMixerRows[MIXER_ROW_MASTER][MIXER_LEVEL]", "new": "rr95_menu_music_level(g_aMixerRows[MIXER_ROW_SONG][MIXER_LEVEL]) * g_aMixerRows[MIXER_ROW_MASTER][MIXER_LEVEL]", "count": 1},
+        {"old": "g_aMixerRows[MIXER_ROW_SONG][MIXER_LEVEL] * g_aMixerRows[MIXER_ROW_MASTER][MIXER_LEVEL]", "new": "rr95_menu_music_level() * g_aMixerRows[MIXER_ROW_MASTER][MIXER_LEVEL]", "count": 1},
         {"old": "MUSIC_ATTENUATION((int)dwVolume)", "new": "-g_alMusicVolumeCurve[rr95_music_curve_index((int)dwVolume)]", "count": 1}
       ]
     },
@@ -450,7 +450,7 @@
     "UpdateMusicVolume": {
       "headers": ["sound_mix_bridge.h"],
       "edits": [
-        {"old": "g_aMixerRows[MIXER_ROW_SONG][MIXER_LEVEL] * g_aMixerRows[MIXER_ROW_MASTER][MIXER_LEVEL]", "new": "rr95_menu_music_level(g_aMixerRows[MIXER_ROW_SONG][MIXER_LEVEL]) * g_aMixerRows[MIXER_ROW_MASTER][MIXER_LEVEL]", "count": 1},
+        {"old": "g_aMixerRows[MIXER_ROW_SONG][MIXER_LEVEL] * g_aMixerRows[MIXER_ROW_MASTER][MIXER_LEVEL]", "new": "rr95_menu_music_level() * g_aMixerRows[MIXER_ROW_MASTER][MIXER_LEVEL]", "count": 1},
         {"old": "MUSIC_ATTENUATION((int)dwVolume)", "new": "-g_alMusicVolumeCurve[rr95_music_curve_index((int)dwVolume)]", "count": 1}
       ]
     },

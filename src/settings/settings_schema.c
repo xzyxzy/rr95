@@ -11,7 +11,7 @@ static const char *const chat_words[] = {"off", "small", "large"};
 static const char *const cloud_words[] = {"original", "moving", "3do"};
 static const char *const sky_words[] = {"flat", "saturn"};
 static const char *const sky_filter_words[] = {"smooth", "crisp"};
-static const char *const race_height_words[] = {"480p", "540p", "720p"};
+static const char *const race_height_words[] = {"480p", "540p", "720p", "1080p"};
 static const char *const race_picture_words[] = {"crisp", "smooth"};
 static const char *const bike_shadow_words[] = {"solid", "3do"};
 static const char *const inset_shape_words[] = {"classic", "wide"};
@@ -60,7 +60,7 @@ const size_t rr_schema_section_count = sizeof rr_schema_sections / sizeof rr_sch
 const RRSchemaField rr_schema_fields[] = {
     TEXT(0, "data_folder", "Path", 256, NULL),
     FLAG(1, "high_res_races", "HiRes"),
-    {1, "race_height", "RR95RaceHeight", RR_FIELD_CHOICE, 4, 0, 2, race_height_words, "480p, 540p, 720p"},
+    {1, "race_height", "RR95RaceHeight", RR_FIELD_CHOICE, 4, 0, 3, race_height_words, "480p, 540p, 720p, 1080p"},
     {1, "window_mode", "RR95WindowMode", RR_FIELD_CHOICE, 4, 0, 1, window_words, "windowed, borderless"},
     {1, "window_width", "RR95WindowWidth", RR_FIELD_NUMBER, 4, 320, 16384, NULL, "window client width"},
     {1, "window_height", "RR95WindowHeight", RR_FIELD_NUMBER, 4, 240, 16384, NULL, "window client height"},
@@ -69,6 +69,7 @@ const RRSchemaField rr_schema_fields[] = {
     FLAG(1, "window_maximized", "RR95WindowMaximized"),
     {1, "fullscreen_monitor", "RR95Monitor", RR_FIELD_NUMBER, 4, 0, 255, NULL, "0: primary; --list-monitors shows other numbers"},
     {1, "frame_limit", "RR95FrameLimit", RR_FIELD_NUMBER, 4, 30, 120, NULL, "30 or 60: original 60 Hz; 120: native 120 Hz"},
+    FLAG(1, "vsync", "RR95Vsync"),
     FLAG(1, "integer_scaling", "RR95IntegerScaling"),
     {1, "race_picture", "RR95RacePicture", RR_FIELD_CHOICE, 4, 0, 1, race_picture_words, "crisp, smooth"},
     FLAG(1, "widescreen", "RR95Widescreen"),
@@ -123,8 +124,10 @@ const RRSchemaField rr_schema_fields[] = {
     {5, "cd_position", "RR95CDPosition", RR_FIELD_NUMBER, 4, 0, 3600000, NULL, "milliseconds into that track"},
     {RR_SCHEMA_SOUND, "menu_music_volume", "RR95MenuMusicVolume", RR_FIELD_NUMBER, 4, 0, 100, NULL, "menu songs only, 0 to 100"},
     {RR_SCHEMA_SOUND, "pedestrian_volume", "RR95PedestrianVolume", RR_FIELD_NUMBER, 4, 0, 100, NULL, "pedestrian voices, 0 to 100"},
+    {RR_SCHEMA_SOUND, "video_volume", "RR95VideoVolume", RR_FIELD_NUMBER, 4, 0, 100, NULL, "cutscenes, showroom videos and music videos, 0 to 100"},
     FLAG(RR_SCHEMA_SOUND, "menu_music_muted", "RR95MenuMusicMuted"),
     FLAG(RR_SCHEMA_SOUND, "pedestrian_muted", "RR95PedestrianMuted"),
+    FLAG(RR_SCHEMA_SOUND, "video_muted", "RR95VideoMuted"),
     {RR_SCHEMA_LANGUAGE, "language", "RR95Language", RR_FIELD_CHOICE, 4, 0, 6, language_words,
      "auto, english, german, french, italian, spanish, finnish"},
     {RR_SCHEMA_LANGUAGE, "units", "RR95Units", RR_FIELD_CHOICE, 4, 0, 2, unit_words, "auto, metric, imperial"},

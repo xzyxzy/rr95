@@ -73,8 +73,12 @@ unsigned char *rr95_clouds_horizon(const char *path, unsigned char *pixels, int 
     rr95_sky_set_gradient(&gradient);
     if (rr95_race_scale8 != RR_RACE_SCALE_ONE) {
         /* The indexed sky halves and the full-color layer must sample the same enlarged strip. */
-        static BYTE strip[RR_CLOUDS_SKY_WIDTH * 3 / 2 * (RR_CLOUDS_SKY_HEIGHT * 3 / 2)];
-        static short ridge[RR_CLOUDS_SKY_WIDTH * 3 / 2];
+        enum {
+            MAX_STRIP_WIDTH = RR_CLOUDS_SKY_WIDTH * RR_RACE_SCALE_MAX / RR_RACE_SCALE_ONE,
+            MAX_STRIP_HEIGHT = RR_CLOUDS_SKY_HEIGHT * RR_RACE_SCALE_MAX / RR_RACE_SCALE_ONE
+        };
+        static BYTE strip[MAX_STRIP_WIDTH * MAX_STRIP_HEIGHT];
+        static short ridge[MAX_STRIP_WIDTH];
         int w = rr95_race_px(width);
         rr95_race_scale_art(strip, w, pixels, width, height);
         if (skyline) {

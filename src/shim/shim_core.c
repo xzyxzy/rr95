@@ -29,6 +29,7 @@
 #include "../features/race_detail.h"
 #include "../features/draw_distance.h"
 #include "../features/frame_limit.h"
+#include "../features/vsync.h"
 #include "../features/symmetric_steering.h"
 #include "../features/fork_cop_fix.h"
 #include "../features/city_pedestrian_fix.h"
@@ -405,6 +406,10 @@ bool shim_startup(const ShimConfig *config)
     }
     if (!rr95_frame_limit_startup(g_shim.settings)) {
         shim_log("cannot load frame limiter settings");
+        return false;
+    }
+    if (!rr95_vsync_startup(g_shim.settings)) {
+        shim_log("cannot load vsync setting");
         return false;
     }
     if (!rr95_lean_fix_startup(g_shim.settings)) {

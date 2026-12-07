@@ -134,14 +134,18 @@ DWORD g_aMixerRows[7][6] = {{0, 0, 0, 0, 100, 0}, {0, 0, 0, 0, 80, 0}, {0, 0, 0,
                             {0, 0, 0, 0, 80, 0}, {0, 0, 0, 0, 80, 0}, {0, 0, 0, 0, 80, 0}};
 DWORD g_dwMusicThreadId;
 UINT g_auMusicMessageIds[10];
-static int menu_music = 100, pedestrians = 80, mix_saves, fail_mix;
-static bool menu_muted, pedestrian_muted;
+static int menu_music = 100, pedestrians = 80, video_level = 80, mix_saves, fail_mix;
+static bool menu_muted, pedestrian_muted, video_muted;
 bool rr95_menu_music_muted(void) { return menu_muted; }
 bool rr95_pedestrian_muted(void) { return pedestrian_muted; }
-void rr95_sound_mix_mute(bool menu, bool voices) { menu_muted = menu; pedestrian_muted = voices; }
+bool rr95_video_muted(void) { return video_muted; }
+void rr95_sound_mix_mute(bool menu, bool voices, bool clips)
+{ menu_muted = menu; pedestrian_muted = voices; video_muted = clips; }
 int rr95_menu_music_volume(void) { return menu_music; }
 int rr95_pedestrian_volume(void) { return pedestrians; }
-void rr95_sound_mix_set(int menu, int voices) { menu_music = menu; pedestrians = voices; }
+int rr95_video_volume(void) { return video_level; }
+void rr95_sound_mix_set(int menu, int voices, int clips)
+{ menu_music = menu; pedestrians = voices; video_level = clips; }
 bool rr95_sound_mix_save(void)
 {
     if (fail_mix) { fail_mix = 0; return false; }
@@ -218,6 +222,9 @@ bool rr95_menu_art_enabled(void) { return true; }
 bool rr95_sharp_text_enabled(void) { return true; }
 bool rr95_sharp_text_select(bool value) { (void)value; return true; }
 bool rr95_menu_art_select(bool enabled) { return enabled; }
+bool rr95_vsync_enabled(void) { return true; }
+bool rr95_vsync_select(bool enabled) { return enabled; }
+char *rr95_vsync_text(int text) { static char words[2][16] = {"Vsync: %s", "Vsync help"}; return words[text != 0]; }
 static bool bike_available;
 bool rr95_rider_colors_available(void) { return false; }
 bool rr95_rider_colors_screen_run(void) { return false; }
@@ -1100,7 +1107,7 @@ static void test_mixer_mouse(void)
         SendMessageA(control->hWnd, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(350, 12));
         SendMessageA(control->hWnd, WM_LBUTTONUP, 0, MAKELPARAM(350, 12));
     }
-    CHECK(menu_muted && pedestrian_muted);
+    CHECK(menu_muted && pedestrian_muted && video_muted && video_level == 80);
     SendMessageA(row->hWnd, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(240, 12));
     shim_window_capture(done);
     CHECK(shim_window_captured() == done);
@@ -1109,7 +1116,7 @@ static void test_mixer_mouse(void)
     CHECK(g_aMixerRows[0][4] == 50);
     SendMessageA(GetFocus(), WM_KEYDOWN, VK_ESCAPE, 0);
     SendMessageA(GetFocus(), WM_KEYUP, VK_ESCAPE, 0);
-    CHECK(!g_bPopupBoxVisible && !shim_window_captured() && !menu_muted && !pedestrian_muted);
+    CHECK(!g_bPopupBoxVisible && !shim_window_captured() && !menu_muted && !pedestrian_muted && !video_muted);
     CHECK(g_aMixerRows[0][4] == 100 && !g_aMixerRows[0][5] && mix_saves == saves);
 }
 
@@ -1159,7 +1166,7 @@ static void test_category_navigation(void)
     CHECK(!strcmp(rr95_display_menu_heading(394), "Display"));
     const uint32_t display_popups[] = {0x70000000u, 0x70000001u, 0x70000002u, 0x7e000008u, RR95_OPTIONS_WIDESCREEN,
         0x7e000000u, RR95_OPTIONS_MENU_ART, RR95_OPTIONS_HIGH_RES_FONT, 0x79000000u};
-    const int display_choices[] = {6, 5, 3, 7, 3, 5, 3, 3, 4};
+    const int display_choices[] = {6, 5, 3, 7, 3, 5, 3, 3, 5};
     for (unsigned i = 0; i < sizeof display_popups / sizeof display_popups[0]; ++i)
         cancel_popup(find_parent(display_popups[i]), 2, false, true);
     const uint32_t languages[] = {0x409, 0x407, 0x40c, 0x410, 0x40a, 0x40b};

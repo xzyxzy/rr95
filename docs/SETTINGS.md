@@ -17,13 +17,14 @@ the last column shows where. Open **Options** from the **Restroom**.
 | Setting | Values | Default | What it does |
 |---|---|---|---|
 | `high_res_races` | `true`, `false` | `true` | Use the selected high-resolution mode or the original 320x240 race. Options > Display > Race Resolution. |
-| `race_height` | `480p`, `540p`, `720p` | `480p` | High-resolution race picture. The two new modes are 720x540 and 960x720 at 4:3, or 960x540 and 1280x720 at 16:9 with Widescreen on. Neither uses an inset. |
+| `race_height` | `480p`, `540p`, `720p`, `1080p` | `480p` | High-resolution race picture. The extended modes are 720x540, 960x720, and 1440x1080 at 4:3, or 960x540, 1280x720, and 1920x1080 at 16:9 with Widescreen on. Extended modes do not use an inset. |
 | `window_mode` | `windowed`, `borderless` | `borderless` | A window, or borderless fullscreen. Options > Display > Window. |
 | `window_width`, `window_height` | `320` to `16384`, `240` to `16384` | `1280` and `960`, or the largest whole multiple of 640x480 that fits the screen | The window's inside size, without its frame. Options > Display > Window, or resize the window. |
 | `window_x`, `window_y` | `-32768` to `32767` | Not set | Where the window was left on the desktop. Saved by the game. |
 | `window_maximized` | `true`, `false` | `false` | Whether the window was left maximized. Saved by the game. |
 | `fullscreen_monitor` | `0` to `255` | `0` | The monitor for fullscreen. `0` follows the primary monitor; other numbers match `--list-monitors`. Options > Display > Monitor. |
 | `frame_limit` | `30`, `60`, `120` | `120` | Frame rate in local races. `30` and `60` keep the original 60 Hz simulation; `120` runs it at 120 Hz. Options > Display > FPS Limit. |
+| `vsync` | `true`, `false` | `true` | Wait for the monitor before showing each frame, so pictures never tear. |
 | `integer_scaling` | `true`, `false` | `false` | Scale by whole pixels instead of filling the window. Options > Display > Scaling. |
 | `race_picture` | `crisp`, `smooth` | `crisp` | `smooth` blends pixels when the race picture is enlarged. Options > Display > Race Picture > Filter. |
 | `widescreen` | `true`, `false` | `true` | Races take the window's shape and menus fill the window. Off keeps 4:3. Options > Display > Widescreen. |
@@ -83,10 +84,12 @@ the last column shows where. Open **Options** from the **Restroom**.
 
 | Setting | Values | Default | What it does |
 |---|---|---|---|
-| `menu_music_volume` | `0` to `100` | `80` | Menu song volume. Restroom > Sound Mix > Menu Music. |
+| `menu_music_volume` | `0` to `100` | `80` | Menu song volume, scaled by Master Volume. Restroom > Sound Mix > Menu Music. A level saved under the old Interface Volume row is folded in once. |
 | `pedestrian_volume` | `0` to `100` | `80` | Pedestrian voice volume. Restroom > Sound Mix > Pedestrians. |
+| `video_volume` | `0` to `100` | `80` | Volume of cutscenes, showroom videos and music videos, scaled by Master Volume. Restroom > Sound Mix > Videos. |
 | `menu_music_muted` | `true`, `false` | `false` | Mutes menu songs and keeps their level. Restroom > Sound Mix. |
 | `pedestrian_muted` | `true`, `false` | `false` | Mutes pedestrian voices and keeps their level. Restroom > Sound Mix. |
+| `video_muted` | `true`, `false` | `false` | Mutes cutscenes, showroom videos and music videos, and keeps their level. Restroom > Sound Mix. |
 
 ## [Language]
 
@@ -133,7 +136,7 @@ These settings control the features rr95 adds to the original game.
 | `klub_grudge_fix` | `true`, `false` | `true` | Klub riders answer based on how you treated them, fixing a 1996 bug. |
 | `grudge_sheet` | `true`, `false` | `true` | The Bad Blood note in the Klub's Schmooze screen. |
 | `native_120hz` | `true`, `false` | `true` | The native 120 Hz mode used by FPS Limit 120 in local races. |
-| `extended_resolutions` | `true`, `false` | `true` | Offer 540p and 720p in Race Resolution. Off keeps the original resolutions. |
+| `extended_resolutions` | `true`, `false` | `true` | Offer 540p, 720p, and 1080p in Race Resolution. Off keeps the original resolutions. |
 | `full_race_detail` | `true`, `false` | `true` | Keep distant riders and traffic moving smoothly and using their close-up artwork. Options > Display > Race Picture > Full Race Detail. |
 | `draw_distance` | `normal`, `high`, `very_high` | `normal` | How far ahead you can see in a race. Normal is the original distance (100%), High is 150%, and Very High is 200%. Options > Display > Race Picture > Draw Distance. |
 | `lean_fix` | `true`, `false` | `true` | Leaning moves one step per frame like the 3DO, fixing a 1996 double step. |
@@ -159,7 +162,7 @@ These settings control the features rr95 adds to the original game.
 | `classic_controls` | Eleven hex bytes | `01 03 28 05 04 08 07 02 00 26 06` | Classic controller bindings, kept apart from the standard ones. |
 | `music_controls` | Three hex bytes | `86 0a 0a` | The first byte is the CD key (Del); the next two are the standard and Classic controller buttons (Start). Set them in Options > Audio > CD Player > CD Button. Rebinding Dismount leaves the CD key alone. Configure Input > Keyboard Defaults restores Del. |
 | `taunt_controls` | Four hex bytes | `74 09 09 01` | Taunt bindings. The defaults are T on the keyboard and Select/Back on either controller layout. Restroom > Configure Input. |
-| `mixer` | Hex bytes | The game's defaults | Sound Mix levels of the original channels. |
+| `mixer` | Hex bytes | The game's defaults | Sound Mix levels of the original channels. The old Interface Volume channel is kept at 100 and unmuted. |
 | `last_dialed`, `last_ipx_host` | Text, up to 15 characters | Not set | The last number dialed and the last IPX host, from the original network screens. |
 
 ## Editing tips
