@@ -4,7 +4,9 @@
 #include <stdbool.h>
 #include <rr95/settings.h>
 
-typedef enum RRRaceResolution { RR_RACE_480P, RR_RACE_540P, RR_RACE_720P, RR_RACE_HEIGHTS } RRRaceResolution;
+typedef enum RRRaceResolution {
+    RR_RACE_480P, RR_RACE_540P, RR_RACE_720P, RR_RACE_1080P, RR_RACE_HEIGHTS
+} RRRaceResolution;
 
 bool rr95_race_resolution_startup(RRSettings *settings);
 bool rr95_race_resolution_enabled(void);

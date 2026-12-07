@@ -98,7 +98,7 @@ enum { LABEL_SKY = 0x7e000000, HELP_SKY, LABEL_SKY_STYLE, HELP_SKY_STYLE, LABEL_
        LABEL_INSET_CLASSIC, LABEL_INSET_WIDE, HELP_RESOLUTION, LABEL_SKY_HAZE, HELP_SKY_HAZE,
        HELP_RACE_PICTURE_MENU, LABEL_PICTURE_FILTER, LABEL_FULL_RACE_DETAIL, HELP_FULL_RACE_DETAIL,
        LABEL_RACE_COLORS, HELP_RACE_COLORS, LABEL_SKY_FILTER, HELP_SKY_FILTER,
-       LABEL_DRAW_DISTANCE, HELP_DRAW_DISTANCE, LABEL_540P, LABEL_720P, LABEL_LOOK_LAST = LABEL_720P };
+       LABEL_DRAW_DISTANCE, HELP_DRAW_DISTANCE, LABEL_540P, LABEL_720P, LABEL_1080P, LABEL_LOOK_LAST = LABEL_1080P };
 enum { NATIVE_RESOLUTION_HELP = 73, NATIVE_LOW_RES = 88, NATIVE_HIGH_RES = 89 };
 enum { LABEL_COURSE_MAP = 0x7f000000, HELP_COURSE_MAP, LABEL_MAP_WHOLE, LABEL_MAP_RACE, HELP_MAP_WHOLE, HELP_MAP_RACE };
 enum { POPUP_NONE, POPUP_WINDOW, POPUP_MONITOR, POPUP_SCALING, POPUP_LANGUAGE,
@@ -488,6 +488,7 @@ static char *look_text(uint32_t id)
     case LABEL_SHADOWS_3DO: return rr_display_text(RR_TEXT_SHADOWS_3DO);
     case LABEL_540P: return "720x540";
     case LABEL_720P: return "960x720";
+    case LABEL_1080P: return "1440x1080";
     case LABEL_INSET_CLASSIC: return rr_display_text(RR_TEXT_INSET_CLASSIC);
     case LABEL_INSET_WIDE: return rr_display_text(RR_TEXT_INSET_WIDE);
     case HELP_RESOLUTION:
@@ -1422,8 +1423,9 @@ static int __fastcall open_resolution(MenuControl *control)
     if (rr95_race_resolution_enabled()) {
         row(5, LABEL_540P, 5, HELP_RESOLUTION, true);
         row(6, LABEL_720P, 6, HELP_RESOLUTION, true);
-        count = 7;
-        for (int i = 1; i < count; ++i) popup[i].nY = 300 + (i - 1) * popup[i].nH;
+        row(7, LABEL_1080P, 7, HELP_RESOLUTION, true);
+        count = 8;
+        for (int i = 0; i < count; ++i) popup[i].nY = 480 - (count - i) * popup[i].nH;
     }
     show(count, g_bHiRes ? 4 + rr95_race_resolution_choice() : !g_bInset ? 1 : rr95_inset_wide() ? 3 : 2);
     return 0;

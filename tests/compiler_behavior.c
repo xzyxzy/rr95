@@ -851,7 +851,7 @@ static void fill_tests(void)
 static void edge_tests(void)
 {
     static const int starts[] = {-3, 0, 1, 10};
-    static const int ends[] = {-1, 0, 7, 479, 485, 539, 719, 735};
+    static const int ends[] = {-1, 0, 7, 479, 485, 539, 719, 735, 1079, 1095};
     TextureRow original[RR_RACE_MAX_HEIGHT], replacement[RR_RACE_MAX_HEIGHT];
     unsigned i, j, sample;
     for (sample = 0; sample < 32; ++sample) {

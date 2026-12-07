@@ -45,7 +45,7 @@ bool rr95_race_resolution_select(RRRaceResolution value)
 
 void rr95_race_resolution_begin(bool full_high_res)
 {
-    static const int scales[RR_RACE_HEIGHTS] = {RR_RACE_SCALE_ONE, 9, 12};
+    static const int scales[RR_RACE_HEIGHTS] = {RR_RACE_SCALE_ONE, 9, 12, RR_RACE_SCALE_MAX};
     rr95_race_scale8 = full_high_res ? scales[rr95_race_resolution_choice()] : RR_RACE_SCALE_ONE;
 }
 

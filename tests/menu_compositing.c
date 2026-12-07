@@ -1817,8 +1817,9 @@ static void test_race_resolutions(const char *path)
     CHECK(rr95_race_resolution_enabled() && rr95_race_resolution_choice() == RR_RACE_480P);
     renderer_api.output_size = widescreen_output;
     g_bHiRes = 1;
-    for (int i = RR_RACE_540P; i <= RR_RACE_720P; ++i) {
-        int h = i == RR_RACE_540P ? 540 : 720;
+    static const int heights[] = {480, 540, 720, 1080};
+    for (int i = RR_RACE_540P; i < RR_RACE_HEIGHTS; ++i) {
+        int h = heights[i];
         CHECK(rr95_race_resolution_select((RRRaceResolution)i));
         CHECK(rr_settings_close(settings) == RR_OK);
         CHECK(rr_settings_open(path, &settings) == RR_OK);

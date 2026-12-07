@@ -327,7 +327,7 @@ static void test_friendly_round_trip(const char *directory)
     const GameValue values[] = {
         {"Path", RR_SETTING_STRING, game_path, sizeof game_path},
         {"HiRes", RR_SETTING_BINARY, &one, 1},
-        {"RR95RaceHeight", RR_SETTING_UINT32, (uint8_t[]){2, 0, 0, 0}, 4},
+        {"RR95RaceHeight", RR_SETTING_UINT32, (uint8_t[]){3, 0, 0, 0}, 4},
         {"RR95ExtendedResolutions", RR_SETTING_BINARY, &one, 1},
         {"RR95WindowWidth", RR_SETTING_UINT32, (uint8_t[]){0x00, 0x05, 0, 0}, 4},
         {"RR95WindowHeight", RR_SETTING_UINT32, (uint8_t[]){0xc0, 0x03, 0, 0}, 4},
@@ -479,7 +479,7 @@ static void test_friendly_round_trip(const char *directory)
     if (!first) return;
     CHECK(has_line(first, "data_folder = C:\\Games\\Road Rash"));
     CHECK(has_line(first, "high_res_races = true"));
-    CHECK(strstr(first, "race_height = 720p") && has_line(first, "extended_resolutions = true"));
+    CHECK(strstr(first, "race_height = 1080p") && has_line(first, "extended_resolutions = true"));
     CHECK(has_line(first, "high_res_cars = false"));
     CHECK(has_line(first, "videos = small            ; off, small, full"));
     CHECK(has_line(first, "dashboard = off           ; full, mini, off"));

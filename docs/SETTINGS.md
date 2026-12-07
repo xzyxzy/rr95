@@ -17,7 +17,7 @@ the last column shows where. Open **Options** from the **Restroom**.
 | Setting | Values | Default | What it does |
 |---|---|---|---|
 | `high_res_races` | `true`, `false` | `true` | Use the selected high-resolution mode or the original 320x240 race. Options > Display > Race Resolution. |
-| `race_height` | `480p`, `540p`, `720p` | `480p` | High-resolution race picture. The two new modes are 720x540 and 960x720 at 4:3, or 960x540 and 1280x720 at 16:9 with Widescreen on. Neither uses an inset. |
+| `race_height` | `480p`, `540p`, `720p`, `1080p` | `480p` | High-resolution race picture. The extended modes are 720x540, 960x720, and 1440x1080 at 4:3, or 960x540, 1280x720, and 1920x1080 at 16:9 with Widescreen on. Extended modes do not use an inset. |
 | `window_mode` | `windowed`, `borderless` | `borderless` | A window, or borderless fullscreen. Options > Display > Window. |
 | `window_width`, `window_height` | `320` to `16384`, `240` to `16384` | `1280` and `960`, or the largest whole multiple of 640x480 that fits the screen | The window's inside size, without its frame. Options > Display > Window, or resize the window. |
 | `window_x`, `window_y` | `-32768` to `32767` | Not set | Where the window was left on the desktop. Saved by the game. |
@@ -133,7 +133,7 @@ These settings control the features rr95 adds to the original game.
 | `klub_grudge_fix` | `true`, `false` | `true` | Klub riders answer based on how you treated them, fixing a 1996 bug. |
 | `grudge_sheet` | `true`, `false` | `true` | The Bad Blood note in the Klub's Schmooze screen. |
 | `native_120hz` | `true`, `false` | `true` | The native 120 Hz mode used by FPS Limit 120 in local races. |
-| `extended_resolutions` | `true`, `false` | `true` | Offer 540p and 720p in Race Resolution. Off keeps the original resolutions. |
+| `extended_resolutions` | `true`, `false` | `true` | Offer 540p, 720p, and 1080p in Race Resolution. Off keeps the original resolutions. |
 | `full_race_detail` | `true`, `false` | `true` | Keep distant riders and traffic moving smoothly and using their close-up artwork. Options > Display > Race Picture > Full Race Detail. |
 | `draw_distance` | `normal`, `high`, `very_high` | `normal` | How far ahead you can see in a race. Normal is the original distance (100%), High is 150%, and Very High is 200%. Options > Display > Race Picture > Draw Distance. |
 | `lean_fix` | `true`, `false` | `true` | Leaning moves one step per frame like the 3DO, fixing a 1996 double step. |

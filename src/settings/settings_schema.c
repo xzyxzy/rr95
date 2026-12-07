@@ -11,7 +11,7 @@ static const char *const chat_words[] = {"off", "small", "large"};
 static const char *const cloud_words[] = {"original", "moving", "3do"};
 static const char *const sky_words[] = {"flat", "saturn"};
 static const char *const sky_filter_words[] = {"smooth", "crisp"};
-static const char *const race_height_words[] = {"480p", "540p", "720p"};
+static const char *const race_height_words[] = {"480p", "540p", "720p", "1080p"};
 static const char *const race_picture_words[] = {"crisp", "smooth"};
 static const char *const bike_shadow_words[] = {"solid", "3do"};
 static const char *const inset_shape_words[] = {"classic", "wide"};
@@ -59,7 +59,7 @@ const size_t rr_schema_section_count = sizeof rr_schema_sections / sizeof rr_sch
 const RRSchemaField rr_schema_fields[] = {
     TEXT(0, "data_folder", "Path", 256, NULL),
     FLAG(1, "high_res_races", "HiRes"),
-    {1, "race_height", "RR95RaceHeight", RR_FIELD_CHOICE, 4, 0, 2, race_height_words, "480p, 540p, 720p"},
+    {1, "race_height", "RR95RaceHeight", RR_FIELD_CHOICE, 4, 0, 3, race_height_words, "480p, 540p, 720p, 1080p"},
     {1, "window_mode", "RR95WindowMode", RR_FIELD_CHOICE, 4, 0, 1, window_words, "windowed, borderless"},
     {1, "window_width", "RR95WindowWidth", RR_FIELD_NUMBER, 4, 320, 16384, NULL, "window client width"},
     {1, "window_height", "RR95WindowHeight", RR_FIELD_NUMBER, 4, 240, 16384, NULL, "window client height"},

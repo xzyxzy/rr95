@@ -486,11 +486,13 @@ void __fastcall ArrangeDialogControls(int count, MenuControl *controls, int focu
     CHECK(controls[0].dwFlags == 0x8030);
     if (count > 6) {
         bool mixer = controls[1].dwCtrlId == 0x77000000;
+        bool resolution = controls[1].dwCtrlId == 88 && controls[4].dwCtrlId == 89;
         bool own_help = mixer || controls[1].dwCtrlId == RR95_CD_LABEL_MODE;
         bool chooser = controls[1].dwCtrlId == 0x71000003u || controls[1].dwCtrlId == 0x71000007u;
+        int min_y = mixer ? 200 : resolution ? 270 : 300;
         for (int i = 1; i < count; ++i) {
             CHECK(controls[i].nX >= (mixer ? 230 : 316) && controls[i].nX + controls[i].nW <= 640);
-            CHECK(controls[i].nY >= (mixer ? 200 : 300) && controls[i].nY + controls[i].nH <= 480);
+            CHECK(controls[i].nY >= min_y && controls[i].nY + controls[i].nH <= 480);
             uint32_t id = controls[i].dwCtrlId;
             bool no_focus = chooser && (id == 0x71000003u || id == 0x71000004u || id == 0x71000007u ||
                 id == 0x71000008u || id == 0x71000009u || id == 0x7100000au || !controls[i].nW);
@@ -2291,14 +2293,19 @@ static void test_options_categories(const char *font_directory)
     resolution_mode = 0;
     CHECK(!strcmp(rr95_display_menu_text(resolution->dwHelpId), "Resolution help"));
     click(resolution);
-    CHECK(shown_count == 7 && focus_index == 1 && !shown[0].bEnabled);
+    CHECK(shown_count == 8 && focus_index == 1 && !shown[0].bEnabled);
     CHECK(!strcmp(rr95_display_menu_text(shown[5].dwCtrlId), "720x540"));
     CHECK(!strcmp(rr95_display_menu_text(shown[6].dwCtrlId), "960x720"));
+    CHECK(!strcmp(rr95_display_menu_text(shown[7].dwCtrlId), "1440x1080"));
+    CHECK(shown[6].abNav[3] == 7 && shown[7].abNav[2] == 6 && shown[7].abNav[3] == 1);
     CHECK(shown[1].dwCtrlId == 88 && shown[4].dwCtrlId == 89);
     CHECK(!strcmp(rr95_display_menu_text(shown[2].dwCtrlId), "320x240 Inset Classic"));
     CHECK(!strcmp(rr95_display_menu_text(shown[3].dwCtrlId), "320x240 Inset Wide"));
     CHECK(!strcmp(rr95_display_menu_text(shown[3].dwHelpId), rr_display_text(RR_TEXT_INSET_HELP)));
-    for (int i = 1; i < 5; ++i) CHECK(shown[i].bEnabled && shown[i].nY + shown[i].nH <= 480);
+    for (int i = 1; i < shown_count; ++i) {
+        CHECK(shown[i].bEnabled && shown[i].nY >= shown[i - 1].nY + shown[i - 1].nH);
+        CHECK(shown[i].nY + shown[i].nH <= 480);
+    }
     click(&shown[3]);
     CHECK(!shown && resolution_mode == 2 && g_bInset && !g_bHiRes && inset_wide_on);
     click(resolution);
@@ -2315,9 +2322,10 @@ static void test_options_categories(const char *font_directory)
     CHECK(!shown && resolution_mode == 3 && g_bHiRes && !g_bInset && !inset_wide_on);
     click(resolution);
     CHECK(focus_index == 4);
-    for (int i = 5; i <= 6; ++i) {
+    for (int i = 5; i <= 7; ++i) {
         click(&shown[i]);
         CHECK(!shown && resolution_mode == 3 && g_bHiRes && !g_bInset);
+        CHECK(high_resolution == (RRRaceResolution)(i - 4));
         click(resolution);
         CHECK(focus_index == i && shown[i].nY + shown[i].nH <= 480);
         CHECK(shown[i].dwFlags == shown[4].dwFlags && shown[i].dwHelpId == shown[4].dwHelpId);
@@ -2325,7 +2333,7 @@ static void test_options_categories(const char *font_directory)
     }
     fail_look = true;
     click(&shown[4]);
-    CHECK(shown && high_resolution == RR_RACE_720P && strstr(rr95_display_menu_text(shown[4].dwHelpId), "Could not save"));
+    CHECK(shown && high_resolution == RR_RACE_1080P && strstr(rr95_display_menu_text(shown[4].dwHelpId), "Could not save"));
     click(&shown[4]);
     CHECK(!shown && high_resolution == RR_RACE_480P);
     extended_resolutions = false;
