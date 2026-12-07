@@ -655,7 +655,7 @@ static bool poll_track(uint64_t now, bool transport, RRMusicClock *clock)
         song = index;
         shim_log("cd player: now playing %s song %d", disc_names[disc], index);
     }
-    if (disc != RR_RACE_MUSIC_PC_MIDI) elapsed_ms = clock->elapsed_ms;
+    if (transport && disc != RR_RACE_MUSIC_PC_MIDI) elapsed_ms = clock->elapsed_ms;
     if (transport && disc == RR_RACE_MUSIC_PC_MIDI && g_SoundEffectTable.bMidiLoaded && g_pMidiSong) {
         uint32_t laps;
         if (shim_midi_clock(g_pMidiSong->pState->hStream, &elapsed_ms, &laps)) {

@@ -11,6 +11,7 @@
   <a href="https://github.com/xzyxzy/rr95/releases/latest"><img alt="Platform: Windows (x86)" src="https://img.shields.io/badge/platform-Windows%20(x86)-0078D4?style=flat-square&labelColor=30363d"></a>
   <a href="LICENSE"><img alt="License: AGPLv3" src="https://img.shields.io/badge/license-AGPLv3-8957e5?style=flat-square&labelColor=30363d"></a>
   <a href="https://github.com/xzyxzy/rr95/releases/latest"><img alt="Downloads" src="https://img.shields.io/github/downloads/xzyxzy/rr95/total?style=flat-square&label=downloads&color=2ea043&labelColor=30363d"></a>
+  <a href="https://discord.gg/XzjT5M6E8y"><img alt="Discord" src="https://img.shields.io/discord/881470103357653042?style=flat-square&logo=discord&logoColor=white&label=discord&color=5865F2&labelColor=30363d"></a>
 </p>
 
 <p align="center">
