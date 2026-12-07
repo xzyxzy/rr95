@@ -421,12 +421,14 @@ if(BUILD_TESTING)
     rr95_add_unit_test(rr95_sdl_link_test NAME sdl3_runtime SOURCES tests/sdl_link.c
         LIBRARIES rr95_api SDL3::SDL3 OPTIONS -Wall -Wextra -Wpedantic -Werror)
 
-    rr95_add_unit_test(rr95_compiler_behavior NAME compiler_behavior GAME_OBJECTS
-        SOURCES tests/compiler_behavior.c tests/x86_reference.S ${RR95_BEHAVIOR_C_SOURCES} ${RR95_COMPAT_SOURCES}
-        LIBRARIES rr95_port_core)
-    add_dependencies(rr95_compiler_behavior rr95_port_overrides rr95_full_compiler_checks)
-    target_link_options(rr95_compiler_behavior PRIVATE -Wl,--gc-sections)
-    set_tests_properties(compiler_behavior PROPERTIES TIMEOUT 120)
+    if(RR95_ARCH STREQUAL "x86")
+        rr95_add_unit_test(rr95_compiler_behavior NAME compiler_behavior GAME_OBJECTS
+            SOURCES tests/compiler_behavior.c tests/x86_reference.S ${RR95_BEHAVIOR_C_SOURCES} ${RR95_COMPAT_SOURCES}
+            LIBRARIES rr95_port_core)
+        add_dependencies(rr95_compiler_behavior rr95_port_overrides rr95_full_compiler_checks)
+        target_link_options(rr95_compiler_behavior PRIVATE -Wl,--gc-sections)
+        set_tests_properties(compiler_behavior PROPERTIES TIMEOUT 120)
+    endif()
 
     rr95_add_unit_test(rr95_jpeg_compat NAME jpeg_compat GAME_OBJECTS
         SOURCES tests/jpeg_compat.c ${RR95_JPEG_LIBRARY_C_SOURCES})
@@ -625,11 +627,13 @@ if(BUILD_TESTING)
     set_source_files_properties(tests/lean_fix.c src/features/lean_fix.c PROPERTIES COMPILE_OPTIONS -Werror)
     target_link_options(rr95_lean_fix_tests PRIVATE -Wl,--gc-sections)
 
-    rr95_add_unit_test(rr95_race_detail_tests NAME race_detail GAME_OBJECTS
-        SOURCES tests/race_detail.c src/features/race_resolution.c src/features/race_detail.c ${RR95_RACE_DETAIL_TEST_SOURCES}
-        LIBRARIES rr95_settings ARGS "${CMAKE_CURRENT_BINARY_DIR}/race-detail.ini")
-    set_source_files_properties(tests/race_detail.c PROPERTIES COMPILE_OPTIONS -Werror)
-    target_link_options(rr95_race_detail_tests PRIVATE -Wl,--gc-sections)
+    if(RR95_ARCH STREQUAL "x86")
+        rr95_add_unit_test(rr95_race_detail_tests NAME race_detail GAME_OBJECTS
+            SOURCES tests/race_detail.c src/features/race_resolution.c src/features/race_detail.c ${RR95_RACE_DETAIL_TEST_SOURCES}
+            LIBRARIES rr95_settings ARGS "${CMAKE_CURRENT_BINARY_DIR}/race-detail.ini")
+        set_source_files_properties(tests/race_detail.c PROPERTIES COMPILE_OPTIONS -Werror)
+        target_link_options(rr95_race_detail_tests PRIVATE -Wl,--gc-sections)
+    endif()
 
     rr95_add_unit_test(rr95_draw_distance_tests NAME draw_distance GAME_OBJECTS
         SOURCES tests/draw_distance.c src/features/draw_distance.c ${RR95_DRAW_DISTANCE_TEST_SOURCES}
@@ -644,11 +648,13 @@ if(BUILD_TESTING)
     set_source_files_properties(tests/fork_cop_fix.c src/features/fork_cop_fix.c PROPERTIES COMPILE_OPTIONS -Werror)
     target_link_options(rr95_fork_cop_fix_tests PRIVATE -Wl,--gc-sections)
 
-    rr95_add_unit_test(rr95_city_pedestrian_fix_tests NAME city_pedestrian_fix GAME_OBJECTS
-        SOURCES tests/city_pedestrian_fix.c src/features/city_pedestrian_fix.c ${RR95_CITY_PEDESTRIAN_FIX_TEST_SOURCES}
-        LIBRARIES rr95_settings ARGS "${CMAKE_CURRENT_BINARY_DIR}/city-pedestrian-fix.ini")
-    set_source_files_properties(tests/city_pedestrian_fix.c PROPERTIES COMPILE_OPTIONS -Werror)
-    target_link_options(rr95_city_pedestrian_fix_tests PRIVATE -Wl,--gc-sections)
+    if(RR95_ARCH STREQUAL "x86")
+        rr95_add_unit_test(rr95_city_pedestrian_fix_tests NAME city_pedestrian_fix GAME_OBJECTS
+            SOURCES tests/city_pedestrian_fix.c src/features/city_pedestrian_fix.c ${RR95_CITY_PEDESTRIAN_FIX_TEST_SOURCES}
+            LIBRARIES rr95_settings ARGS "${CMAKE_CURRENT_BINARY_DIR}/city-pedestrian-fix.ini")
+        set_source_files_properties(tests/city_pedestrian_fix.c PROPERTIES COMPILE_OPTIONS -Werror)
+        target_link_options(rr95_city_pedestrian_fix_tests PRIVATE -Wl,--gc-sections)
+    endif()
 
     rr95_add_unit_test(rr95_punch_shadow_fix_tests NAME punch_shadow_fix
         SOURCES tests/punch_shadow_fix.c src/features/punch_shadow_fix.c
@@ -658,9 +664,11 @@ if(BUILD_TESTING)
         LIBRARIES rr95_settings ARGS "${CMAKE_CURRENT_BINARY_DIR}/building-end-faces.ini")
     set_source_files_properties(tests/building_end_faces.c src/features/building_end_faces.c
         PROPERTIES COMPILE_OPTIONS -Werror)
-    rr95_add_unit_test(rr95_far_texture_colors_tests NAME far_texture_colors GAME_OBJECTS
-        SOURCES tests/far_texture_colors.c src/features/far_texture_colors.c src/features/far_texture_colors_race.c
-        LIBRARIES rr95_settings ARGS "${CMAKE_CURRENT_BINARY_DIR}/far-texture-colors-test")
+    if(RR95_ARCH STREQUAL "x86")
+        rr95_add_unit_test(rr95_far_texture_colors_tests NAME far_texture_colors GAME_OBJECTS
+            SOURCES tests/far_texture_colors.c src/features/far_texture_colors.c src/features/far_texture_colors_race.c
+            LIBRARIES rr95_settings ARGS "${CMAKE_CURRENT_BINARY_DIR}/far-texture-colors-test")
+    endif()
     set_source_files_properties(tests/far_texture_colors.c src/features/far_texture_colors.c
         src/features/far_texture_colors_race.c PROPERTIES COMPILE_OPTIONS -Werror)
     if(RR95_ARCH STREQUAL "x64")
