@@ -65,6 +65,8 @@ bool rr95_skip_intro_enabled(void) { return skip_intro; }
 bool rr95_background_game_enabled(void) { return background_game; }
 bool rr95_skip_intro_select(bool value) { skip_intro = value; return true; }
 bool rr95_background_game_select(bool value) { background_game = value; return true; }
+bool rr95_odometer_remaining(void) { return false; }
+bool rr95_odometer_select_remaining(bool value) { return value; }
 static bool klub_grudge = true;
 bool rr95_klub_grudge_enabled(void) { return klub_grudge; }
 void rr95_background_audio_focus(bool value) { (void)value; }

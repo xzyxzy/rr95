@@ -51,8 +51,8 @@ the last column shows where. Open **Options** from the **Restroom**.
 | `chat` | `off`, `small`, `large` | `off` | The chat box in network races. |
 | `opponents` | `0` to `250` | `14` | Computer riders in Thrash and Big Game. `14` is the original field. Options > Gameplay > Opponents. |
 | `start_position` | `0` to `251` | `0` | Your place on the starting grid, from first to last. `0` keeps the original grid. Options > Gameplay > Grid Position. |
-| `cop_frequency` | `off`, `normal`, `more`, `lots` | `normal` | How often cops appear in single-player races. Options > Gameplay > Cop Frequency. |
-| `cop_aggression` | `calm`, `normal`, `mean` | `normal` | How hard cops chase and fight you in single-player races. Options > Gameplay > Cop Aggression. |
+| `cop_frequency` | `off`, `normal`, `more`, `lots` | `normal` | How often cops appear in single-player races. Options > Gameplay > Cops > Cop Frequency. |
+| `cop_aggression` | `calm`, `normal`, `mean` | `normal` | How hard cops chase and fight you in single-player races. Options > Gameplay > Cops > Cop Aggression. |
 | `rider_aggression` | `none`, `calm`, `normal`, `mean` | `normal` | How readily computer riders fight in single-player races. Options > Gameplay > Rider Aggression. |
 
 ## [Multiplayer]
@@ -152,6 +152,7 @@ These settings control the features rr95 adds to the original game.
 | `ps1_controls` | `true`, `false` | `false` | Classic controls, a PlayStation-style layout. Restroom > Configure Input > Classic controls. |
 | `vibration` | `true`, `false` | `false` | Vibrates only while you play with the controller, even if you switch mid-race. Restroom > Configure Input > Vibration. |
 | `taunt_angers_riders` | `true`, `false` | `true` | Taunting increases a nearby computer rider's grudge against you. |
+| `odometer` | `ridden`, `remaining` | `ridden` | What the race dashboard counts: the distance ridden, or the distance remaining to the finish. Options > Gameplay > Odometer. |
 
 ## [Saved by the game, do not edit]
 

@@ -18,6 +18,7 @@
 #include "../features/klub_grudge.h"
 #include "../features/lean_fix.h"
 #include "../features/punch_shadow_fix.h"
+#include "../features/odometer.h"
 #include "../features/building_end_faces.h"
 #include "../features/far_texture_colors.h"
 #include "../features/course_map.h"
@@ -417,6 +418,10 @@ bool shim_startup(const ShimConfig *config)
     }
     if (!rr95_punch_shadow_fix_startup(g_shim.settings)) {
         shim_log("cannot load punch shadow fix settings");
+        return false;
+    }
+    if (!rr95_odometer_startup(g_shim.settings)) {
+        shim_log("cannot load odometer settings");
         return false;
     }
     if (!rr95_far_texture_colors_startup(g_shim.settings)) {

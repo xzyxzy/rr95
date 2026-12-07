@@ -776,9 +776,16 @@
         {"old": "rect.bottom = g_nHorizonHeight;", "new": "rect.bottom = rr95_race_px(g_nHorizonHeight);", "count": 1}
       ]
     },
-    "RenderHUD": {
-      "headers": ["widescreen_bridge.h", "race_pause_bridge.h", "race_resolution_bridge.h"],
+    "UpdateOdometerReading": {
+      "headers": ["odometer_bridge.h"],
       "edits": [
+        {"old": "else g_HudGaugeState.bOdometer = (BYTE)(((g_pPlayerRacer->nDrawZ >> 8) - 50) / 33);", "new": "else g_HudGaugeState.bOdometer = (BYTE)(((g_pPlayerRacer->nDrawZ >> 8) - 50) / 33); rr95_distance_record(g_pPlayerRacer->nDrawZ, IsMetricUnits());", "count": 1}
+      ]
+    },
+    "RenderHUD": {
+      "headers": ["widescreen_bridge.h", "race_pause_bridge.h", "race_resolution_bridge.h", "odometer_bridge.h"],
+      "edits": [
+        {"old": "g_HudGaugeState.bOdometer, 10)", "new": "rr95_distance_shown(rr95_distance_ridden(), g_pPlayerRacer->pRider->nFinishDistance, IsMetricUnits()), 10)", "count": 1},
         {"old": "DrawTextShadow(hDc, g_szHudRaceMessage, &messageRect, HUD_MESSAGE_FORMAT, HUD_WHITE);", "new": "if (!rr95_race_pause_draw(hDc, &messageRect, HUD_MESSAGE_FORMAT, HUD_WHITE)) DrawTextShadow(hDc, g_szHudRaceMessage, &messageRect, HUD_MESSAGE_FORMAT, HUD_WHITE);", "count": 1},
         {"old": "if (g_dwInsetX) messageRect.right = 640;", "new": "if (g_dwInsetX && !rr95_wide_active()) messageRect.right = 640;", "count": 1},
         {"old": "textRect.left = 320;\n                        textRect.right = 640;", "new": "textRect.left = g_dwScreenWidth / 2;\n                        textRect.right = g_dwScreenWidth;", "count": 1},

@@ -26,6 +26,7 @@ static const char *const rev_words[] = {"off", "on", "all"};
 static const char *const achievement_words[] = {"on", "quiet", "off"};
 static const char *const race_music_words[] = {"pc_midi", "3do", "band", "ps1"};
 static const char *const siren_words[] = {"pc", "3do"};
+static const char *const odometer_words[] = {"ridden", "remaining"};
 static const char *const cd_player_words[] = {"off", "popup", "always"};
 static const char *const cd_order_words[] = {"normal", "shuffle_disc", "shuffle_all"};
 static const char *const course_map_words[] = {"off", "whole_course", "this_race"};
@@ -189,6 +190,7 @@ const RRSchemaField rr_schema_fields[] = {
     FLAG(RR_SCHEMA_FEATURES, "ps1_controls", "RR95PS1Controls"),
     FLAG(RR_SCHEMA_FEATURES, "vibration", "RR95Vibration"),
     FLAG(RR_SCHEMA_FEATURES, "taunt_angers_riders", "RR95TauntAngersRiders"),
+    {RR_SCHEMA_FEATURES, "odometer", "RR95Odometer", RR_FIELD_CHOICE, 4, 0, 1, odometer_words, "ridden, remaining"},
     {RR_SCHEMA_SAVED, "controls", "Controls", RR_FIELD_HEX, 0, 0, 0, NULL, NULL},
     {RR_SCHEMA_SAVED, "classic_controls", "RR95ClassicControls", RR_FIELD_HEX, 11, 0, 0, NULL, NULL},
     {RR_SCHEMA_SAVED, "music_controls", "RR95MusicControls", RR_FIELD_HEX, 3, 0, 0, NULL, NULL},
