@@ -1,5 +1,6 @@
 #include "hq_music.h"
 #include "skip_music_silence.h"
+#include "sound_mix.h"
 #include "../settings/feature_flags.h"
 #include "../audio/rrm.h"
 #include "../audio/mp3.h"
@@ -290,7 +291,7 @@ int rr95_hq_music_refresh_menu(UINT message, const char *song)
         shim_log("HQ music: could not refresh the current menu song");
         return 1;
     }
-    if (!running || (BYTE)g_aMixerRows[0][5] || (BYTE)g_aMixerRows[1][5]) PauseMusicStream();
+    if (!running || (BYTE)g_aMixerRows[0][5] || rr95_menu_music_muted()) PauseMusicStream();
     shim_log("HQ music: current menu song refreshed, %s", rr95_hq_music_enabled() ? "on" : "off");
     return 1;
 }

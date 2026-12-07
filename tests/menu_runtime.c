@@ -132,14 +132,18 @@ DWORD g_aMixerRows[7][6] = {{0, 0, 0, 0, 100, 0}, {0, 0, 0, 0, 80, 0}, {0, 0, 0,
                             {0, 0, 0, 0, 80, 0}, {0, 0, 0, 0, 80, 0}, {0, 0, 0, 0, 80, 0}};
 DWORD g_dwMusicThreadId;
 UINT g_auMusicMessageIds[10];
-static int menu_music = 100, pedestrians = 80, mix_saves, fail_mix;
-static bool menu_muted, pedestrian_muted;
+static int menu_music = 100, pedestrians = 80, video_level = 80, mix_saves, fail_mix;
+static bool menu_muted, pedestrian_muted, video_muted;
 bool rr95_menu_music_muted(void) { return menu_muted; }
 bool rr95_pedestrian_muted(void) { return pedestrian_muted; }
-void rr95_sound_mix_mute(bool menu, bool voices) { menu_muted = menu; pedestrian_muted = voices; }
+bool rr95_video_muted(void) { return video_muted; }
+void rr95_sound_mix_mute(bool menu, bool voices, bool clips)
+{ menu_muted = menu; pedestrian_muted = voices; video_muted = clips; }
 int rr95_menu_music_volume(void) { return menu_music; }
 int rr95_pedestrian_volume(void) { return pedestrians; }
-void rr95_sound_mix_set(int menu, int voices) { menu_music = menu; pedestrians = voices; }
+int rr95_video_volume(void) { return video_level; }
+void rr95_sound_mix_set(int menu, int voices, int clips)
+{ menu_music = menu; pedestrians = voices; video_level = clips; }
 bool rr95_sound_mix_save(void)
 {
     if (fail_mix) { fail_mix = 0; return false; }
@@ -1101,7 +1105,7 @@ static void test_mixer_mouse(void)
         SendMessageA(control->hWnd, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(350, 12));
         SendMessageA(control->hWnd, WM_LBUTTONUP, 0, MAKELPARAM(350, 12));
     }
-    CHECK(menu_muted && pedestrian_muted);
+    CHECK(menu_muted && pedestrian_muted && video_muted && video_level == 80);
     SendMessageA(row->hWnd, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(240, 12));
     shim_window_capture(done);
     CHECK(shim_window_captured() == done);
@@ -1110,7 +1114,7 @@ static void test_mixer_mouse(void)
     CHECK(g_aMixerRows[0][4] == 50);
     SendMessageA(GetFocus(), WM_KEYDOWN, VK_ESCAPE, 0);
     SendMessageA(GetFocus(), WM_KEYUP, VK_ESCAPE, 0);
-    CHECK(!g_bPopupBoxVisible && !shim_window_captured() && !menu_muted && !pedestrian_muted);
+    CHECK(!g_bPopupBoxVisible && !shim_window_captured() && !menu_muted && !pedestrian_muted && !video_muted);
     CHECK(g_aMixerRows[0][4] == 100 && !g_aMixerRows[0][5] && mix_saves == saves);
 }
 

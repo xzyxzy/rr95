@@ -126,8 +126,8 @@ DWORD g_aMixerRows[7][6] = {{0, 0, 0, 0, 100, 0}, {0, 0, 0, 0, 80, 0}, {0, 0, 0,
                             {0, 0, 0, 0, 80, 0}, {0, 0, 0, 0, 80, 0}, {0, 0, 0, 0, 80, 0}};
 DWORD g_dwMusicThreadId;
 UINT g_auMusicMessageIds[10];
-static int menu_music = 100, pedestrians = 80, mix_saves, fail_mix;
-static bool menu_muted, pedestrian_muted;
+static int menu_music = 100, pedestrians = 80, video_level = 80, mix_saves, fail_mix;
+static bool menu_muted, pedestrian_muted, video_muted;
 static HWND mouse_capture;
 HWND g_hMousePressedWindow;
 HWND shim_window_captured(void) { return mouse_capture; }
@@ -140,10 +140,14 @@ void rr95_sharp_text_glyph(void *dc, const RRRect *rect, uint32_t glyph, uint32_
 }
 bool rr95_menu_music_muted(void) { return menu_muted; }
 bool rr95_pedestrian_muted(void) { return pedestrian_muted; }
-void rr95_sound_mix_mute(bool menu, bool voices) { menu_muted = menu; pedestrian_muted = voices; }
+bool rr95_video_muted(void) { return video_muted; }
+void rr95_sound_mix_mute(bool menu, bool voices, bool clips)
+{ menu_muted = menu; pedestrian_muted = voices; video_muted = clips; }
 int rr95_menu_music_volume(void) { return menu_music; }
 int rr95_pedestrian_volume(void) { return pedestrians; }
-void rr95_sound_mix_set(int menu, int voices) { menu_music = menu; pedestrians = voices; }
+int rr95_video_volume(void) { return video_level; }
+void rr95_sound_mix_set(int menu, int voices, int clips)
+{ menu_music = menu; pedestrians = voices; video_level = clips; }
 bool rr95_sound_mix_save(void)
 {
     if (fail_mix) { fail_mix = 0; return false; }
@@ -1494,6 +1498,42 @@ static void test_sound_mix_mouse(void)
     for (int i = 1; i <= 10; ++i) {
         CHECK(rr95_display_menu_help_format(&shown[i]) == 0x4852 && (shown[i].dwFlags & 8));
     }
+    DWORD level = g_aMixerRows[0][4], muted = g_aMixerRows[0][5];
+    char *mute_word = locale[209];
+    locale[209] = "Sans son";
+    HDC dc = CreateCompatibleDC(NULL);
+    SIZE size = {0};
+    CHECK(dc && GetTextExtentPoint32A(dc, locale[209], (int)strlen(locale[209]), &size));
+    if (dc) DeleteDC(dc);
+    RR95MixColumns columns = rr95_sound_mix_columns(size.cx);
+    CHECK(columns.mute_left < 344);
+    g_aMixerRows[0][5] = 0;
+    rr95_display_menu_mouse(control, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(columns.mute_left + 7, 12));
+    rr95_display_menu_mouse(control, WM_LBUTTONUP, 0, MAKELPARAM(columns.mute_left + 7, 12));
+    CHECK(g_aMixerRows[0][5] == 1);
+    rr95_display_menu_mouse(control, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(columns.track_right, 12));
+    rr95_display_menu_mouse(control, WM_LBUTTONUP, 0, MAKELPARAM(columns.track_right, 12));
+    CHECK(g_aMixerRows[0][4] == 100);
+    locale[209] = mute_word;
+    g_aMixerRows[0][4] = level;
+    g_aMixerRows[0][5] = muted;
+}
+
+static void test_sound_mix_columns(void)
+{
+    RR95MixColumns fits = rr95_sound_mix_columns(40);
+    CHECK(fits.track_right == 296 && fits.value_left == 298 && fits.value_right == 336 && fits.mute_left == 344);
+    RR95MixColumns short_word = rr95_sound_mix_columns(20);
+    CHECK(!memcmp(&short_word, &fits, sizeof fits));
+    RR95MixColumns wide = rr95_sound_mix_columns(50);
+    CHECK(wide.track_right == 286 && wide.value_left == 288 && wide.value_right == 326 && wide.mute_left == 334);
+    rr95_display_locale_loaded(0x407, (void *)(uintptr_t)1);
+    CHECK(!strncmp(rr95_display_menu_text(0x77000000), "Gesamtlautst", 12));
+    CHECK(!strcmp(rr_display_text(RR_TEXT_MIX_MUTE), "Stumm"));
+    rr95_display_locale_loaded(0x40c, (void *)(uintptr_t)1);
+    CHECK(rr95_display_menu_text(0x77000000) == locale[210]);
+    rr95_display_locale_loaded(0x409, (void *)(uintptr_t)1);
+    CHECK(!strcmp(rr95_display_menu_text(0x77000000), "Master Volume"));
 }
 
 static void test_sound_mix(void)
@@ -1505,54 +1545,69 @@ static void test_sound_mix(void)
     rr95_display_locale_loaded(0x409, (void *)(uintptr_t)1);
     CHECK(rr95_sound_mix_open(NULL));
     CHECK(shown_count == 11 && focus_index == 1 && !shown[0].bEnabled && shown[0].nNextScreen == 0);
-    const char *order[] = {"Master Volume", "Menu Music", "Race Music", "Interface Volume", "Player's Engine",
-                           "Other Engines", "Sound Effects", "Pedestrians", "Police Siren", "Done"};
+    const char *order[] = {"Master Volume", "Menu Music", "Race Music", "Videos", "Player's Engine",
+                           "Other Engines", "Police Siren", "Sound Effects", "Pedestrians", "Done"};
     for (int i = 0; i < 10; ++i) CHECK(!strcmp(rr95_display_menu_text(shown[i + 1].dwCtrlId), order[i]));
     CHECK(!strcmp(locale[210], "Master volume") && !strcmp(locale[213], "Sound effects"));
-    CHECK(!strcmp(rr95_display_menu_text(shown[1].dwHelpId), "Left/Right sets the level. Enter mutes or unmutes."));
-    CHECK(!strcmp(rr95_display_menu_text(shown[2].dwHelpId), "Menu songs only. Left/Right sets the level. Enter toggles mute."));
-    CHECK(!strcmp(rr95_display_menu_text(shown[8].dwHelpId), "Pedestrian voices. Left/Right sets the level. Enter toggles mute."));
+    const char *help[] = {"Left/Right sets the level. Enter mutes or unmutes.", "Music in the menus.",
+                          "Music during races.", "Cutscenes, showroom videos and music videos.",
+                          "Your own bike's engine.", "Engines of the other riders, cops and traffic.",
+                          "The siren when a cop chases you.", "Crashes, fights, skids, horns and other race sounds.",
+                          "Shouts and comments from people on the street."};
+    uint32_t help_ids[9];
+    for (int i = 0; i < 9; ++i) {
+        help_ids[i] = shown[i + 1].dwHelpId;
+        CHECK(!strcmp(rr95_display_menu_text(help_ids[i]), help[i]));
+    }
     for (int i = 1; i <= 10; ++i) {
         CHECK(shown[i].abNav[3] == (i == 10 ? 1 : i + 1) && shown[i].abNav[2] == (i == 1 ? 10 : i - 1));
-        if (i > 1) CHECK(shown[i].nY == shown[i - 1].nY + 25);
+        if (i > 1) CHECK(shown[i - 1].nH == 25 && shown[i].nY == shown[i - 1].nY + 25);
         CHECK(shown[i].nY >= 222 && (shown[i].dwFlags & 4));
     }
-    CHECK(shown[10].nY + shown[10].nH <= 480);
+    CHECK(shown[1].nY == 222 && shown[10].nH == 28 && shown[10].nY + shown[10].nH == 475);
     CHECK(rr95_display_menu_key(&shown[1], WM_KEYDOWN, VK_LEFT) && g_aMixerRows[0][4] == 99);
     CHECK(rr95_display_menu_key(&shown[1], WM_KEYDOWN, VK_RIGHT) && g_aMixerRows[0][4] == 100);
     CHECK(rr95_display_menu_key(&shown[1], WM_KEYDOWN, VK_RIGHT) && g_aMixerRows[0][4] == 100);
     CHECK(rr95_display_menu_key(&shown[2], WM_KEYDOWN, VK_LEFT) && menu_music == 99 && pedestrians == 80);
     CHECK(rr95_display_menu_key(&shown[3], WM_KEYDOWN, VK_NUMPAD4) && g_aMixerRows[4][4] == 79);
-    CHECK(rr95_display_menu_key(&shown[8], WM_KEYDOWN, VK_RIGHT) && pedestrians == 81 && menu_music == 99);
-    for (int i = 0; i < 110; ++i) rr95_display_menu_key(&shown[9], WM_KEYDOWN, VK_LEFT);
+    CHECK(rr95_display_menu_key(&shown[4], WM_KEYDOWN, VK_LEFT) && video_level == 79 && menu_music == 99 &&
+          pedestrians == 80 && g_aMixerRows[4][4] == 79);
+    CHECK(rr95_display_menu_key(&shown[9], WM_KEYDOWN, VK_RIGHT) && pedestrians == 81 && menu_music == 99 &&
+          video_level == 79);
+    for (int i = 0; i < 110; ++i) rr95_display_menu_key(&shown[7], WM_KEYDOWN, VK_LEFT);
     CHECK(g_aMixerRows[6][4] == 0);
+    for (int i = 0; i < 30; ++i) rr95_display_menu_key(&shown[4], WM_KEYDOWN, VK_RIGHT);
+    CHECK(video_level == 100 && pedestrians == 81 && menu_music == 99);
     CHECK(!rr95_display_menu_key(&shown[1], WM_KEYDOWN, VK_UP) && !rr95_display_menu_key(&shown[1], WM_KEYUP, VK_LEFT));
     CHECK(!rr95_display_menu_key(&shown[10], WM_KEYDOWN, VK_LEFT));
     click(&shown[3]); CHECK(shown && g_aMixerRows[4][5] == 1);
     click(&shown[3]); CHECK(shown && g_aMixerRows[4][5] == 0);
     click(&shown[2]); CHECK(shown && menu_music == 99 && menu_muted);
-    click(&shown[8]); CHECK(shown && pedestrians == 81 && pedestrian_muted);
-    click(&shown[7]); CHECK(shown && g_aMixerRows[3][5] == 1);
+    click(&shown[4]); CHECK(shown && video_level == 100 && video_muted && menu_muted && !pedestrian_muted);
+    click(&shown[9]); CHECK(shown && pedestrians == 81 && pedestrian_muted && video_muted);
+    click(&shown[8]); CHECK(shown && g_aMixerRows[3][5] == 1);
     test_sound_mix_mouse();
     int saves = mix_saves;
     click(&shown[0]);
     CHECK(!shown && mix_saves == saves && g_aMixerRows[0][4] == 100 && g_aMixerRows[4][4] == 80);
     CHECK(g_aMixerRows[6][4] == 80 && g_aMixerRows[3][5] == 0 && menu_music == 100 && pedestrians == 80);
-    CHECK(!menu_muted && !pedestrian_muted && !mouse_capture);
+    CHECK(!menu_muted && !pedestrian_muted && !mouse_capture && video_level == 80 && !video_muted);
     CHECK(rr95_sound_mix_open(NULL));
     rr95_display_menu_key(&shown[2], WM_KEYDOWN, VK_LEFT);
+    rr95_display_menu_key(&shown[4], WM_KEYDOWN, VK_LEFT);
     click(&shown[5]);
-    click(&shown[2]); click(&shown[8]);
+    click(&shown[2]); click(&shown[4]); click(&shown[9]);
     fail_mix = 1;
     click(&shown[10]);
     CHECK(shown && mix_saves == saves);
     CHECK(!strcmp(rr95_display_menu_text(shown[10].dwHelpId), rr_display_text(RR_TEXT_MIX_ERROR)));
     click(&shown[10]);
     CHECK(!shown && mix_saves == saves + 1 && menu_music == 99 && g_aMixerRows[2][5] == 1);
-    CHECK(menu_muted && pedestrian_muted);
-    menu_muted = pedestrian_muted = false;
+    CHECK(menu_muted && pedestrian_muted && video_muted && video_level == 79);
+    menu_muted = pedestrian_muted = video_muted = false;
     g_aMixerRows[2][5] = 0;
     menu_music = 100;
+    video_level = 80;
     const uint32_t languages[] = {0x407, 0x40c, 0x410, 0x40a, 0x40b, 0x409};
     for (unsigned i = 0; i < 6; ++i) {
         rr95_display_locale_loaded(languages[i], (void *)(uintptr_t)1);
@@ -1560,6 +1615,9 @@ static void test_sound_mix(void)
             CHECK(*rr_display_text((RRDisplayText)text));
             CHECK(strlen(rr_display_text((RRDisplayText)text)) <= 80);
         }
+        for (int a = 0; a < 9; ++a)
+            for (int b = a + 1; b < 9; ++b)
+                CHECK(strcmp(rr95_display_menu_text(help_ids[a]), rr95_display_menu_text(help_ids[b])));
     }
 }
 
@@ -1668,7 +1726,8 @@ static void test_label_capitalization(void)
         {RR_TEXT_3DO_MUSIC, "3DO Music"}, {RR_TEXT_SKIP_INTRO, "Skip Intro And Credits"},
         {RR_TEXT_BACKGROUND_GAME, "Game In Background"}, {RR_TEXT_MORE_OPTIONS, "More Options"},
         {RR_TEXT_PREVIOUS_OPTIONS, "Previous Options"}, {RR_TEXT_MIX_RACE_MUSIC, "Race Music"},
-        {RR_TEXT_MIX_MENU_MUSIC, "Menu Music"}, {RR_TEXT_HQ_ORIGINAL, "Original PC Quality"},
+        {RR_TEXT_MIX_MENU_MUSIC, "Menu Music"}, {RR_TEXT_MIX_VIDEOS, "Videos"},
+        {RR_TEXT_HQ_ORIGINAL, "Original PC Quality"},
         {RR_TEXT_HQ_HIGH, "High Quality"}, {RR_TEXT_HIGH_RES_FONT, "High Resolution Font: %s"},
         {RR_TEXT_FRAME_LIMIT, "FPS Limit"}
     };
@@ -2899,6 +2958,7 @@ int main(int argc, char **argv)
     test_music_popup();
     test_opponents();
     test_sound_mix();
+    test_sound_mix_columns();
     test_label_capitalization();
     test_frame_limit_popup();
     test_window_stepping();

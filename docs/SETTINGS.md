@@ -84,10 +84,12 @@ the last column shows where. Open **Options** from the **Restroom**.
 
 | Setting | Values | Default | What it does |
 |---|---|---|---|
-| `menu_music_volume` | `0` to `100` | `80` | Menu song volume. Restroom > Sound Mix > Menu Music. |
+| `menu_music_volume` | `0` to `100` | `80` | Menu song volume, scaled by Master Volume. Restroom > Sound Mix > Menu Music. A level saved under the old Interface Volume row is folded in once. |
 | `pedestrian_volume` | `0` to `100` | `80` | Pedestrian voice volume. Restroom > Sound Mix > Pedestrians. |
+| `video_volume` | `0` to `100` | `80` | Volume of cutscenes, showroom videos and music videos, scaled by Master Volume. Restroom > Sound Mix > Videos. |
 | `menu_music_muted` | `true`, `false` | `false` | Mutes menu songs and keeps their level. Restroom > Sound Mix. |
 | `pedestrian_muted` | `true`, `false` | `false` | Mutes pedestrian voices and keeps their level. Restroom > Sound Mix. |
+| `video_muted` | `true`, `false` | `false` | Mutes cutscenes, showroom videos and music videos, and keeps their level. Restroom > Sound Mix. |
 
 ## [Language]
 
@@ -159,7 +161,7 @@ These settings control the features rr95 adds to the original game.
 | `classic_controls` | Eleven hex bytes | `01 03 28 05 04 08 07 02 00 26 06` | Classic controller bindings, kept apart from the standard ones. |
 | `music_controls` | Three hex bytes | `86 0a 0a` | The first byte is the CD key (Del); the next two are the standard and Classic controller buttons (Start). Set them in Options > Audio > CD Player > CD Button. Rebinding Dismount leaves the CD key alone. Configure Input > Keyboard Defaults restores Del. |
 | `taunt_controls` | Four hex bytes | `74 09 09 01` | Taunt bindings. The defaults are T on the keyboard and Select/Back on either controller layout. Restroom > Configure Input. |
-| `mixer` | Hex bytes | The game's defaults | Sound Mix levels of the original channels. |
+| `mixer` | Hex bytes | The game's defaults | Sound Mix levels of the original channels. The old Interface Volume channel is kept at 100 and unmuted. |
 | `last_dialed`, `last_ipx_host` | Text, up to 15 characters | Not set | The last number dialed and the last IPX host, from the original network screens. |
 
 ## Editing tips

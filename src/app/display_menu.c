@@ -84,8 +84,10 @@ enum { LABEL_OPTIONS = 0x75000000, HELP_OPTIONS, LABEL_SKIP_INTRO, HELP_SKIP_INT
 enum { LABEL_OPPONENTS = 0x76000000, HELP_OPPONENTS, LABEL_START, HELP_START, LABEL_OPPONENTS_EXACT,
        LABEL_START_ORIGINAL, LABEL_START_FIRST, LABEL_START_LAST, LABEL_START_EXACT, LABEL_OPPONENTS_STOP };
 enum { LABEL_MIX = 0x77000000, HELP_MIX = 0x77000010, LABEL_MIX_DONE = 0x77000020, HELP_MIX_DONE,
-       MIX_ROWS = 9, MIX_MENU_MUSIC = -1, MIX_PEDESTRIANS = -2, MIX_STEP = 1,
-       MIX_TRACK_LEFT = 184, MIX_TRACK_RIGHT = 296, MIX_MUTE_LEFT = 344 };
+       MIX_ROWS = 9, MIX_MENU_MUSIC = -1, MIX_PEDESTRIANS = -2, MIX_VIDEOS = -3, MIX_STEP = 1,
+       MIX_LEFT = 236, MIX_TOP = 222, MIX_ROW_HEIGHT = 25, MIX_ROW_WIDTH = 400, MIX_SCREEN_WIDTH = 640,
+       MIX_TRACK_LEFT = 184, MIX_TRACK_RIGHT = 296, MIX_VALUE_LEFT = 298, MIX_VALUE_RIGHT = 336,
+       MIX_MUTE_LEFT = 344, MIX_MUTE_GAP = 18, MIX_SHADOW = 2 };
 enum { LABEL_HQ_MUSIC = 0x78000000, HELP_HQ_MUSIC, LABEL_HQ_ORIGINAL, LABEL_HQ_HIGH };
 enum { LABEL_FRAME_LIMIT = 0x79000000, HELP_FRAME_LIMIT, LABEL_FRAME_30, LABEL_FRAME_60, LABEL_FRAME_120,
        HELP_FRAME_30, HELP_FRAME_60, HELP_FRAME_120, ERROR_FRAME_LIMIT };
@@ -153,11 +155,15 @@ extern HFONT g_pFontItemBold;
 extern DWORD g_aMixerRows[7][6];
 extern DWORD g_dwMusicThreadId;
 extern UINT g_auMusicMessageIds[10];
-static const int mix_source[MIX_ROWS] = {0, MIX_MENU_MUSIC, 4, 1, 2, 5, 3, MIX_PEDESTRIANS, 6};
+static const int mix_source[MIX_ROWS] = {0, MIX_MENU_MUSIC, 4, MIX_VIDEOS, 2, 5, 6, 3, MIX_PEDESTRIANS};
 static const uint32_t mix_label[7] = {210, 211, 214, 213, 212, 215, 216};
+static const RRDisplayText mix_help[7] = {
+    RR_TEXT_MIX_HELP, RR_TEXT_MIX_MENU_MUSIC_HELP, RR_TEXT_MIX_ENGINE_HELP, RR_TEXT_MIX_EFFECTS_HELP,
+    RR_TEXT_MIX_RACE_MUSIC_HELP, RR_TEXT_MIX_OTHER_ENGINES_HELP, RR_TEXT_MIX_SIREN_HELP
+};
 static DWORD mix_saved_rows[7][2];
-static int mix_saved_menu, mix_saved_pedestrians;
-static bool mix_saved_menu_muted, mix_saved_pedestrian_muted;
+static int mix_saved_menu, mix_saved_pedestrians, mix_saved_videos;
+static bool mix_saved_menu_muted, mix_saved_pedestrian_muted, mix_saved_video_muted;
 static MenuControl *mix_pressed;
 static bool mix_dragging, mix_pressed_mute;
 static int mix_drag_bias;
@@ -214,6 +220,7 @@ static int mix_level(int row)
     int source = mix_source[row];
     if (source == MIX_MENU_MUSIC) return rr95_menu_music_volume();
     if (source == MIX_PEDESTRIANS) return rr95_pedestrian_volume();
+    if (source == MIX_VIDEOS) return rr95_video_volume();
     return (int)g_aMixerRows[source][4];
 }
 
@@ -222,6 +229,7 @@ static bool mix_muted(int row)
     int source = mix_source[row];
     if (source == MIX_MENU_MUSIC) return rr95_menu_music_muted();
     if (source == MIX_PEDESTRIANS) return rr95_pedestrian_muted();
+    if (source == MIX_VIDEOS) return rr95_video_muted();
     return (BYTE)g_aMixerRows[source][5] != 0;
 }
 
@@ -235,8 +243,9 @@ static void mix_set(int row, int level)
     if (level < 0) level = 0;
     if (level > 100) level = 100;
     int source = mix_source[row];
-    if (source == MIX_MENU_MUSIC) rr95_sound_mix_set(level, rr95_pedestrian_volume());
-    else if (source == MIX_PEDESTRIANS) rr95_sound_mix_set(rr95_menu_music_volume(), level);
+    if (source == MIX_MENU_MUSIC) rr95_sound_mix_set(level, rr95_pedestrian_volume(), rr95_video_volume());
+    else if (source == MIX_PEDESTRIANS) rr95_sound_mix_set(rr95_menu_music_volume(), level, rr95_video_volume());
+    else if (source == MIX_VIDEOS) rr95_sound_mix_set(rr95_menu_music_volume(), rr95_pedestrian_volume(), level);
     else g_aMixerRows[source][4] = (DWORD)level;
     mix_apply();
 }
@@ -253,7 +262,7 @@ static void mix_text(HDC dc, const char *text, RECT rect, uint32_t color, UINT f
 {
     DRAWTEXTPARAMS params = g_DialogTextParams;
     RECT shadow = rect;
-    OffsetRect(&shadow, 2, 2);
+    OffsetRect(&shadow, MIX_SHADOW, MIX_SHADOW);
     SetTextColor(dc, 0);
     DrawTextExA(dc, (char *)text, -1, &shadow, flags, &params);
     SetTextColor(dc, color);
@@ -279,12 +288,47 @@ static void mix_fill(HDC dc, int left, int top, int right, int bottom, COLORREF 
     rr95_sharp_text_glyph(dc, &box, 0, color, mix_rectangle);
 }
 
+RR95MixColumns rr95_sound_mix_columns(int mute_width)
+{
+    int overflow = MIX_LEFT + MIX_MUTE_LEFT + MIX_MUTE_GAP + mute_width + MIX_SHADOW - MIX_SCREEN_WIDTH;
+    if (overflow < 0) overflow = 0;
+    return (RR95MixColumns){MIX_TRACK_RIGHT - overflow, MIX_VALUE_LEFT - overflow, MIX_VALUE_RIGHT - overflow,
+                            MIX_MUTE_LEFT - overflow};
+}
+
+static const char *mix_mute_word(void)
+{
+    return rr_display_language() == RR_DISPLAY_GERMAN ? rr_display_text(RR_TEXT_MIX_MUTE) : g_pLocaleStrings[209];
+}
+
+static RR95MixColumns mix_columns(HDC dc, SIZE *size)
+{
+    const char *word = mix_mute_word();
+    SIZE extent = {0};
+    if (dc && word) GetTextExtentPoint32A(dc, word, (int)strlen(word), &extent);
+    if (size) *size = extent;
+    return rr95_sound_mix_columns(extent.cx);
+}
+
+static RR95MixColumns mix_measure(SIZE *size)
+{
+    HDC dc = CreateCompatibleDC(NULL);
+    HGDIOBJ font = dc ? SelectObject(dc, g_pFontItemBold) : NULL;
+    RR95MixColumns columns = mix_columns(dc, size);
+    if (dc) {
+        SelectObject(dc, font);
+        DeleteDC(dc);
+    }
+    return columns;
+}
+
 static int draw_mix_row(HDC dc, RECT rect, uint32_t color, int row, const char *label)
 {
     int level = mix_level(row);
     bool muted = mix_muted(row);
     COLORREF ink = (COLORREF)color;
     HGDIOBJ font = SelectObject(dc, g_pFontItemBold);
+    RR95MixColumns columns = mix_columns(dc, NULL);
     int mode = SetBkMode(dc, TRANSPARENT);
     COLORREF previous = SetTextColor(dc, 0);
     UINT flags = DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX;
@@ -293,7 +337,7 @@ static int draw_mix_row(HDC dc, RECT rect, uint32_t color, int row, const char *
     part.right = rect.left + 178;
     mix_text(dc, label, part, ink, flags | DT_LEFT | DT_END_ELLIPSIS);
     int middle = (rect.top + rect.bottom) / 2;
-    int left = rect.left + MIX_TRACK_LEFT, right = rect.left + MIX_TRACK_RIGHT;
+    int left = rect.left + MIX_TRACK_LEFT, right = rect.left + columns.track_right;
     mix_fill(dc, left - 1, middle - 5, right + 1, middle + 5, RGB(0, 0, 0));
     mix_fill(dc, left, middle - 4, right, middle + 4, RGB(64, 64, 64));
     int fill = left + (right - left) * level / 100;
@@ -301,15 +345,15 @@ static int draw_mix_row(HDC dc, RECT rect, uint32_t color, int row, const char *
     mix_fill(dc, fill - 3, middle - 9, fill + 3, middle + 9, RGB(0, 0, 0));
     mix_fill(dc, fill - 2, middle - 8, fill + 2, middle + 8, muted ? RGB(150, 150, 150) : RGB(255, 255, 255));
     snprintf(mix_value, sizeof mix_value, "%d", level);
-    part.left = rect.left + 298;
-    part.right = rect.left + 336;
+    part.left = rect.left + columns.value_left;
+    part.right = rect.left + columns.value_right;
     mix_text(dc, mix_value, part, ink, flags | DT_RIGHT);
-    int box = rect.left + MIX_MUTE_LEFT;
+    int box = rect.left + columns.mute_left;
     mix_fill(dc, box, middle - 7, box + 14, middle + 7, RGB(0, 0, 0));
     mix_fill(dc, box + 2, middle - 5, box + 12, middle + 5, muted ? ink : RGB(64, 64, 64));
-    part.left = box + 18;
+    part.left = box + MIX_MUTE_GAP;
     part.right = rect.right;
-    mix_text(dc, g_pLocaleStrings[209], part, ink, flags | DT_LEFT);
+    mix_text(dc, mix_mute_word(), part, ink, flags | DT_LEFT);
     SetTextColor(dc, previous);
     SetBkMode(dc, mode);
     SelectObject(dc, font);
@@ -405,12 +449,14 @@ static char *mix_text_for(uint32_t id)
         int source = mix_source[id - HELP_MIX];
         return rr_display_text(source == MIX_MENU_MUSIC ? RR_TEXT_MIX_MENU_MUSIC_HELP :
                                source == MIX_PEDESTRIANS ? RR_TEXT_MIX_PEDESTRIANS_HELP :
-                               source == 4 ? RR_TEXT_MIX_RACE_MUSIC_HELP : RR_TEXT_MIX_HELP);
+                               source == MIX_VIDEOS ? RR_TEXT_MIX_VIDEOS_HELP : mix_help[source]);
     }
     int source = mix_source[id - LABEL_MIX];
     if (source == MIX_MENU_MUSIC) return rr_display_text(RR_TEXT_MIX_MENU_MUSIC);
     if (source == MIX_PEDESTRIANS) return rr_display_text(RR_TEXT_MIX_PEDESTRIANS);
+    if (source == MIX_VIDEOS) return rr_display_text(RR_TEXT_MIX_VIDEOS);
     if (source == 4) return rr_display_text(RR_TEXT_MIX_RACE_MUSIC);
+    if (source == 0 && rr_display_language() == RR_DISPLAY_GERMAN) return rr_display_text(RR_TEXT_MIX_MASTER);
     char *text = g_pLocaleStrings[mix_label[source]];
     if (rr_display_language() || !text) return text;
     snprintf(mix_labels[source], sizeof mix_labels[source], "%s", text);
@@ -1547,24 +1593,26 @@ int rr95_sound_mix_open(MenuControl *control)
     }
     mix_saved_menu = rr95_menu_music_volume();
     mix_saved_pedestrians = rr95_pedestrian_volume();
+    mix_saved_videos = rr95_video_volume();
     mix_saved_menu_muted = rr95_menu_music_muted();
     mix_saved_pedestrian_muted = rr95_pedestrian_muted();
+    mix_saved_video_muted = rr95_video_muted();
     row(0, 0, 0, HELP_MIX_DONE, false);
-    popup[0].nX = 236;
-    popup[0].nY = 222;
+    popup[0].nX = MIX_LEFT;
+    popup[0].nY = MIX_TOP;
     popup[0].nW = popup[0].nH = 0;
     for (int i = 1; i <= MIX_ROWS; ++i) {
         row(i, LABEL_MIX + (uint32_t)i - 1, i, HELP_MIX + (uint32_t)i - 1, true);
-        popup[i].nX = 236;
-        popup[i].nY = 222 + (i - 1) * 25;
-        popup[i].nW = 400;
-        popup[i].nH = 25;
+        popup[i].nX = MIX_LEFT;
+        popup[i].nY = MIX_TOP + (i - 1) * MIX_ROW_HEIGHT;
+        popup[i].nW = MIX_ROW_WIDTH;
+        popup[i].nH = MIX_ROW_HEIGHT;
         popup[i].dwFlags |= 0xc;
     }
     row(MIX_ROWS + 1, LABEL_MIX_DONE, MIX_ROWS + 1, HELP_MIX_DONE, true);
-    popup[MIX_ROWS + 1].nX = 236;
-    popup[MIX_ROWS + 1].nY = 222 + MIX_ROWS * 25;
-    popup[MIX_ROWS + 1].nW = 400;
+    popup[MIX_ROWS + 1].nX = MIX_LEFT;
+    popup[MIX_ROWS + 1].nY = MIX_TOP + MIX_ROWS * MIX_ROW_HEIGHT;
+    popup[MIX_ROWS + 1].nW = MIX_ROW_WIDTH;
     popup[MIX_ROWS + 1].nH = 28;
     popup[MIX_ROWS + 1].dwFlags |= 0xc;
     show(MIX_ROWS + 2, 1);
@@ -1592,8 +1640,8 @@ static void mix_restore(void)
         g_aMixerRows[row][4] = mix_saved_rows[row][0];
         g_aMixerRows[row][5] = mix_saved_rows[row][1];
     }
-    rr95_sound_mix_set(mix_saved_menu, mix_saved_pedestrians);
-    rr95_sound_mix_mute(mix_saved_menu_muted, mix_saved_pedestrian_muted);
+    rr95_sound_mix_set(mix_saved_menu, mix_saved_pedestrians, mix_saved_videos);
+    rr95_sound_mix_mute(mix_saved_menu_muted, mix_saved_pedestrian_muted, mix_saved_video_muted);
     mix_apply();
 }
 
@@ -1602,9 +1650,11 @@ static int mix_activate(MenuControl *control, int action)
     if (action >= 1 && action <= MIX_ROWS) {
         int source = mix_source[action - 1];
         if (source == MIX_MENU_MUSIC)
-            rr95_sound_mix_mute(!rr95_menu_music_muted(), rr95_pedestrian_muted());
+            rr95_sound_mix_mute(!rr95_menu_music_muted(), rr95_pedestrian_muted(), rr95_video_muted());
         else if (source == MIX_PEDESTRIANS)
-            rr95_sound_mix_mute(rr95_menu_music_muted(), !rr95_pedestrian_muted());
+            rr95_sound_mix_mute(rr95_menu_music_muted(), !rr95_pedestrian_muted(), rr95_video_muted());
+        else if (source == MIX_VIDEOS)
+            rr95_sound_mix_mute(rr95_menu_music_muted(), rr95_pedestrian_muted(), !rr95_video_muted());
         else g_aMixerRows[source][5] = (BYTE)g_aMixerRows[source][5] ? 0 : 1;
         mix_apply();
         *error_text = 0;
@@ -1664,24 +1714,19 @@ static void mix_release(void)
 static bool mix_mute_hit(MenuControl *control, POINT point)
 {
     int middle = control->nH / 2;
-    RECT box = {MIX_MUTE_LEFT, middle - 7, MIX_MUTE_LEFT + 14, middle + 7};
+    SIZE size;
+    RR95MixColumns columns = mix_measure(&size);
+    RECT box = {columns.mute_left, middle - 7, columns.mute_left + 14, middle + 7};
     if (PtInRect(&box, point)) return true;
-    HDC dc = CreateCompatibleDC(NULL);
-    if (!dc) return false;
-    HGDIOBJ font = SelectObject(dc, g_pFontItemBold);
-    SIZE size = {0};
-    GetTextExtentPoint32A(dc, g_pLocaleStrings[209], (int)strlen(g_pLocaleStrings[209]), &size);
-    SelectObject(dc, font);
-    DeleteDC(dc);
-    box = (RECT){MIX_MUTE_LEFT + 18, middle - size.cy / 2,
-                 MIX_MUTE_LEFT + 18 + size.cx, middle + (size.cy + 1) / 2};
+    box = (RECT){columns.mute_left + MIX_MUTE_GAP, middle - size.cy / 2,
+                 columns.mute_left + MIX_MUTE_GAP + size.cx, middle + (size.cy + 1) / 2};
     if (box.right > control->nW) box.right = control->nW;
     return PtInRect(&box, point);
 }
 
 static void mix_mouse_level(MenuControl *control, int x)
 {
-    int width = MIX_TRACK_RIGHT - MIX_TRACK_LEFT;
+    int width = mix_measure(NULL).track_right - MIX_TRACK_LEFT;
     int value = (x - MIX_TRACK_LEFT) * 100 + mix_drag_bias;
     int level = value <= 0 ? 0 : value >= width * 100 ? 100 : (value + width / 2) / width;
     if (level == mix_level(mix_row(control))) return;
@@ -1706,12 +1751,13 @@ int rr95_display_menu_mouse(MenuControl *control, uint32_t message, uintptr_t bu
         mix_pressed = control;
         mix_pressed_mute = mix_mute_hit(control, point);
         int middle = control->nH / 2;
-        int thumb = MIX_TRACK_LEFT + (MIX_TRACK_RIGHT - MIX_TRACK_LEFT) * mix_level(index) / 100;
+        int track_right = mix_measure(NULL).track_right;
+        int thumb = MIX_TRACK_LEFT + (track_right - MIX_TRACK_LEFT) * mix_level(index) / 100;
         RECT handle = {thumb - 3, middle - 9, thumb + 3, middle + 9};
-        RECT track = {MIX_TRACK_LEFT - 1, middle - 5, MIX_TRACK_RIGHT + 1, middle + 5};
+        RECT track = {MIX_TRACK_LEFT - 1, middle - 5, track_right + 1, middle + 5};
         bool on_thumb = PtInRect(&handle, point);
         mix_dragging = on_thumb || PtInRect(&track, point);
-        mix_drag_bias = on_thumb ? mix_level(index) * (MIX_TRACK_RIGHT - MIX_TRACK_LEFT) -
+        mix_drag_bias = on_thumb ? mix_level(index) * (track_right - MIX_TRACK_LEFT) -
                                    (point.x - MIX_TRACK_LEFT) * 100 : 0;
         shim_window_capture(control->hWnd);
         if (mix_dragging && !on_thumb) mix_mouse_level(control, point.x);

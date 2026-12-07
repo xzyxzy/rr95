@@ -412,8 +412,10 @@ static void test_friendly_round_trip(const char *directory)
         {"RR95TauntAngersRiders", RR_SETTING_BINARY, &one, 1},
         {"RR95MenuMusicVolume", RR_SETTING_UINT32, (uint8_t[]){60, 0, 0, 0}, 4},
         {"RR95PedestrianVolume", RR_SETTING_UINT32, (uint8_t[]){82, 0, 0, 0}, 4},
+        {"RR95VideoVolume", RR_SETTING_UINT32, (uint8_t[]){35, 0, 0, 0}, 4},
         {"RR95MenuMusicMuted", RR_SETTING_BINARY, &one, 1},
         {"RR95PedestrianMuted", RR_SETTING_BINARY, &zero, 1},
+        {"RR95VideoMuted", RR_SETTING_BINARY, &one, 1},
         {"Inset", RR_SETTING_BINARY, &zero, 1},
         {"HiResBikers", RR_SETTING_BINARY, &one, 1},
         {"HiResCars", RR_SETTING_BINARY, &zero, 1},
@@ -547,6 +549,7 @@ static void test_friendly_round_trip(const char *directory)
     CHECK(has_line(first, "[Sound]"));
     CHECK(strstr(first, "menu_music_volume = 60") != NULL);
     CHECK(strstr(first, "pedestrian_volume = 82") != NULL);
+    CHECK(strstr(first, "video_volume = 35") != NULL && has_line(first, "video_muted = true"));
     CHECK(has_line(first, "[HKEY_LOCAL_MACHINE\\SOFTWARE\\Electronic Arts\\RoadRash 95\\Phonebook\\pb3]"));
     CHECK(has_line(first, "\"Name\"=string:\"Biff\\x00\""));
     CHECK(has_line(first, "[HKEY_LOCAL_MACHINE\\SOFTWARE\\Electronic Arts\\RoadRash 95\\IPX Hosts]"));
