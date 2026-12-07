@@ -41,6 +41,7 @@ ALLOWED = {
     },
     "MSACM32.DLL": {"acmMetrics"},
     "COMCTL32.DLL": {"InitCommonControls"},
+    "SHELL32.DLL": {"SHGetFolderPathW"},  # Locate the user's Documents folder.
     "OLE32.DLL": {"CoInitializeEx", "CoUninitialize", "CoIncrementMTAUsage", "CoDecrementMTAUsage", "PropVariantClear"},
 }
 FORBIDDEN_DLLS = {"DDRAW.DLL", "DSOUND.DLL", "ADVAPI32.DLL", "COMDLG32.DLL", "AWEMAN32.DLL",

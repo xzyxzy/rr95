@@ -158,7 +158,7 @@ typedef struct ShimTwinStats {
 
 extern ShimState g_shim;
 
-bool shim_startup(const ShimConfig *config);
+bool shim_startup(const ShimConfig *config, bool create_settings_parent, const char *settings_fallback);
 void shim_shutdown(void);
 
 void shim_log(const char *format, ...);
@@ -166,7 +166,7 @@ void shim_trace(const char *format, ...);
 void shim_not_implemented(const char *function, const char *detail);
 LONGLONG shim_native_performance_counter(void);
 
-bool shim_registry_startup(void);
+void shim_registry_startup(void);
 void shim_registry_shutdown(void);
 
 void shim_pump_platform_events(void);

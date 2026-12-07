@@ -287,21 +287,10 @@ static LONG WINAPI shim_RegEnumValueA(HKEY key, DWORD index, LPSTR name, LPDWORD
 }
 SHIM_IMPORT(RegEnumValueA, 32);
 
-bool shim_registry_startup(void)
+void shim_registry_startup(void)
 {
     InitializeCriticalSection(&lock);
     lock_ready = true;
-    RRStatus status = rr95_seed_registry_defaults(g_shim.settings, g_shim.data_directory);
-    if (status != RR_OK) {
-        shim_log("seeding first-run settings failed: %s", rr_settings_last_error(g_shim.settings));
-        return false;
-    }
-    status = rr_settings_flush(g_shim.settings);
-    if (status != RR_OK) {
-        shim_log("writing settings failed: %s", rr_settings_last_error(g_shim.settings));
-        return false;
-    }
-    return true;
 }
 
 void shim_registry_shutdown(void)

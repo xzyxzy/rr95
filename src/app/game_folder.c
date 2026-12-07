@@ -5,8 +5,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <windows.h>
+#include <shlobj.h>
 
-#include "rr95/settings.h"
 #include "../shim/registry_defaults.h"
 
 #define GOG_FOLDER_NAME "Road Rash 30th Anniversary Edition"
@@ -561,40 +561,170 @@ bool rr95_read_saved_game_folder(const char *settings_path, char *out, size_t si
     return found;
 }
 
-bool rr95_choose_settings_path(const char *exe_folder, const char *game_folder, const char *app_data,
-                               char *out, size_t size)
+bool rr95_documents_folder(char out[RR95_PATH_MAX])
 {
-    char beside[MAX_PATH];
-    if (exe_folder && join(beside, sizeof beside, exe_folder, "rr95.ini") &&
-        !rr95_check_game_folder(exe_folder, NULL, 0) && !(game_folder && rr95_path_inside(beside, game_folder))) {
-        return rr95_absolute_path(beside, out, size);
+    WCHAR wide[MAX_PATH] = L"";
+    UINT code_page = GetACP();
+    BOOL lossy = FALSE;
+    if (FAILED(SHGetFolderPathW(NULL, CSIDL_PERSONAL, NULL, SHGFP_TYPE_CURRENT, wide)) || !wide[0] ||
+        !WideCharToMultiByte(code_page, code_page == CP_UTF8 ? 0 : WC_NO_BEST_FIT_CHARS, wide, -1,
+                             out, RR95_PATH_MAX, NULL, code_page == CP_UTF8 ? NULL : &lossy) || lossy) {
+        out[0] = 0;
+        return false;
     }
-    char moved[MAX_PATH];
-    return app_data && *app_data && join(moved, sizeof moved, app_data, "rr95\\rr95.ini") &&
-           !(game_folder && rr95_path_inside(moved, game_folder)) && rr95_absolute_path(moved, out, size);
+    return true;
 }
 
-bool rr95_read_remembered_game_folder(const char *exe_folder, const char *app_data, char *out, size_t size)
+static bool file_missing_error(DWORD error)
 {
-    if (!out || !size) {
+    return error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND;
+}
+
+static bool missing_settings_file(const char *path)
+{
+    return GetFileAttributesA(path) == INVALID_FILE_ATTRIBUTES && file_missing_error(GetLastError());
+}
+
+static bool settings_parent(const char *path, char folder[RR95_PATH_MAX])
+{
+    if (!rr95_absolute_path(path, folder, RR95_PATH_MAX)) return false;
+    char *end = strrchr(folder, '\\');
+    if (!end) return false;
+    if (end == folder + 2 && folder[1] == ':') ++end;
+    *end = 0;
+    return true;
+}
+
+static bool can_open_existing(const char *path, DWORD access, DWORD flags)
+{
+    HANDLE handle = CreateFileA(path, access, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                                NULL, OPEN_EXISTING, flags, NULL);
+    if (handle == INVALID_HANDLE_VALUE) return false;
+    CloseHandle(handle);
+    return true;
+}
+
+/* Read-only probe: prefer a reusable profile without touching either file.
+ * Startup still has to succeed at the actual atomic write. */
+static bool writable_settings_file(const char *path)
+{
+    DWORD attrs = GetFileAttributesA(path);
+    if (attrs == INVALID_FILE_ATTRIBUTES || attrs & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_READONLY) ||
+        !can_open_existing(path, FILE_READ_DATA | FILE_WRITE_DATA | DELETE, FILE_ATTRIBUTE_NORMAL)) return false;
+
+    char temporary[RR95_PATH_MAX + 4], parent[RR95_PATH_MAX];
+    snprintf(temporary, sizeof temporary, "%s.tmp", path);
+    attrs = GetFileAttributesA(temporary);
+    if (attrs == INVALID_FILE_ATTRIBUTES) {
+        if (!file_missing_error(GetLastError())) return false;
+    } else if (attrs & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_READONLY | FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM) ||
+               !can_open_existing(temporary, FILE_WRITE_DATA | DELETE, FILE_ATTRIBUTE_NORMAL)) {
         return false;
     }
-    out[0] = 0;
-    char first[MAX_PATH] = "";
-    if (rr95_choose_settings_path(exe_folder, NULL, app_data, first, sizeof first) &&
-        rr95_read_saved_game_folder(first, out, size)) {
+    return settings_parent(path, parent) && can_open_existing(parent, FILE_ADD_FILE, FILE_FLAG_BACKUP_SEMANTICS);
+}
+
+static bool settings_under(const char *base, const char *game_folder, char path[RR95_PATH_MAX])
+{
+    char candidate[MAX_PATH];
+    return base && *base && join(candidate, sizeof candidate, base, "rr95\\rr95.ini") &&
+           !(game_folder && rr95_path_inside(candidate, game_folder)) &&
+           rr95_absolute_path(candidate, path, RR95_PATH_MAX);
+}
+
+bool rr95_choose_settings_paths(const char *exe_folder, const char *game_folder, const char *documents,
+                                RRSettingsPaths *paths)
+{
+    memset(paths, 0, sizeof *paths);
+    char beside[MAX_PATH];
+    bool exe_holds_game = exe_folder && rr95_check_game_folder(exe_folder, NULL, 0);
+    if (exe_folder && !exe_holds_game && join(beside, sizeof beside, exe_folder, "rr95.ini") &&
+        !(game_folder && rr95_path_inside(beside, game_folder))) {
+        if (!rr95_absolute_path(beside, paths->primary, sizeof paths->primary)) return false;
+        if (settings_under(documents, game_folder, paths->fallback)) {
+            if (!_stricmp(paths->primary, paths->fallback)) paths->fallback[0] = 0;
+            else if (writable_settings_file(paths->fallback) && !writable_settings_file(paths->primary)) {
+                strcpy(paths->primary, paths->fallback);
+                paths->fallback[0] = 0;
+            }
+        }
         return true;
     }
-    char moved[MAX_PATH], full[MAX_PATH], folder[MAX_PATH], later[MAX_PATH];
-    if (!app_data || !*app_data || !join(moved, sizeof moved, app_data, "rr95\\rr95.ini") ||
-        !rr95_absolute_path(moved, full, sizeof full) || !_stricmp(first, full) ||
-        !rr95_read_saved_game_folder(full, folder, sizeof folder) ||
-        !rr95_choose_settings_path(exe_folder, folder, app_data, later, sizeof later) || _stricmp(later, full) ||
-        strlen(folder) >= size) {
-        return false;
+    return settings_under(documents, game_folder, paths->primary) &&
+           (!exe_holds_game || !rr95_path_inside(paths->primary, exe_folder));
+}
+
+bool rr95_read_remembered_game_folder(const char *exe_folder, const char *documents, char *out, size_t size)
+{
+    if (!out || !size) return false;
+    out[0] = 0;
+    RRSettingsPaths paths;
+    return rr95_choose_settings_paths(exe_folder, NULL, documents, &paths) &&
+           rr95_read_saved_game_folder(paths.primary, out, size);
+}
+
+static void make_settings_parent(const char *path)
+{
+    char folder[RR95_PATH_MAX];
+    if (!settings_parent(path, folder)) return;
+    /* The actual open or write reports an error if the parent is still unusable. */
+    CreateDirectoryA(folder, NULL);
+}
+
+static void settings_write_error(RRStartupSettings *result)
+{
+    result->write_failed = true;
+    const char *error = rr_settings_last_error(result->store);
+    snprintf(result->error, sizeof result->error, "%s", *error ? error : "Could not prepare the initial settings.");
+}
+
+static RRStatus prepare_settings(const char *path, const char *game_folder, bool create_parent,
+                                 RRStartupSettings *result)
+{
+    *result = (RRStartupSettings){.path = path};
+    if (create_parent) make_settings_parent(path);
+    RRStatus status = rr_settings_open_reporting(path, &result->store, result->error, sizeof result->error);
+    if (status != RR_OK) return status;
+    status = rr95_seed_registry_defaults(result->store, game_folder);
+    if (status == RR_OK) status = rr_settings_flush(result->store);
+    if (status != RR_OK) settings_write_error(result);
+    return status;
+}
+
+static RRStatus prepare_documents_settings(const char *fallback, const char *game_folder, RRStartupSettings *result)
+{
+    if (result->store && missing_settings_file(fallback)) {
+        /* Keep the preferences already read, but never replace a Documents profile. */
+        make_settings_parent(fallback);
+        result->path = fallback;
+        RRStatus status = rr_settings_save_as_new(result->store, fallback);
+        if (status == RR_OK) {
+            result->error[0] = 0;
+            result->write_failed = false;
+            return RR_OK;
+        }
+        if (status != RR_ERROR_STATE) {
+            settings_write_error(result);
+            return status;
+        }
     }
-    strcpy(out, folder);
-    return true;
+    rr_settings_discard(result->store);
+    return prepare_settings(fallback, game_folder, true, result);
+}
+
+RRStatus rr95_prepare_startup_settings(const char *primary, const char *fallback, const char *game_folder,
+                                      bool create_parent, RRStartupSettings *result)
+{
+    bool can_fallback = create_parent && fallback && *fallback;
+    bool creating = can_fallback && missing_settings_file(primary);
+    RRStatus status = prepare_settings(primary, game_folder, create_parent, result);
+    if (status == RR_ERROR_IO && can_fallback && (result->write_failed || (creating && missing_settings_file(primary))))
+        status = prepare_documents_settings(fallback, game_folder, result);
+    if (status != RR_OK) {
+        rr_settings_discard(result->store);
+        result->store = NULL;
+    }
+    return status;
 }
 
 typedef LONG (WINAPI *RegGetValueFn)(HKEY, LPCSTR, LPCSTR, DWORD, LPDWORD, PVOID, LPDWORD);
