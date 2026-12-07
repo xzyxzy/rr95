@@ -812,6 +812,13 @@
       "headers": [],
       "edits": [{"old": "if (!g_bInset && !g_bHiRes)", "new": "if (!g_bInset)", "count": 1}]
     },
+    "CaptureScreen": {
+      "headers": [],
+      "edits": [
+        {"old": "DDSURFACEDESC desc;", "new": "DDSURFACEDESC desc = {.dwSize = sizeof desc};", "count": 1},
+        {"old": "\n\n        if (LockSurface(g_pMenuFrontSurface, &desc)) {", "new": "\n        RestoreLostSurface(g_pMenuFrontSurface);\n        if (IDirectDrawSurface_Lock(g_pMenuFrontSurface, NULL, &desc, DDLOCK_WAIT | DDLOCK_READONLY, NULL) == DD_OK) {", "count": 1}
+      ]
+    },
     "AllocateBikePool": {
       "headers": ["opponents_bridge.h"],
       "edits": [
