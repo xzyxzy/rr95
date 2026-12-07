@@ -37,3 +37,7 @@ python scripts/package_release.py --arch x64 path/to/rr95data.zip
 ```
 
 Both packages require your own Road Rash game data. The Full ZIP only adds optional `rr95data/` content. Omitting `--arch` still packages the x86 Release build with `win32` names. These commands do not publish a release.
+
+Packaging also works in the unzipped source folder from step 2, which has no git history.
+
+The win64 ZIP uses the Universal C Runtime, so it needs Windows 10 or later, or Windows 8.1 with the Universal C Runtime update (KB2999226).
