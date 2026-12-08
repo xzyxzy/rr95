@@ -420,6 +420,7 @@ struct TileNode *rr95_finalize_course_runtime(void)
     live = pending;
     g_pCourseNodChunk = &live.nod; g_pCourseSgsChunk = &live.sgs;
     g_pCourseTree = live.nod.pRoot;
+    g_nResourceOpenError = ERROR_SUCCESS;
     return live.nod.pRoot;
 }
 

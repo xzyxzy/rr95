@@ -152,14 +152,15 @@ static DWORD *read_whole_file(const char *path, struct ArchiveImage *image, BYTE
     return (DWORD *)image->pImage;
 }
 
-void *__fastcall OpenMappedFile(const char *path, HANDLE *file, HANDLE *mapping)
+static void *open_mapped_file(const char *path, HANDLE *file, HANDLE *mapping,
+                              LONGLONG minimum, DWORD *length)
 {
     LARGE_INTEGER size;
     void *view;
     *file = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_FLAG_RANDOM_ACCESS, NULL);
     *mapping = NULL;
     if (*file == INVALID_HANDLE_VALUE) return NULL;
-    if (!GetFileSizeEx(*file, &size) || size.QuadPart < 48 || size.QuadPart > INT_MAX) {
+    if (!GetFileSizeEx(*file, &size) || size.QuadPart < minimum || size.QuadPart > INT_MAX) {
         CloseHandle(*file); *file = INVALID_HANDLE_VALUE; return NULL;
     }
     *mapping = CreateFileMappingA(*file, NULL, PAGE_READONLY, 0, 0, NULL);
@@ -167,8 +168,15 @@ void *__fastcall OpenMappedFile(const char *path, HANDLE *file, HANDLE *mapping)
     if (!view) {
         if (*mapping) CloseHandle(*mapping);
         CloseHandle(*file); *mapping = NULL; *file = INVALID_HANDLE_VALUE;
+    } else if (length) {
+        *length = (DWORD)size.QuadPart;
     }
     return view;
+}
+
+void *__fastcall OpenMappedFile(const char *path, HANDLE *file, HANDLE *mapping)
+{
+    return open_mapped_file(path, file, mapping, 1, NULL);
 }
 
 void __fastcall CloseMappedFile(const void *view, HANDLE file, HANDLE mapping)
@@ -207,11 +215,9 @@ struct IndexedArchive *__fastcall OpenAndLinkArchive(const char *path, int mode,
     archive->nSlots = 1;
     slot->dwBacking = (DWORD)mode;
     if (mode == ARCHIVE_BACKING_MAPPED) {
-        slot->image.pImage = OpenMappedFile(path, &slot->image.hFile, &slot->image.hMapping);
-        if (slot->image.pImage) {
-            slot->image.pCursor = slot->image.pImage;
-            slot->dwFileSize = GetFileSize(slot->image.hFile, NULL);
-        }
+        slot->image.pImage = open_mapped_file(path, &slot->image.hFile, &slot->image.hMapping,
+                                             RR95_ARCHIVE_HEADER_BYTES, &slot->dwFileSize);
+        slot->image.pCursor = slot->image.pImage;
     } else if (mode == ARCHIVE_BACKING_MEMORY) {
         read_whole_file(path, &slot->image, (BYTE)prefer_vxd, &slot->dwFileSize);
     } else {

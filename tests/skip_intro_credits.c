@@ -1,6 +1,7 @@
 #include "../src/features/skip_intro_credits.h"
 #include "../src/compat/skip_intro_bridge.h"
 #include "../src/settings/settings_schema.h"
+#include "../src/shim/shim.h"
 #include "MENUINPUT.H"
 #include "SCREENFLOW.H"
 #include "VIDEO.H"
@@ -47,8 +48,8 @@ static DWORD WINAPI fake_wait(HANDLE handle, DWORD timeout)
     ++sync_waits;
     return WAIT_OBJECT_0;
 }
-void *thread_slot __asm__("__imp__CreateThread@24") = (void *)fake_create_thread;
-void *wait_slot __asm__("__imp__WaitForSingleObject@8") = (void *)fake_wait;
+void *thread_slot __asm__(RR95_IMPORT_SYMBOL(CreateThread, 24)) = (void *)fake_create_thread;
+void *wait_slot __asm__(RR95_IMPORT_SYMBOL(WaitForSingleObject, 8)) = (void *)fake_wait;
 void __fastcall RestoreBackBuffer(const char *name, void *surface)
 { (void)name; (void)surface; ++restores; }
 char CheckDialupAdapter(void) { ++dialup; return dialog != 0; }
@@ -61,8 +62,8 @@ static void WINAPI fake_sleep(DWORD ms)
 }
 static INT_PTR WINAPI fake_dialog(HINSTANCE instance, LPCSTR name, HWND window, DLGPROC proc, LPARAM arg)
 { (void)instance; (void)name; (void)window; (void)proc; (void)arg; return dialog; }
-void *sleep_slot __asm__("__imp__Sleep@4") = (void *)fake_sleep;
-void *dialog_slot __asm__("__imp__DialogBoxParamA@20") = (void *)fake_dialog;
+void *sleep_slot __asm__(RR95_IMPORT_SYMBOL(Sleep, 4)) = (void *)fake_sleep;
+void *dialog_slot __asm__(RR95_IMPORT_SYMBOL(DialogBoxParamA, 20)) = (void *)fake_dialog;
 void __fastcall InitializeDialogState(MenuControl *control) { (void)control; ++network; }
 
 static void reset(void)

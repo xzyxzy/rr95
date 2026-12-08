@@ -3,6 +3,7 @@
 #include "cans_native.h"
 #include "cel_native.h"
 #include "pglc_native.h"
+#include "render_template_native.h"
 #include "rran_native.h"
 #include "sprite_assets_native.h"
 #include "RENDERREC.H"
@@ -27,19 +28,29 @@ static uint32_t read_u32le(const unsigned char *bytes)
 }
 
 #if defined(_WIN64)
-static struct RenderNode *resolve_cel(RR95MafFamily *family, const unsigned char *image,
-                                      size_t size, size_t offset)
+static void *resolve_cel(RR95MafFamily *family, const unsigned char *image,
+                         size_t size, size_t offset)
 {
-    struct RR95Cel *cel = rr95_sprite_asset_find(family->sprites, offset, RR95_SPRITE_CEL);
+    const unsigned char *chunk = image + offset;
+    struct RR95Cel *cel;
     struct RenderNode *node;
+    size_t length;
+    if (size - offset < RR95_CCB_HEAD) return NULL;
+    length = read_u32le(chunk + sizeof(uint32_t));
+    if (length < RR95_CCB_HEAD || length > size - offset) return NULL;
+    cel = rr95_sprite_asset_find(family->sprites, offset, RR95_SPRITE_CEL);
     if (cel) return rr95_cel_node(cel);
-    cel = rr95_cel_decode(image + offset, size - offset);
+    cel = rr95_cel_decode(chunk, size - offset);
     node = rr95_cel_node(cel);
     /* A generic art lookup must not mistake these node flags for a CLGP tag. */
-    if (node && node->dwFlags != CHUNK_CLGP &&
-        rr95_sprite_asset_add(&family->sprites, offset, RR95_SPRITE_CEL, cel, rr95_cel_destroy)) return node;
+    if (node && node->dwFlags != CHUNK_CLGP) {
+        if (rr95_sprite_asset_add(&family->sprites, offset, RR95_SPRITE_CEL, cel, rr95_cel_destroy)) return node;
+        rr95_cel_destroy(cel);
+        return NULL;
+    }
+    /* Like Win32 relocation, keep the bounded CCB when conversion fails. */
     rr95_cel_destroy(cel);
-    return NULL;
+    return (void *)chunk;
 }
 
 static void *resolve_animation(RR95MafFamily *family, const unsigned char *image,

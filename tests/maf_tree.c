@@ -138,6 +138,32 @@ static void shared_array_tests(void)
     rr95_maf_destroy_tree(&tree);
 }
 
+static void sparse_image_tests(void)
+{
+    enum { TABLES = 21, FIRST_TABLE = 128, IMAGE_BYTES = 2 * 1024 * 1024, CHUNK = IMAGE_BYTES - 4 };
+    unsigned char *image = (unsigned char *)high_memory(IMAGE_BYTES);
+    struct ResolverState resolver = {UINT32_MAX, 0};
+    RR95MafTree tree = {0};
+    unsigned i;
+
+    put_u32(image, 0, TABLES + 1);
+    for (i = 0; i < TABLES; ++i) {
+        uint32_t table = FIRST_TABLE + i * 8;
+        put_u32(image, 4 + i * 4, table);
+        put_u32(image, table, 1);
+        put_u32(image, table + 4, CHUNK - table);
+    }
+    put_u32(image, 4 + TABLES * 4, FIRST_TABLE);
+    put_u32(image, CHUNK, TAG_FORM);
+
+    REQUIRE(rr95_maf_decode_tree(image, IMAGE_BYTES, 0, resolve_chunk, &resolver, &tree) == RR95_MAF_DECODE_OK);
+    REQUIRE(tree.view_bucket_count <= 4 * (TABLES + 1));
+    REQUIRE(resolver.calls == TABLES && tree.root->items[0] == tree.root->items[TABLES]);
+    for (i = 0; i <= TABLES; ++i) REQUIRE(rr95_maf_get_entry(&tree, i, 0) == image + CHUNK);
+    rr95_maf_destroy_tree(&tree);
+    free_high_memory(image);
+}
+
 static void invalid_tree_tests(void)
 {
     unsigned char image[32] = {0};
@@ -300,6 +326,7 @@ int main(void)
 {
     decode_fixture_tests();
     shared_array_tests();
+    sparse_image_tests();
     invalid_tree_tests();
     lookup_tests();
     group_leaf_tests();

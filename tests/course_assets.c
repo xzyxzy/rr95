@@ -148,7 +148,7 @@ int ReleaseBikerSpriteData(void) { ++biker_releases; return 0; }
 int __fastcall ReleaseGameResources(int code) { (void)code; REQUIRE(0 && "unexpected asset failure"); return 0; }
 struct TileNode *FinalizeCourseTree(void) { return (struct TileNode *)fixture->tree; }
 /* This fixture controls finalization; course_runtime exercises the owned bridge. */
-void rr95_release_course_runtime(void) {}
+void rr95_release_course_runtime(void) { g_pCourseTree = NULL; }
 DWORD __fastcall FreeAssetCache(void *archive)
 {
     REQUIRE(archive == &fixture->archives[0] || archive == &fixture->archives[1]);
@@ -250,14 +250,8 @@ static void course_assets(void)
     REQUIRE(LoadCourseData() == (struct TileNode *)fixture->tree);
     REQUIRE(!g_pCourseSgsChunk && g_pCourseNodChunk == fixture->nod);
     FreeCourseData();
-#if defined(__x86_64__)
+    REQUIRE(!g_pCourseArchive && !g_pCourseTree && !g_pCourseSgsChunk && !g_pCourseNodChunk);
     for (i = 0; i < 3; ++i) REQUIRE(!g_aCourseAssetTable[i].pResource && !g_aCourseAssetTable[i].pParsed);
-#else
-    /* The retained x86 walk stops at the first missing resource. Native cleanup
-     * uses the destination sentinel so later entries cannot keep stale cache pointers. */
-    REQUIRE(g_aCourseAssetTable[1].pParsed == fixture->nod);
-    g_aCourseAssetTable[1].pResource = g_aCourseAssetTable[1].pParsed = NULL;
-#endif
     missing_sgs = 0;
 }
 

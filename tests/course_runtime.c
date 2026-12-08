@@ -318,24 +318,11 @@ static void make_fixture(void)
 
 static struct TileNode *load(void)
 {
-#if defined(_WIN64)
     return LoadCourseData();
-#else
-    /* The shipping x86 loader remains unchanged. Exercise the new bridge with
-     * the exact retained x86 normalizer and lane helpers as the reference. */
-    g_pCourseArchive = &archive;
-    g_pCourseNodChunk = directory->aEntries[0].pPayload;
-    g_pCourseSgsChunk = directory->aEntries[1].pPayload;
-    return rr95_finalize_course_runtime();
-#endif
 }
 static void release(void)
 {
-#if defined(_WIN64)
     FreeCourseData();
-#else
-    rr95_release_course_runtime(); g_pCourseArchive = NULL;
-#endif
     REQUIRE(!live_allocations && !g_pCourseTree && !g_pCourseNodChunk && !g_pCourseSgsChunk);
     REQUIRE(!stored_scratch && !stored_banks[0] && !stored_banks[1] && !stored_banks[2] && !stored_banks[3]);
 }
@@ -673,7 +660,6 @@ static void allocation_failures(void)
     make_fixture(); REQUIRE(load()); release();
 }
 
-#if defined(_WIN64)
 static void loader_lifecycle(void)
 {
     unsigned closes;
@@ -687,7 +673,6 @@ static void loader_lifecycle(void)
     REQUIRE(!g_aCourseAssetTable[0].pResource && !g_aCourseAssetTable[0].pParsed &&
             !g_aCourseAssetTable[1].pResource && !g_aCourseAssetTable[1].pParsed);
 }
-#endif
 
 int main(void)
 {
@@ -699,9 +684,7 @@ int main(void)
     REQUIRE(wire);
     success(); retail_layout(); malformed(); stream_variants(); deep_graph(); ring_graph(); foreign_payload();
     allocation_failures();
-#if defined(_WIN64)
     loader_lifecycle(); REQUIRE(archive_opens > 20 && archive_closes > 20);
-#endif
     REQUIRE(!live_allocations && !pool_count);
     REQUIRE(VirtualFree(wire, 0, MEM_RELEASE));
     puts("Owned native course records, archive bounds, imported normalization, fork lanes and lifecycle passed.");

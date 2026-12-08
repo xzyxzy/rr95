@@ -44,7 +44,27 @@ int rr95_bind_mip_pixels(struct DynamicFrame *frame, BYTE *levels[RR95_MIP_LEVEL
     return 1;
 }
 
-static struct DynamicFrame *decode_frame(const void *data, size_t size, int clip)
+/* RRAN can sample padding beyond the nominal dimensions, but not pixels
+ * belonging to the next mip. The renderer shifts both inclusive coordinates. */
+static int mip_rect_is_backed(const struct DynamicFrame *frame, BYTE *const *levels,
+                              const unsigned char *image, size_t size)
+{
+    unsigned i, j;
+    for (i = 0; i < (unsigned)frame->nFrameCount; ++i) {
+        size_t offset = (size_t)(levels[i] - image), end = size;
+        size_t pitch = (unsigned)frame->nWidth >> i;
+        if (!pitch) pitch = 1;
+        for (j = 0; j < (unsigned)frame->nFrameCount; ++j) {
+            size_t next = (size_t)(levels[j] - image);
+            if (next > offset && next < end) end = next;
+        }
+        if (((unsigned)frame->nBottom >> i) * pitch + ((unsigned)frame->nRight >> i) >= end - offset)
+            return 0;
+    }
+    return 1;
+}
+
+static struct DynamicFrame *decode_frame(const void *data, size_t size, int animation)
 {
     const unsigned char *wire = data;
     struct DynamicFrame header = {0}, *frame;
@@ -58,12 +78,16 @@ static struct DynamicFrame *decode_frame(const void *data, size_t size, int clip
     header.nTop = (short)rr95_sprite_u16(wire + 6);
     header.nRight = (short)rr95_sprite_u16(wire + 8);
     header.nBottom = (short)rr95_sprite_u16(wire + 10);
-    if (clip) {
-        if (header.nRight >= header.nWidth) header.nRight = (short)(header.nWidth - 1);
-        if (header.nBottom >= header.nHeight) header.nBottom = (short)(header.nHeight - 1);
+    if (header.nLeft < 0 || header.nTop < 0 || header.nRight < header.nLeft || header.nBottom < header.nTop)
+        return NULL;
+    if (header.nRight >= header.nWidth || header.nBottom >= header.nHeight) {
+        if (!animation) return NULL;
+        if (!mip_rect_is_backed(&header, levels, wire + DYNAMIC_HEAD, size - DYNAMIC_HEAD)) {
+            if (header.nRight >= header.nWidth) header.nRight = (short)(header.nWidth - 1);
+            if (header.nBottom >= header.nHeight) header.nBottom = (short)(header.nHeight - 1);
+            if (header.nRight < header.nLeft || header.nBottom < header.nTop) return NULL;
+        }
     }
-    if (header.nLeft < 0 || header.nTop < 0 || header.nRight < header.nLeft || header.nBottom < header.nTop ||
-        header.nRight >= header.nWidth || header.nBottom >= header.nHeight) return NULL;
     header.dwFlags = rr95_sprite_u32(wire + 12);
     for (i = 0; i < 3; ++i) header.adwFrameData[i] = rr95_sprite_u32(wire + 16 + i * 4);
     level_bytes = (size_t)header.nFrameCount * sizeof(*levels);

@@ -2,10 +2,13 @@
 #include "archive_native.h"
 #include "far_texture_colors_bridge.h"
 #include "maf_family_native.h"
+#include "sprite_wire.h"
 #include "MAFREQ.H"
 #include "MAFSTREAM.H"
 #define RR_RESIDENCY_RECORDS_ONLY
 #include "TRACKREC.H"
+struct HazardActor;
+#include "HAZARDANIM.H"
 #include <limits.h>
 #include <process.h>
 #include <stdlib.h>
@@ -311,6 +314,17 @@ int rr95_maf_resident_family(unsigned bank)
     return family;
 }
 
+static int valid_voice_cue(unsigned bank, const void *result)
+{
+    const RR95MafFamily *family = rr95_maf_bank_family(bank);
+    uintptr_t address = (uintptr_t)result, base = (uintptr_t)family->image;
+    const BYTE *cue;
+    if (!result || address < base || address % _Alignof(struct HazardVoiceCue)) return 0;
+    cue = rr95_sprite_span(family->image, family->image_size, address - base, sizeof(struct HazardVoiceCue));
+    return cue && rr95_sprite_u32(cue) == 0x464f524d &&
+           rr95_sprite_u32(cue + sizeof(DWORD)) == sizeof(struct HazardVoiceCue);
+}
+
 void *rr95_maf_lookup(DWORD packed, DWORD table, enum RR95MafLookup kind, DWORD group, DWORD leaf, DWORD item)
 {
     unsigned bank = (packed & MAF_ENTRY_BANK_MASK) >> MAF_ENTRY_BANK_SHIFT;
@@ -320,7 +334,11 @@ void *rr95_maf_lookup(DWORD packed, DWORD table, enum RR95MafLookup kind, DWORD 
     if (!take_lookup(target, bank)) return NULL;
     switch (kind) {
     case RR95_MAF_ENTRY: result = rr95_maf_bank_entry(bank, table, entry); break;
-    case RR95_MAF_LEAF: result = rr95_maf_bank_leaf(bank, table, entry, leaf); break;
+    case RR95_MAF_LEAF:
+        result = rr95_maf_bank_leaf(bank, table, entry, leaf);
+        if (table == MAF_TABLE_HAZARD && (leaf == HAZARD_LEAF_FALL_CUE || leaf == HAZARD_LEAF_GESTURE_CUE) &&
+            !valid_voice_cue(bank, result)) result = NULL;
+        break;
     case RR95_MAF_GROUP_LEAF: result = rr95_maf_bank_group_leaf(bank, table, entry, group, leaf); break;
     case RR95_MAF_GROUP_ITEM: result = rr95_maf_bank_group_leaf_item(bank, table, entry, group, leaf, item); break;
     }

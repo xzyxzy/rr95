@@ -8,6 +8,7 @@
     "FixedDiv": "inline",
     "FillBuffer": "external",
     "ReconcileForkProfiles": "external",
+    "SearchTrackSegmentTree": "external",
     "BlitOpaqueTextureSpanPitch1": "external",
     "BlitOpaqueTextureSpanPitch2": "external",
     "BlitOpaqueTextureSpanPitch4": "external",
@@ -36,6 +37,7 @@
     "HandleBikeCollisionResponse": {
       "headers": ["vibration_bridge.h"],
       "edits": [
+        {"old": "bThrown = 0;\n    if (!(pOther", "new": "bThrown = 0; nReference = nDamage;\n    if (!(pOther", "count": 1},
         {"old": "goto clamp;", "new": "rr95_vibration_contact(pBike, 16000, 150); goto clamp;", "count": 1},
         {"old": "pImpulse[1] = pImpulse[1] * nScale / 256;", "new": "rr95_vibration_collision(pBike, nDamage, nReason, pOther->dwKind); pImpulse[1] = pImpulse[1] * nScale / 256;", "count": 1}
       ]
@@ -1298,6 +1300,100 @@
       "headers": ["lan_lobby_bridge.h"],
       "edits": [
         {"old": "if (g_hMessageDialog) EndDialog(g_hMessageDialog, nResult);", "new": "if (!rr95_lan_message_end(nResult) && g_hMessageDialog) EndDialog(g_hMessageDialog, nResult);", "count": 1}
+      ]
+    },
+    "LoadCourseData": {
+      "headers": ["course_runtime_native.h"],
+      "edits": [
+        {"old": "int j;", "new": "int j; if (g_pCourseArchive) FreeCourseData();", "count": 1},
+        {"old": "g_pCourseArchive = LoadPreparedArchive(pszPath, g_bPreferVxdAllocation);", "new": "g_pCourseArchive = pszPath ? LoadPreparedArchive(pszPath, g_bPreferVxdAllocation) : NULL;", "count": 1},
+        {"old": "ReleaseGameResources(g_nResourceOpenError);", "new": "ReleaseGameResources(pszPath ? g_nResourceOpenError : ERROR_FILE_NOT_FOUND); return NULL;", "count": 1},
+        {"old": "return g_pCourseTree = FinalizeCourseTree();", "new": "g_pCourseTree = FinalizeCourseTree(); if (!g_pCourseTree) { DWORD status = g_nResourceOpenError; FreeCourseData(); g_nResourceOpenError = status; ReleaseGameResources(status); } return g_pCourseTree;", "count": 1}
+      ]
+    },
+    "FreeCourseData": {
+      "headers": ["course_runtime_native.h"],
+      "edits": [
+        {"old": "int i;", "new": "int i; rr95_release_course_runtime();", "count": 1},
+        {"old": "if (g_aCourseAssetTable[0].pResource) {", "new": "if (g_aCourseAssetTable[0].ppDest) {", "count": 1},
+        {"old": "            if (g_aCourseAssetTable[i].pParsed) {\n                g_aCourseAssetTable[i].pResource = 0;\n                g_aCourseAssetTable[i].pParsed = 0;\n            }", "new": "            *g_aCourseAssetTable[i].ppDest = NULL;\n            g_aCourseAssetTable[i].pResource = NULL;\n            g_aCourseAssetTable[i].pParsed = NULL;\n", "count": 1},
+        {"old": "} while (g_aCourseAssetTable[i].pResource);", "new": "} while (g_aCourseAssetTable[i].ppDest);", "count": 1},
+        {"old": "FreeAssetCache(g_pCourseArchive);", "new": "if (g_pCourseArchive) FreeAssetCache(g_pCourseArchive); g_pCourseArchive = NULL;", "count": 1}
+      ]
+    },
+    "FinalizeCourseTree": {
+      "headers": ["course_runtime_native.h"],
+      "edits": [{"old": "g_pCourseNodChunk->pRoot = RelocateCourseTreeNode((BYTE *)g_pCourseNodChunk, (DWORD)g_pCourseNodChunk->pRoot);\n    RelocatePointers(g_pCourseSgsChunk);\n    g_nSegmentNodeVisits = 0;\n    BindCourseTreeSegments(g_pCourseNodChunk->pRoot, g_pCourseSgsChunk);\n    return g_pCourseNodChunk->pRoot;", "new": "return rr95_finalize_course_runtime();\n\n\n\n", "count": 1}]
+    },
+    "NormalizeSegmentStreams": {
+      "headers": ["course_runtime_native.h"],
+      "edits": [{"old": "PoolAlloc(sizeof(struct ShoulderChunk) + sizeof(struct ShoulderRecord))", "new": "rr95_course_alloc_shoulders()", "count": 1}]
+    },
+    "GetPathCurveAndGrade": {
+      "headers": ["track_runtime_native.h"],
+      "edits": [
+        {"old": "signed char *pPair;", "new": "const signed char *pPair;", "count": 1},
+        {"old": "&pChunk->abTile[(pState->nPosition & ~0x80) >> 7]", "new": "rr95_track_path_pair(pChunk, pState->nPosition)", "count": 1}
+      ]
+    },
+    "AdvancePathState": {
+      "headers": ["track_runtime_native.h"],
+      "edits": [
+        {"old": "pState->pChunk->abTile[nOld * 2 + 1]", "new": "rr95_track_path_pair(pState->pChunk, nOld * 256)[1]", "count": 1},
+        {"old": "pState->pChunk->abTile[((nPosition & ~0x80) >> 7) + 1]", "new": "rr95_track_path_pair(pState->pChunk, nPosition)[1]", "count": 1}
+      ]
+    },
+    "SetTileTerrainBanks": {
+      "headers": ["track_runtime_native.h"],
+      "edits": [
+        {"old": "BYTE *pPair;", "new": "const BYTE *pPair;", "count": 1},
+        {"old": "pState->pSpritePairs + ((pState->nPosition & ~0x80) >> 7)", "new": "rr95_track_sprite_pair(pState)", "count": 1}
+      ]
+    },
+    "ReadStripSpriteIdPair": {
+      "headers": ["track_runtime_native.h"],
+      "edits": [{"old": "BYTE *pPair = pState->pSpritePairs + ((pState->nPosition & ~0x80) >> 7);", "new": "const BYTE *pPair = rr95_track_sprite_pair(pState);", "count": 1}]
+    },
+    "BindChannelNode": {
+      "headers": ["track_runtime_native.h"],
+      "edits": [
+        {"old": "pNode->pSegment->pScenery, bStart", "new": "RR95_NONEMPTY_TRACK_CHUNK(pNode->pSegment->pScenery), bStart", "count": 1},
+        {"old": "pNode->pSegment->pResidency, pState->nPosition", "new": "RR95_NONEMPTY_TRACK_CHUNK(pNode->pSegment->pResidency), pState->nPosition", "count": 1}
+      ]
+    },
+    "InitEventState": {
+      "headers": ["track_runtime_native.h"],
+      "edits": [{"old": "pState->pChunk = pChunk;\n    if (pChunk) {", "new": "pState->pChunk = RR95_NONEMPTY_TRACK_CHUNK(pChunk); pState->pRecord = NULL; pState->nType = pState->nIndex = pState->nPosition = 0;\n    if (pState->pChunk) {", "count": 1}]
+    },
+    "InitHazardState": {
+      "headers": ["track_runtime_native.h"],
+      "edits": [{"old": "pState->pChunk = pChunk;\n    if (pChunk) {", "new": "pState->pChunk = RR95_NONEMPTY_TRACK_CHUNK(pChunk); pState->nIndex = pState->nPosition = 0;\n    if (pState->pChunk) {", "count": 1}]
+    },
+    "PlaceTileHazards": {
+      "headers": [],
+      "edits": [{"old": "while (pRecord && ((pRecord->dwPacked & TILE_HAZARD_POSITION_MASK) >> 16) == (DWORD)nPosition)", "new": "while (nIndex++ < pTable->nCount && ((pRecord->dwPacked & TILE_HAZARD_POSITION_MASK) >> 16) == (DWORD)nPosition)", "count": 1}]
+    },
+    "AdvanceHazardState": {
+      "headers": [],
+      "edits": [{"old": "nIndex = pState->nIndex;\n        pRecord = (TileHazardRecord *)pChunk->adwRecord + nIndex;", "new": "nIndex = pState->nIndex; if (nIndex < 0 || nIndex >= pChunk->nCount) return;\n        pRecord = (TileHazardRecord *)pChunk->adwRecord + nIndex;", "count": 1}]
+    },
+    "CreateObjectPool": {
+      "headers": [],
+      "edits": [{"old": "pList = InitializeList(pList);\n    if (!pList) {\n        return 0;", "new": "pList = InitializeList(pList);\n    if (!pList) {\n        PoolFree(pBlock); return 0;", "count": 1}]
+    },
+    "InitializeTileRendering": {
+      "headers": ["track_runtime_native.h"],
+      "edits": [
+        {"old": "g_nFinishLinePosition = 0;\n    g_pTileTreeRoot = pCourseTree;", "new": "if (!rr95_track_validate_forks(pCourseTree)) { ReleaseGameResources(ERROR_INVALID_DATA); return; }\n    g_nFinishLinePosition = 0; g_pTileTreeRoot = pCourseTree;", "count": 1},
+        {"old": "g_bTrackWalkCompleted = 0;\n    WalkTileTrackTree(pCourseTree);\n    g_bTrackWalkCompleted = 1;\n    CalculateSegmentFinishDistances(pCourseTree, -1);\n    MarkTileNode(pCourseTree, 0, 0);", "new": "g_bTrackWalkCompleted = g_bTileRenderingReady = g_bTileRenderingInitialized = 0;\n    DWORD status = g_pTilePool ? rr95_track_setup_walks(pCourseTree) : ERROR_NOT_ENOUGH_MEMORY;\n    if (status) { rr95_track_setup_failed(status); return; }\n\n", "count": 1},
+        {"old": "InitializeRejoinEdges();", "new": "InitializeRejoinEdges(); if (!g_pRejoinEdgeNodePool || !g_apRejoinEdges[0] || !g_apRejoinEdges[1]) { rr95_track_setup_failed(ERROR_NOT_ENOUGH_MEMORY); return; }", "count": 1}
+      ]
+    },
+    "ShutdownTileRenderer": {
+      "headers": ["track_runtime_native.h"],
+      "edits": [
+        {"old": "DestroyObjectPool(g_pTilePool);", "new": "if (g_pTilePool) DestroyObjectPool(g_pTilePool);", "count": 1},
+        {"old": "ReleaseTreeSnapshots(g_pTileTreeRoot);\n    g_pTileTreeRoot = 0;", "new": "rr95_track_release_nodes(g_pTileTreeRoot);\n    rr95_track_reset_traversal();", "count": 1}
       ]
     },
     "UpdateRacerReadyState": {

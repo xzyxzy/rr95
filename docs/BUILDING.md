@@ -14,7 +14,7 @@ Run `build\release\bin\rr95.exe` to play with the files from [your copy of Road 
 **Optional debug build:** To step through the game in a debugger, run `python scripts/build.py --config Debug`.
 You'll find the executable at `build\debug\bin\rr95.exe`.
 
-**Windows x64 build:** Run `python scripts/setup_tools.py --arch x64` to add the project-local x64 compiler, or use `--arch all` to install both architectures. Then run `python scripts/build.py --arch x64 --config Release --target rr95` to build `build\x64\release\bin\rr95.exe`. The x64 build has finished all five courses at level 1 with installed 30th Anniversary Edition data. The default remains x86. See [the x64 build guide](X64_PORT.md) for testing and packaging.
+**Windows x64 build:** Run `python scripts/setup_tools.py --arch x64` to add the project-local x64 compiler, or use `--arch all` to install both architectures. Then run `python scripts/build.py --arch x64 --config Release --target rr95` to build `build\x64\release\bin\rr95.exe`. The default remains x86. See [the x64 build guide](X64_PORT.md) for testing and packaging.
 
 ## Package a local Windows x64 build
 

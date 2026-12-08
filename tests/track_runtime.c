@@ -10,6 +10,8 @@
 #include "TILEBUILD.H"
 #include "MAFSTREAM.H"
 #include "course_runtime_native.h"
+#include "course_tree_native.h"
+#include "track_runtime_native.h"
 #include "upstream_declarations.h"
 
 #define REQUIRE(expr) do { if (!(expr)) { fprintf(stderr, "line %d: %s\n", __LINE__, #expr); exit(1); } } while (0)
@@ -51,6 +53,9 @@ struct Allocation { BYTE *base, *data; size_t bytes; };
 static struct Allocation allocations[16];
 static unsigned allocation_calls, fail_call, live_allocations;
 static struct Fixture *fixture;
+static struct TileNode *deep_nodes;
+static size_t deep_node_count;
+static int fail_walk_allocation;
 static int fatal_status, fork_calls, fork_branch, fork_position;
 static BYTE fork_forward;
 BYTE g_abLocalPlayer[32];
@@ -125,12 +130,22 @@ void __fastcall PoolFree(void *p)
 /* The loader owns the graph span. This fixture supplies already-bound nodes. */
 struct TileNode *rr95_course_runtime_nodes(const struct TileNode *root, size_t *count)
 {
+    if (root && root == deep_nodes) {
+        *count = deep_node_count;
+        return deep_nodes;
+    }
     if (!fixture || root != &fixture->nodes[ROOT]) {
         *count = 0;
         return NULL;
     }
     *count = NODE_COUNT;
     return fixture->nodes;
+}
+
+void *__real_calloc(size_t count, size_t size);
+void *__wrap_calloc(size_t count, size_t size)
+{
+    return fail_walk_allocation ? NULL : __real_calloc(count, size);
 }
 
 int __fastcall ReleaseGameResources(int status) { fatal_status = status; return status; }
@@ -175,6 +190,7 @@ static void configure_road(struct RoadStreams *stream, int index, int length)
     int grade = index == LEFT ? 2 : index == RIGHT ? -3 : 1;
     TileHazardRecord *hazards = (void *)(stream->hazard.bytes + offsetof(struct HazardChunk, adwRecord));
     s->nLength = length;
+    s->nId = index + 1;
     s->pPath = &stream->path.chunk; s->pTileType = &stream->terrain.chunk;
     s->pHazards = &stream->hazard.chunk; s->pLanes = &stream->lane;
     s->pShoulders = &stream->shoulder; s->pEvents = &stream->event;
@@ -255,6 +271,24 @@ static void check_channel(const struct StripChannel *channel, int index)
     REQUIRE(channel->tileType.pChunk == s->pTileType &&
             channel->tileType.pSpritePairs == (BYTE *)s->pTileType + RBLD_SPRITE_PAIRS);
     REQUIRE(channel->hazard.pChunk == s->pHazards);
+}
+
+static void check_walk_results(void)
+{
+    struct TileNode *nodes = fixture->nodes;
+    int left = nodes[LEFT].pSegment->nId, right = nodes[RIGHT].pSegment->nId;
+    REQUIRE(g_pFinishWalkOrigin == &nodes[ROOT] && nodes[ROOT].pSegment->nFinishDistance == 8);
+    REQUIRE(nodes[TAIL].pSegment->nFinishDistance == 8 - ROOT_TILES - BRANCH_TILES);
+    REQUIRE(nodes[LEFT].pSegment->pFork == &nodes[SPLIT] && nodes[RIGHT].pSegment->pFork == &nodes[SPLIT]);
+    REQUIRE((nodes[LEFT].dwFlags & TILE_BRANCH_BOTH) == TILE_BRANCH_FIRST);
+    REQUIRE((nodes[RIGHT].dwFlags & TILE_BRANCH_BOTH) == TILE_BRANCH_SECOND);
+    REQUIRE(!nodes[TAIL].pSegment->pFork && (nodes[TAIL].dwFlags & TILE_BRANCH_BOTH) == TILE_BRANCH_BOTH);
+    REQUIRE(SearchTrackSegmentTree(&nodes[ROOT], right - 1) == &nodes[RIGHT]);
+    REQUIRE(!SearchTrackSegmentTree(&nodes[ROOT], NODE_COUNT));
+    nodes[RIGHT].pSegment->nId = left;
+    REQUIRE(SearchTrackSegmentTree(&nodes[ROOT], left - 1) == &nodes[LEFT]);
+    REQUIRE(SearchTrackSegmentTree(&nodes[RIGHT], left - 1) == &nodes[RIGHT]);
+    nodes[RIGHT].pSegment->nId = right;
 }
 
 static void check_snapshots(void)
@@ -387,7 +421,6 @@ static void check_released(void)
     REQUIRE(!live_allocations && !g_pTileTreeRoot && !g_pTilePool);
     REQUIRE(!g_apRejoinEdges[0] && !g_apRejoinEdges[1] && !g_pRejoinEdgeNodePool);
     REQUIRE(!fixture->nodes[SPLIT].pSnapshot && !fixture->nodes[MERGE].pSnapshot);
-#if defined(_WIN64)
     unsigned i;
     REQUIRE(!g_bTileRenderingReady && !g_bTileRenderingInitialized && !g_bTrackWalkCompleted && !g_pFinishWalkOrigin);
     REQUIRE(!g_TileStripForwardTraversal.aChannels[0].pNode && !g_TileStripReverseTraversal.aChannels[0].pNode);
@@ -396,10 +429,8 @@ static void check_released(void)
         REQUIRE(!TILE_NODE_REJOIN_EDGE(&fixture->nodes[roads[i]], 0) && !TILE_NODE_REJOIN_EDGE(&fixture->nodes[roads[i]], 1));
     }
     for (i = 0; i < TILE_RING_COUNT; ++i) REQUIRE(!g_aRingSegments[i].aTiles[0].pNode && !g_aRingSegments[i].aTiles[1].pNode);
-#endif
 }
 
-#if defined(_WIN64)
 static void check_failures(unsigned startup_allocations)
 {
     unsigned i;
@@ -418,19 +449,85 @@ static void check_failures(unsigned startup_allocations)
     InitializeTileRendering(&fixture->nodes[ROOT], 48 * TILE);
     REQUIRE(fatal_status == ERROR_INVALID_DATA && !allocation_calls);
     check_released();
+
+    fail_walk_allocation = 1;
+    InitializeTileRendering(make_graph(), 48 * TILE);
+    fail_walk_allocation = 0;
+    REQUIRE(fatal_status == ERROR_NOT_ENOUGH_MEMORY);
+    check_released();
+}
+
+static void check_preferred_finish_branch(void)
+{
+    struct TileNode *root = make_graph(), *nodes = fixture->nodes;
+    nodes[SPLIT].abBranch[0] = 1;
+    nodes[SPLIT].abBranch[1] = 0;
+    nodes[RIGHT].nLength -= 4;
+    nodes[RIGHT].pSegment->nLength = nodes[RIGHT].nLength;
+    nodes[RIGHT].pSegment->pPath->nCount = nodes[RIGHT].nLength;
+    g_pTileTreeRoot = root;
+    REQUIRE(!rr95_track_setup_walks(root));
+    REQUIRE(nodes[TAIL].pSegment->nFinishDistance == 8 - ROOT_TILES - nodes[RIGHT].nLength);
+    ShutdownTileRenderer();
+    check_released();
+}
+
+static void check_deep_walk(void)
+{
+    enum { COUNT = RR95_COURSE_MAX_NODES, ROADS = COUNT - 2 };
+    struct CourseSegment *segments = calloc(ROADS, sizeof(*segments));
+    struct TileNode *nodes = calloc(COUNT, sizeof(*nodes));
+    REQUIRE(nodes && segments);
+    nodes[ROADS].nType = COURSE_NODE_TYPE3;
+    nodes[ROADS + 1].nType = COURSE_NODE_TYPE4;
+    for (unsigned i = 0; i < ROADS; ++i) {
+        nodes[i].apLink[0] = &nodes[i + 1 == ROADS ? ROADS + 1 : i + 1];
+        nodes[i].apLink[1] = &nodes[i ? i - 1 : ROADS];
+        nodes[i].pSegment = &segments[i];
+        nodes[i].nLength = segments[i].nLength = 4;
+        segments[i].nId = (int)i + 1;
+    }
+    segments[ROADS - 1].nFinishOffset = 2;
+    deep_node_count = COUNT;
+    g_pTileTreeRoot = deep_nodes = nodes;
+    REQUIRE(!rr95_track_setup_walks(nodes));
+    REQUIRE(g_bTrackWalkCompleted && g_pFinishWalkOrigin == nodes);
+    REQUIRE(segments[0].nFinishDistance == (ROADS - 1) * 4 + 2);
+    REQUIRE(segments[ROADS - 1].nFinishDistance == 2);
+    REQUIRE((nodes[ROADS - 1].dwFlags & TILE_BRANCH_BOTH) == TILE_BRANCH_BOTH);
+    REQUIRE(SearchTrackSegmentTree(nodes, ROADS - 1) == &nodes[ROADS - 1]);
+    REQUIRE(!SearchTrackSegmentTree(nodes, ROADS));
+    ShutdownTileRenderer();
+    check_released();
+    deep_nodes = NULL;
+    free(segments);
+    free(nodes);
 }
 
 static void check_empty_streams(void)
 {
     struct TileNode *root = make_graph();
-    struct TileStrip strip;
+    struct TileStrip strip = {0};
+    struct EventState active = {0};
     struct CourseSegment *s = root->pSegment;
+    InitEventState(&active, s->pEvents, 1);
+    AdvanceEventState(&active, 8 * TILE);
+    REQUIRE(active.nType && active.pRecord);
     s->pScenery->nCount = s->pEvents->nCount = s->pHazards->nCount = s->pResidency->nCount = 0;
+    for (BYTE start = 0; start <= 1; ++start) {
+        struct EventState event = active;
+        BYTE type, param0, param1, param2;
+        InitEventState(&event, s->pEvents, start);
+        REQUIRE(!event.pChunk && !event.pRecord && !event.nType);
+        AdvanceEventState(&event, start ? TILE : -TILE);
+        GetEventData(&event, &type, &param0, &param1, &param2);
+        REQUIRE(!GetEventFlags(&event) && !type && !param0 && !param1 && !param2);
+    }
     REQUIRE(CreateStrip(&strip, root, 0) && AdvanceTileStrip(&strip, TILE));
     REQUIRE(!strip.aChannels[0].scenery.pChunk && !strip.aChannels[0].event.pChunk && !strip.aChannels[0].event.pRecord);
     REQUIRE(!strip.aChannels[0].hazard.pChunk && !strip.aChannels[0].residency.pChunk);
     BindChannelNode(&strip.aChannels[0], root, 0);
-    REQUIRE(!strip.aChannels[0].hazard.pChunk && !strip.aChannels[0].residency.pChunk);
+    REQUIRE(!strip.aChannels[0].event.pRecord && !strip.aChannels[0].hazard.pChunk && !strip.aChannels[0].residency.pChunk);
 }
 
 static void check_stream_bounds(void)
@@ -441,22 +538,31 @@ static void check_stream_bounds(void)
     struct TileTypeState terrain;
     struct HazardState hazard;
     struct PathChunk *rp = (void *)(end - 20);
-    struct TileTypeChunk *rb = (void *)(end - 20);
-    struct HazardChunk *rh = (void *)(end - 24);
+    struct TileTypeChunk *rb = (void *)(end - 24);
     TileHazardRecord *record = (void *)(end - 8);
+    struct HazardChunk *rh = (void *)(end - 24);
+    BYTE *sprites = (BYTE *)rb + RBLD_SPRITE_PAIRS;
     int curve, grade;
 
-    /* Rebinding in reverse can leave a cursor at the boundary after the last tile. */
+    /* Reverse rebinding can leave a cursor at the boundary after the last tile. */
     rp->nSize = 20; rp->nCount = 2;
-    end[-2] = 12; end[-1] = 34;
+    end[-4] = 5; end[-3] = 7; end[-2] = 12; end[-1] = 34;
     InitPathState(&path, rp, 0);
     GetPathCurveAndGrade(&path, &curve, &grade);
     REQUIRE(curve == 12 && grade == 34);
+    AdvancePathState(&path, TILE);
+    REQUIRE(path.nElevation == 34);
+    AdvancePathState(&path, -TILE);
+    REQUIRE(path.nElevation == 0);
+    path.nPosition = -TILE;
+    GetPathCurveAndGrade(&path, &curve, &grade);
+    REQUIRE(curve == 5 && grade == 7);
 
-    rb->dwTag = STRIP_TAG_RBLD; rb->nSize = 20; rb->nCount = 2;
+    rb->dwTag = STRIP_TAG_RBLD; rb->nSize = 22; rb->nCount = 2;
+    sprites[2] = 56; sprites[3] = 78; sprites[4] = 0xaa; sprites[5] = 0xbb;
     InitTileTypeState(&terrain, rb, 2 * TILE);
     ProcessTileType(&terrain, &tile);
-    REQUIRE(tile.abSideSprite[0] == 12 && tile.abSideSprite[1] == 34);
+    REQUIRE(tile.abSideSprite[0] == 56 && tile.abSideSprite[1] == 78);
 
     rh->nCount = 1;
     *record = (TileHazardRecord){0x101, 32};
@@ -466,10 +572,13 @@ static void check_stream_bounds(void)
     AdvanceHazardState(&hazard, TILE);
     REQUIRE(hazard.nIndex == 1);
     AdvanceHazardState(&hazard, -TILE);
-    REQUIRE(hazard.nIndex == 0);
+    PlaceTileHazards(&hazard, &tile);
+    REQUIRE(hazard.nIndex == 1 && !tile.bHazardCount);
+    InitHazardState(&hazard, rh, 1, 0);
+    PlaceTileHazards(&hazard, &tile);
+    REQUIRE(hazard.nIndex == 0 && tile.bHazardCount == 1 && tile.aHazard[0].nLane == 32);
     REQUIRE(VirtualFree(page, 0, MEM_RELEASE));
 }
-#endif
 
 int main(void)
 {
@@ -480,6 +589,7 @@ int main(void)
     REQUIRE(!fatal_status && g_bTileRenderingReady && g_bTileRenderingInitialized && g_bTrackWalkCompleted);
     startup_allocations = allocation_calls;
     REQUIRE(startup_allocations == 8 && live_allocations == startup_allocations);
+    check_walk_results();
     check_snapshots();
     check_ring();
     check_linear_rebind();
@@ -488,11 +598,11 @@ int main(void)
     check_reentry(0, 0); check_reentry(0, 1);
     ShutdownTileRenderer();
     check_released();
-#if defined(_WIN64)
     check_failures(startup_allocations);
+    check_preferred_finish_branch();
+    check_deep_walk();
     check_empty_streams();
     check_stream_bounds();
-#endif
     InitializeTileRendering(make_graph(), 48 * TILE);
     REQUIRE(!fatal_status && g_bTileRenderingReady && allocation_calls == startup_allocations);
     check_snapshots();

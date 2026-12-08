@@ -5,6 +5,7 @@
 #include "ANIMREC.H"
 #include "RECORDS.H"
 #include "RENDERVIEW.H"
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #if defined(_WIN64)
@@ -14,6 +15,8 @@
 #include "rran_native.h"
 #include "scene_art_native.h"
 #include "texture_image_native.h"
+#else
+#include "MIPIMAGE.H"
 #endif
 
 #define REQUIRE(x) do { if (!(x)) { fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #x); exit(1); } } while (0)
@@ -226,6 +229,36 @@ static void check_compact_mip(void)
     REQUIRE(!rr95_decode_animation_frame(wire, sizeof(wire)));
 }
 
+static void check_padded_mips(void)
+{
+    enum { MIP = 0x1c, FIRST = 0x30, FIRST_BYTES = 42, SECOND = FIRST + FIRST_BYTES, SECOND_BYTES = 13 };
+    BYTE wire[MIP + SECOND + SECOND_BYTES] = {0};
+    anim_put(wire, 0, DYNAMIC_FRAME_MAGIC);
+    anim_put(wire, 4, 0x00010002);
+    anim_put(wire, 8, 0x00040009); /* Inclusive overhang on both axes of an 8x4 image. */
+    anim_put(wire, MIP + 4, 8);
+    anim_put(wire, MIP + 8, 4);
+    anim_put(wire, MIP + 12, 2);
+    anim_put(wire, MIP + 28, FIRST);
+    anim_put(wire, MIP + 40, SECOND);
+    wire[MIP + FIRST + FIRST_BYTES - 1] = 0x54;
+    wire[MIP + SECOND + SECOND_BYTES - 1] = 0xf3;
+    struct DynamicFrame *frame = rr95_decode_animation_frame(wire, sizeof(wire));
+    REQUIRE(frame && frame->nLeft == 2 && frame->nTop == 1 && frame->nRight == 9 && frame->nBottom == 4);
+    REQUIRE(rr95_texture_level(frame, 0)[frame->nBottom * 8 + frame->nRight] == 0x54);
+    REQUIRE(rr95_texture_level(frame, 1)[(frame->nBottom >> 1) * 4 + (frame->nRight >> 1)] == 0xf3);
+    free(frame);
+    REQUIRE(!rr95_decode_dynamic_frame(wire, sizeof(wire)));
+
+    frame = rr95_decode_animation_frame(wire, sizeof(wire) - 1);
+    REQUIRE(frame && frame->nRight == 7 && frame->nBottom == 3);
+    free(frame);
+    anim_put(wire, MIP + 40, SECOND - 1);
+    frame = rr95_decode_animation_frame(wire, sizeof(wire));
+    REQUIRE(frame && frame->nRight == 7 && frame->nBottom == 3);
+    free(frame);
+}
+
 static void check_streamed(void)
 {
     enum { SHAPE = 32, CANS = SHAPE + ANIM_TEST_RRAN_BYTES, BYTES = 4096 };
@@ -276,15 +309,60 @@ static void check_streamed(void)
 }
 #endif
 
-int main(void)
+static void check_city_frame(const char *path)
+{
+    struct IndexedArchive *archive = LoadPreparedArchive(path, 0);
+    REQUIRE(archive);
+#if defined(_WIN64)
+    struct AnimShape *shape = rr95_archive_animation(archive, ANIM_TAG_ANIM, 2);
+    REQUIRE(shape);
+#else
+    struct AnimShape *shape = (struct AnimShape *)LoadTaggedChunk(ANIM_TAG_ANIM, 2, 8);
+    REQUIRE(shape);
+    FixupDataPointers(shape);
+#endif
+    struct ShapeFrame *car = SelectShapeFrameRecord(shape, 9);
+    REQUIRE(car && car->pSource);
+    const struct DynamicFrame *frame = (const struct DynamicFrame *)car->pSource;
+    REQUIRE(frame->dwMagic == DYNAMIC_FRAME_MAGIC && frame->nWidth == 64 && frame->nHeight == 42);
+    REQUIRE(frame->nLeft == 0 && frame->nTop == 0 && frame->nRight == 65 && frame->nBottom == 41);
+    REQUIRE(frame->nFrameCount == 6);
+    printf("CITY.CAR ANIM 2 frame 9: (%d, %d, %d, %d); mip sample hashes:",
+           frame->nLeft, frame->nTop, frame->nRight, frame->nBottom);
+    for (int i = 0; i < frame->nFrameCount; ++i) {
+#if defined(_WIN64)
+        const BYTE *pixels = rr95_texture_level(frame, i);
+#else
+        const struct MipImage *mip = (const struct MipImage *)&frame->dwMipBase;
+        const BYTE *pixels = mip->aFrames[i].pPixels;
+#endif
+        int pitch = frame->nWidth >> i;
+        uint32_t hash = 2166136261u;
+        REQUIRE(pixels);
+        for (int y = frame->nTop >> i; y <= frame->nBottom >> i; ++y)
+            for (int x = frame->nLeft >> i; x <= frame->nRight >> i; ++x)
+                hash = (hash ^ pixels[y * pitch + x]) * 16777619u;
+        printf(" %08lx", (unsigned long)hash);
+    }
+    puts("");
+    REQUIRE(!FreeAssetCache(archive) && !pool_live);
+}
+
+int main(int argc, char **argv)
 {
     for (unsigned i = 0; i < 1024; ++i) g_adwReciprocalTable[i] = i;
+    if (argc == 2) {
+        check_city_frame(argv[1]);
+        return 0;
+    }
+    REQUIRE(argc == 1);
     temp_file(global_path); temp_file(traffic_path);
     write_archive(global_path, 0); write_archive(traffic_path, 1);
     check_riders();
     check_traffic();
 #if defined(_WIN64)
     check_compact_mip();
+    check_padded_mips();
     check_streamed();
 #endif
     REQUIRE(!pool_live && DeleteFileA(global_path) && DeleteFileA(traffic_path));

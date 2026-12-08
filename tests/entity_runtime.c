@@ -43,6 +43,11 @@ CHECK_CHANNEL(struct TrafficLightSet);
 _Static_assert(ENTITY_POSITION_BYTES == sizeof(struct Position), "native position copy size");
 _Static_assert(ENTITY_ANIM_BYTES == sizeof(AnimChannel), "native animation copy size");
 _Static_assert(offsetof(struct Entity, nSpeed) == offsetof(struct TrafficLight, pSet), "small entity extent");
+#if defined(_WIN64)
+_Static_assert(sizeof(struct Entity) == 0x238, "render view entity extent");
+_Static_assert(offsetof(struct Racer, pDrawTile) == 0x68, "render view tile");
+_Static_assert(offsetof(struct Entity, pfnDraw) == 0x128, "render view callback");
+#endif
 _Static_assert(FIELD_SIZE(struct HazardActor, abWalkFrames) == 6 * sizeof(AnimFrame), "walk capacity");
 _Static_assert(FIELD_SIZE(struct HazardActor, abStandFrames) == sizeof(AnimFrame), "stand capacity");
 _Static_assert(FIELD_SIZE(struct HazardActor, abShakeFrames) == 2 * sizeof(AnimFrame), "shake capacity");

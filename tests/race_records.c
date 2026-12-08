@@ -219,6 +219,24 @@ static void collisions(void)
     REQUIRE(!bike->pCollider && vibrations == 1);
 }
 
+static void downed_bike_collision(void)
+{
+    struct Racer bike = {0};
+    bike.pRider = fixture->riders;
+    bike.pCollider = &fixture->body;
+    bike.nMountState = 1;
+    bike.nImpulseForward = -2048;
+    bike.nImpulseLateral = 1024;
+    bike.nImpulseVertical = 1024;
+    bike.nLateralSpeed = 40;
+    bike.nImpactRoll = 128;
+    bike.nSteerLean = 10;
+    bike.nLeanLimit = 100;
+    HandleBikeCollisionResponse(&bike);
+    REQUIRE(bike.nSteerLean == 46 && bike.nVerticalSpeed == 0x150);
+    REQUIRE(!bike.nImpulseForward && !bike.nImpulseLateral && !bike.nImpulseVertical);
+}
+
 static void track_cursor(void)
 {
     struct Racer bike = {0};
@@ -303,6 +321,7 @@ int main(void)
     REQUIRE((uintptr_t)fixture > UINT32_MAX && (uintptr_t)&g_SyntheticCollisionBody > UINT32_MAX);
 #endif
     collisions();
+    downed_bike_collision();
     track_cursor();
     finish_order(0);
     finish_order(1);

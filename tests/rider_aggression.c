@@ -20,7 +20,6 @@ static int failures;
 #define CHECK(x) do { if (!(x)) { fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #x); ++failures; } } while (0)
 
 BYTE g_abLocalPlayer[32], g_bIsNetworkHost, g_bHasJoinedNetwork;
-BYTE g_abBikeSpecDataTable[RACER_SPEC_COUNT * RACER_SPEC_BYTES];
 DWORD g_dwFrameCounter;
 int g_nGameRaceState = 1;
 int g_anRiderAnimMap[ANIMATION_MAP_WORDS];
@@ -65,7 +64,15 @@ char __fastcall GetRacerResponse(BYTE opponent);
 static struct Racer bikes[3];
 static struct Rider riders[3];
 static struct RiderStats stats[3];
+#if defined(_WIN64)
+#include "../src/compat/racer_data_native.h"
+static struct RacerSpec *spec(int racer) { return &rr95_racer_specs[racer]; }
+static void clear_specs(void) { memset(rr95_racer_specs, 0, RACER_SPEC_COUNT * sizeof *rr95_racer_specs); }
+#else
+BYTE g_abBikeSpecDataTable[RACER_SPEC_COUNT * RACER_SPEC_BYTES];
 static struct RacerSpec *spec(int racer) { return (struct RacerSpec *)g_abBikeSpecDataTable + racer; }
+static void clear_specs(void) { memset(g_abBikeSpecDataTable, 0, sizeof g_abBikeSpecDataTable); }
+#endif
 static AnimFrame frame;
 static DWORD hit_flags[] = {1, 0x200000};
 enum { COMPUTER, PLAYER, OTHER };
@@ -75,7 +82,7 @@ static void fixture(void)
     memset(bikes, 0, sizeof bikes);
     memset(riders, 0, sizeof riders);
     memset(stats, 0, sizeof stats);
-    memset(g_abBikeSpecDataTable, 0, sizeof g_abBikeSpecDataTable);
+    clear_specs();
     memset(&frame, 0, sizeof frame);
     frame.pFlagList = hit_flags;
     for (int i = 0; i < 3; ++i) {

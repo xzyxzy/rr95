@@ -51,6 +51,11 @@ endif()
 string(STRIP "${prepare_output}" prepare_output)
 message(STATUS "${prepare_output}")
 include("${RR95_COMPILER_VIEWS}/sources.cmake")
+set(RR95_BEHAVIOR_COMPAT_SOURCES ${RR95_COMPAT_SOURCES})
+list(APPEND RR95_COMPAT_SOURCES
+    "${PROJECT_SOURCE_DIR}/src/compat/course_tree_native.c"
+    "${PROJECT_SOURCE_DIR}/src/compat/course_runtime_native.c"
+    "${PROJECT_SOURCE_DIR}/src/compat/track_runtime_native.c")
 if(RR95_ARCH STREQUAL "x64")
     list(REMOVE_ITEM RR95_COMPAT_SOURCES
         "${PROJECT_SOURCE_DIR}/src/compat/fork_profiles_i686.S"
@@ -76,10 +81,7 @@ if(RR95_ARCH STREQUAL "x64")
         "${PROJECT_SOURCE_DIR}/src/compat/course_assets_native.c"
         "${PROJECT_SOURCE_DIR}/src/compat/maf_tree_native.c"
         "${PROJECT_SOURCE_DIR}/src/compat/maf_family_native.c"
-        "${PROJECT_SOURCE_DIR}/src/compat/maf_runtime_native.c"
-        "${PROJECT_SOURCE_DIR}/src/compat/course_tree_native.c"
-        "${PROJECT_SOURCE_DIR}/src/compat/course_runtime_native.c"
-        "${PROJECT_SOURCE_DIR}/src/compat/track_runtime_native.c")
+        "${PROJECT_SOURCE_DIR}/src/compat/maf_runtime_native.c")
     set(RR95_NATIVE_DIR "${RR95_COMPILER_VIEWS}/native")
     file(GLOB_RECURSE native_inputs CONFIGURE_DEPENDS
         "${PROJECT_SOURCE_DIR}/src/*.c" "${PROJECT_SOURCE_DIR}/src/*.cpp"
@@ -307,7 +309,7 @@ if(BUILD_TESTING)
     endif()
     set_tests_properties(fork_profiles PROPERTIES TIMEOUT 120)
     rr95_add_unit_test(rr95_object_pool_tests NAME object_pool
-        SOURCES tests/object_pool.c "${RR95_GAME_DIR}/OBJLIST.C")
+        SOURCES tests/object_pool.c "${RR95_COMPILER_VIEWS}/views/OBJLIST.C")
     target_include_directories(rr95_object_pool_tests PRIVATE "${RR95_GAME_DIR}")
     rr95_add_unit_test(rr95_codec_tests NAME codec GAME_OBJECTS
         SOURCES tests/codec.c "${RR95_COMPILER_VIEWS}/views/DECOMPRESS.C"
@@ -321,14 +323,14 @@ if(BUILD_TESTING)
     set_source_files_properties(tests/archive.c src/compat/archive_native.c PROPERTIES COMPILE_OPTIONS -Werror)
     set_tests_properties(archive PROPERTIES TIMEOUT 120)
     rr95_add_unit_test(rr95_asset_table_tests NAME course_assets GAME_OBJECTS
-        SOURCES tests/course_assets.c "${RR95_GAME_DIR}/COURSE.C" "${RR95_GAME_DIR}/COURSETABLES.C"
+        SOURCES tests/course_assets.c "${RR95_COMPILER_VIEWS}/views/COURSE.C" "${RR95_GAME_DIR}/COURSETABLES.C"
             "${RR95_GAME_DIR}/common/ROADBUCKETCOMMON.C")
     if(RR95_ARCH STREQUAL "x64")
         target_sources(rr95_asset_table_tests PRIVATE src/compat/course_assets_native.c)
     endif()
     set_source_files_properties(tests/course_assets.c PROPERTIES COMPILE_OPTIONS -Werror)
     rr95_add_unit_test(rr95_entity_runtime_tests NAME entity_runtime GAME_OBJECTS
-        SOURCES tests/entity_runtime.c ${RR95_ENTITY_RUNTIME_TEST_SOURCES} "${RR95_GAME_DIR}/OBJLIST.C"
+        SOURCES tests/entity_runtime.c ${RR95_ENTITY_RUNTIME_TEST_SOURCES} "${RR95_COMPILER_VIEWS}/views/OBJLIST.C"
         OPTIONS "SHELL:-include \"${PROJECT_SOURCE_DIR}/tests/entity_runtime_declarations.h\"")
     target_link_options(rr95_entity_runtime_tests PRIVATE -Wl,--gc-sections)
     set_source_files_properties(tests/entity_runtime.c PROPERTIES COMPILE_OPTIONS -Werror)
@@ -364,7 +366,7 @@ if(BUILD_TESTING)
     set_tests_properties(pglc_runtime PROPERTIES TIMEOUT 30)
     rr95_add_unit_test(rr95_cel_runtime_tests NAME cel_runtime GAME_OBJECTS
         SOURCES tests/cel_runtime.c ${RR95_CEL_RUNTIME_TEST_SOURCES}
-            "${RR95_GAME_DIR}/COURSE.C" "${RR95_GAME_DIR}/COURSETABLES.C" "${RR95_GAME_DIR}/common/ROADBUCKETCOMMON.C"
+            "${RR95_COMPILER_VIEWS}/views/COURSE.C" "${RR95_GAME_DIR}/COURSETABLES.C" "${RR95_GAME_DIR}/common/ROADBUCKETCOMMON.C"
             src/compat/archive_native.c "${RR95_COMPILER_VIEWS}/views/DECOMPRESS.C"
             "${RR95_GAME_DIR}/HUFFMAN.C" "${RR95_GAME_DIR}/IMPLODE.C"
         OPTIONS "SHELL:-include \"${PROJECT_SOURCE_DIR}/tests/cel_runtime_declarations.h\"")
@@ -403,17 +405,19 @@ if(BUILD_TESTING)
     set_source_files_properties(tests/course_runtime.c src/compat/course_runtime_native.c
         PROPERTIES COMPILE_OPTIONS -Werror)
     rr95_add_unit_test(rr95_track_runtime_tests NAME track_runtime GAME_OBJECTS
-        SOURCES tests/track_runtime.c "${RR95_COMPILER_VIEWS}/views/TILESTATE.C" "${RR95_GAME_DIR}/OBJLIST.C"
+        SOURCES tests/track_runtime.c src/compat/track_runtime_native.c
+            "${RR95_COMPILER_VIEWS}/views/TILESTATE.C" "${RR95_COMPILER_VIEWS}/views/OBJLIST.C"
             "${RR95_GAME_DIR}/common/SEGRINGCOMMON.C" "${RR95_GAME_DIR}/common/REJOINEDGECOMMON.C"
             "${RR95_GAME_DIR}/common/TILEBUILDCOMMON.C" "${RR95_GAME_DIR}/common/TILEBUILDCOMMON2.C"
             "${RR95_GAME_DIR}/common/TILEBUILDCOMMON3.C" "${RR95_GAME_DIR}/bss/TRACKGRAPHBSS.CPP")
     if(RR95_ARCH STREQUAL "x64")
-        target_sources(rr95_track_runtime_tests PRIVATE src/compat/track_runtime_native.c src/compat/fork_profiles.c)
+        target_sources(rr95_track_runtime_tests PRIVATE src/compat/fork_profiles.c)
     else()
         target_sources(rr95_track_runtime_tests PRIVATE src/compat/fork_profiles_i686.S)
     endif()
     set_source_files_properties(tests/track_runtime.c src/compat/track_runtime_native.c
         PROPERTIES COMPILE_OPTIONS -Werror)
+    target_link_options(rr95_track_runtime_tests PRIVATE -Wl,--wrap=calloc)
     set_tests_properties(track_runtime PROPERTIES TIMEOUT 30)
     set_source_files_properties(tests/maf_family.c src/compat/maf_family_native.c
         PROPERTIES COMPILE_OPTIONS -Werror)
@@ -423,7 +427,7 @@ if(BUILD_TESTING)
 
     if(RR95_ARCH STREQUAL "x86")
         rr95_add_unit_test(rr95_compiler_behavior NAME compiler_behavior GAME_OBJECTS
-            SOURCES tests/compiler_behavior.c tests/x86_reference.S ${RR95_BEHAVIOR_C_SOURCES} ${RR95_COMPAT_SOURCES}
+            SOURCES tests/compiler_behavior.c tests/x86_reference.S ${RR95_BEHAVIOR_C_SOURCES} ${RR95_BEHAVIOR_COMPAT_SOURCES}
             LIBRARIES rr95_port_core)
         add_dependencies(rr95_compiler_behavior rr95_port_overrides rr95_full_compiler_checks)
         target_link_options(rr95_compiler_behavior PRIVATE -Wl,--gc-sections)
@@ -1042,13 +1046,17 @@ if(BUILD_TESTING)
     list(TRANSFORM unit_tests REPLACE "^(.+)$" "$<TARGET_FILE_NAME:\\1>")
     add_test(NAME runtime_package COMMAND "${Python3_EXECUTABLE}"
         "${PROJECT_SOURCE_DIR}/tests/check_runtime_dependencies.py"
-        --bin "$<TARGET_FILE_DIR:rr95_cpp_runtime>" --objdump "${RR95_MINGW_ROOT}/bin/objdump.exe"
+        --bin "$<TARGET_FILE_DIR:rr95_cpp_runtime>" --objdump "${CMAKE_OBJDUMP}" --arch "${RR95_ARCH}"
         --language-fixtures "${CMAKE_CURRENT_BINARY_DIR}/language-fixtures"
         --mp4-fixture "${RR95_MP4_FIXTURE}"
         --mp4-wide-fixture "${RR95_MP4_WIDE_FIXTURE}"
         --executables ${unit_tests})
-    set_tests_properties(runtime_package PROPERTIES TIMEOUT 180
-        DEPENDS "contracts;sdl3_runtime;compiler_behavior;cpp_runtime;jpeg_compat;port_units;audio_units;game_folder;pad_units;video_units")
+    set(runtime_package_dependencies contracts sdl3_runtime cpp_runtime jpeg_compat port_units audio_units
+        game_folder pad_units video_units)
+    if(RR95_ARCH STREQUAL "x86")
+        list(APPEND runtime_package_dependencies compiler_behavior)
+    endif()
+    set_tests_properties(runtime_package PROPERTIES TIMEOUT 300 DEPENDS "${runtime_package_dependencies}")
 endif()
 
 if(RR95_ARCH STREQUAL "x64")

@@ -382,13 +382,25 @@ static void stored_size_tests(const char *path)
 static void short_file_tests(const char *path)
 {
     struct ArchiveImage image;
-    DWORD count = 99;
+    DWORD count = 99, before_handles, after_handles;
+    HANDLE file, mapping;
+    void *view;
+    REQUIRE(GetProcessHandleCount(GetCurrentProcess(), &before_handles));
     fixture_size = 20;
     write_fixture(path);
+    view = OpenMappedFile(path, &file, &mapping);
+    REQUIRE(view && file != INVALID_HANDLE_VALUE && mapping && !memcmp(view, fixture, fixture_size));
+    CloseMappedFile(view, file, mapping);
+    REQUIRE(!OpenAndLinkArchive(path, 1, 0) && g_nResourceOpenError == 2);
     pooled_no_access_tail = 1;
     REQUIRE(!LoadIndexedArchive(path, 2, 0, &count) && !count && g_nResourceOpenError == 2);
     REQUIRE(!ReadArchiveFile(path, &image, 0) && !image.pImage && g_nResourceOpenError == 2);
     pooled_no_access_tail = 0;
+
+    fixture_size = 0;
+    write_fixture(path);
+    REQUIRE(!OpenMappedFile(path, &file, &mapping) && file == INVALID_HANDLE_VALUE && !mapping);
+    REQUIRE(GetProcessHandleCount(GetCurrentProcess(), &after_handles) && before_handles == after_handles);
     REQUIRE(!live_allocations && !g_pIndexedArchiveList);
     fixture_size = sizeof(fixture);
     write_fixture(path);

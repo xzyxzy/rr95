@@ -7,6 +7,8 @@
 
 #if defined(_WIN64)
 #include <windows.h>
+#include "cel_fixture.h"
+#include "pglc_native.h"
 DWORD g_adwReciprocalTable[1024];
 BYTE g_abFloorLog2[257];
 #endif
@@ -146,11 +148,46 @@ static void group_leaf_tests(void)
     rr95_maf_family_destroy(&family);
 }
 
+#if defined(_WIN64)
+static void raw_ccb_tests(void)
+{
+    enum { TABLE = 8, ALIAS = 24, CCB = 32, SPRITE = 48 };
+    unsigned char image[SPRITE + PGLC_TEST_BYTES] = {0}, invalid[sizeof image];
+    RR95MafFamily family = {0};
+    put_u32(image, 0, 1); put_u32(image, 4, TABLE);
+    put_u32(image, TABLE, 3);
+    put_u32(image, TABLE + 4, ALIAS - TABLE);
+    put_u32(image, TABLE + 8, CCB - TABLE);
+    put_u32(image, TABLE + 12, SPRITE - TABLE);
+    put_u32(image, ALIAS, UINT32_C(0x4f465354)); put_u32(image, ALIAS + 4, CCB - ALIAS);
+    put_u32(image, CCB, CEL_TEST_CCB); put_u32(image, CCB + 4, 12);
+    pglc_test_make(image + SPRITE, PGLC_TEST_GRID, 0x30);
+
+    REQUIRE(rr95_maf_family_bind(&family, image, sizeof image) == RR95_MAF_DECODE_OK);
+    REQUIRE(rr95_maf_family_get_entry(&family, 0, 0) == image + CCB);
+    REQUIRE(rr95_maf_family_get_entry(&family, 0, 1) == image + CCB);
+    struct PglcResource *sprite = rr95_maf_family_get_entry(&family, 0, 2);
+    REQUIRE(sprite && rr95_pglc_prepare(sprite, 0, 0));
+    REQUIRE(rr95_maf_family_bind(&family, image, CCB + 8) == RR95_MAF_DECODE_CHUNK_REJECTED);
+    memcpy(invalid, image, sizeof invalid);
+    put_u32(invalid, CCB + 4, UINT32_MAX);
+    REQUIRE(rr95_maf_family_bind(&family, invalid, sizeof invalid) == RR95_MAF_DECODE_CHUNK_REJECTED);
+    put_u32(invalid, CCB + 4, 12);
+    put_u32(invalid, ALIAS + 4, UINT32_MAX);
+    REQUIRE(rr95_maf_family_bind(&family, invalid, sizeof invalid) == RR95_MAF_DECODE_CHUNK_REJECTED);
+    REQUIRE(rr95_maf_family_get_entry(&family, 0, 2) == sprite);
+    rr95_maf_family_destroy(&family);
+}
+#endif
+
 int main(void)
 {
     family_view_tests();
     bound_slot_tests();
     group_leaf_tests();
+#if defined(_WIN64)
+    raw_ccb_tests();
+#endif
     puts("MAF family bindings preserve serialized offsets and reject unsafe fixups.");
     return 0;
 }

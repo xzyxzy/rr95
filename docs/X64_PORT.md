@@ -11,8 +11,16 @@ python scripts/build.py --arch x64 --config Release --target rr95
 
 Run `build\x64\release\bin\rr95.exe` with the files from [your copy of Road Rash](../README.md#play). The x64 build uses the Universal C Runtime, so it needs Windows 10 or later, or Windows 8.1 with the Universal C Runtime update (KB2999226).
 
-Far texture colors work on x64 too. The x64 build writes the same `TEXCACHE.DAT` as the x86 build.
+## Tests
 
-**Tests:** Use `--target rr95_portability_checks` instead of `--target rr95` to run the supported x64 tests, 72 of them. The full test suite, 130 tests, passes only on x86. A build with no target also works on x64; it leaves out `compiler_behavior`, `race_detail`, `city_pedestrian_fix` and `far_texture_colors`, which build only for x86. A full x64 CTest run then passes 123 of 127 tests: `skip_intro_credits`, `rider_aggression`, `shim_imports` and `runtime_package` still expect x86.
+Use `--target rr95_portability_checks` to run the tests shared across architectures. Use `--target all` to build the game and its test executables without running them. Fixtures that use x86 assembly or depend on x86 record layouts are available only in the x86 build.
 
-**Packaging:** See [Package a local Windows x64 build](BUILDING.md#package-a-local-windows-x64-build).
+## Packaging
+
+See [Package a local Windows x64 build](BUILDING.md#package-a-local-windows-x64-build).
+
+## Compatibility
+
+- **Career saves:** Win32 and Win64 use the same `.RRS` format. Both require at least the full 160-byte career record.
+- **LAN:** Use builds of the same architecture for LAN races. Matching packet formats alone do not guarantee synchronized gameplay.
+- **Game data:** Use trusted data from your copy of Road Rash. Both builds check course graph sizes and reject routes they cannot traverse safely. Both use the same far-texture color cache format (`TEXCACHE.DAT`).

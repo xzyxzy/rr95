@@ -112,12 +112,24 @@ HANDLE __fastcall OpenAssetFile(const char *path)
 
 static struct PglcResource *art[4];
 static DWORD non_sprite = 0x414e494d;
-int GetRandomInt(void) { return 0; }
-void *__fastcall GetRootFamilyEntry(DWORD i) { return !i ? art[0] : NULL; }
+static unsigned random_calls, fallback_calls, fallback_index;
+static int random_value;
+int GetRandomInt(void) { ++random_calls; return random_value; }
+void *__fastcall GetRootFamilyEntry(DWORD i)
+{
+    ++fallback_calls;
+    fallback_index = i;
+    return !i ? art[0] : NULL;
+}
 void *rr95_draw_art(const struct RoadTile *tile, unsigned sprite, unsigned table, int group, int leaf)
 {
     REQUIRE(tile);
-    if (table == BANK_TABLE_SIDE_SPRITES) return !sprite ? art[0] : NULL;
+    if (table == BANK_TABLE_SIDE_SPRITES) {
+#if defined(_WIN64)
+        if (sprite == 2) return &non_sprite;
+#endif
+        return !sprite ? art[0] : NULL;
+    }
     REQUIRE(table == BANK_TABLE_EVENT_ART && (unsigned)group < 2 && (unsigned)leaf < ARCH_SHAPE_COLUMNS);
     if (!group) return art[0];
     if (!leaf) return art[1]; /* Has the same prefix marker the x86 binder tests. */
@@ -230,8 +242,24 @@ static void selection(BYTE *wire)
     struct RenderBucket bucket = {0};
     struct TileView view = {.pTile = &tile, .pBucket = &bucket};
     BindRoadsideSprites(&tile, &view);
+    REQUIRE(random_calls == 1 && fallback_calls == 1 && fallback_index == 0);
     REQUIRE(bucket.apRowShape[0] == art[0] && bucket.apRowShape[1] == art[0]);
     REQUIRE(tile.aptProfile[0].y == PGLC_TEST_DIMS * 4 && tile.aptProfile[1].y == tile.aptProfile[0].y);
+#if defined(_WIN64)
+    tile.abSideSprite[0] = 2;
+    tile.abSideSprite[1] = 0xff;
+    tile.aptProfile[2].y = 1;
+    BindRoadsideSprites(&tile, &view);
+    REQUIRE(random_calls == 1 && fallback_calls == 1 && !bucket.apRowShape[0]);
+    REQUIRE(tile.abSideSprite[0] == 2 && tile.aptProfile[0].y == 1204 && tile.aptProfile[2].y == 1);
+#endif
+    tile.abSideSprite[0] = 1;
+    tile.abSideSprite[1] = 0xff;
+    tile.aptProfile[2].y = 1;
+    random_value = 5;
+    BindRoadsideSprites(&tile, &view);
+    REQUIRE(random_calls == 2 && fallback_calls == 2 && fallback_index == 1);
+    REQUIRE(tile.aptProfile[0].y == 1204 && tile.aptProfile[2].y == 1);
     BindTunnelArchShapes(&view);
     REQUIRE(bucket.apArchShape[3] == art[1] && bucket.apArchShape[4] == art[0] && bucket.apArchShape[5] == art[0]);
 }

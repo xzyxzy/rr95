@@ -21,7 +21,6 @@ struct RR95MafDecodeContext {
     void *user_context;
     struct RR95MafOwnedArray *owned;
     struct RR95MafOwnedArray **buckets;
-    struct RR95MafOwnedArray **view_buckets;
     size_t bucket_count;
     size_t array_count;
 };
@@ -32,25 +31,41 @@ static uint32_t read_u32le(const unsigned char *bytes)
            (uint32_t)bytes[2] << 16 | (uint32_t)bytes[3] << 24;
 }
 
-static size_t bucket_for(const struct RR95MafDecodeContext *context, uint32_t offset)
+static size_t bucket_for(uintptr_t value, size_t bucket_count)
 {
-    return ((size_t)(offset * UINT32_C(2654435761))) & (context->bucket_count - 1);
-}
-
-static size_t view_bucket_for(const void *view, size_t bucket_count)
-{
-    uintptr_t value = (uintptr_t)view;
     value ^= value >> 4;
     value *= (uintptr_t)UINT64_C(0x9e3779b97f4a7c15);
     value ^= value >> 17;
     return (size_t)value & (bucket_count - 1);
 }
 
+static void index_array(struct RR95MafDecodeContext *context, struct RR95MafOwnedArray *array)
+{
+    size_t i = bucket_for(array->source_offset, context->bucket_count);
+    array->next_bucket = context->buckets[i];
+    context->buckets[i] = array;
+}
+
+static int grow_array_index(struct RR95MafDecodeContext *context)
+{
+    /* Image bytes are mostly art. Base the index on the arrays encountered. */
+    size_t count = context->bucket_count ? context->bucket_count * 2 : 16;
+    struct RR95MafOwnedArray **buckets = calloc(count, sizeof(*buckets));
+    struct RR95MafOwnedArray *array;
+    if (!buckets) return 0;
+    free(context->buckets);
+    context->buckets = buckets;
+    context->bucket_count = count;
+    for (array = context->owned; array; array = array->next_owned) index_array(context, array);
+    return 1;
+}
+
 static struct RR95MafOwnedArray *find_array(const struct RR95MafDecodeContext *context,
                                              uint32_t offset)
 {
     struct RR95MafOwnedArray *array;
-    for (array = context->buckets[bucket_for(context, offset)]; array;
+    if (!context->bucket_count) return NULL;
+    for (array = context->buckets[bucket_for(offset, context->bucket_count)]; array;
          array = array->next_bucket) {
         if (array->source_offset == offset) return array;
     }
@@ -96,6 +111,8 @@ static RR95MafDecodeStatus decode_node(struct RR95MafDecodeContext *context,
     if (context->array_count >= RR95_MAF_MAX_ARRAYS ||
         count > (SIZE_MAX - sizeof(*array)) / sizeof(array->items[0]))
         return RR95_MAF_DECODE_LIMIT;
+    if (context->array_count == context->bucket_count / 2 && !grow_array_index(context))
+        return RR95_MAF_DECODE_ALLOCATION_FAILED;
     allocation_size = sizeof(*array) + count * sizeof(array->items[0]);
     array = (struct RR95MafOwnedArray *)calloc(1, allocation_size);
     if (!array) return RR95_MAF_DECODE_ALLOCATION_FAILED;
@@ -106,12 +123,7 @@ static RR95MafDecodeStatus decode_node(struct RR95MafDecodeContext *context,
     array->view.items = array->items;
     array->next_owned = context->owned;
     context->owned = array;
-    i = bucket_for(context, offset);
-    array->next_bucket = context->buckets[i];
-    context->buckets[i] = array;
-    i = view_bucket_for(&array->view, context->bucket_count);
-    array->next_view_bucket = context->view_buckets[i];
-    context->view_buckets[i] = array;
+    index_array(context, array);
     ++context->array_count;
 
     for (i = 0; i < count; ++i) {
@@ -155,9 +167,7 @@ RR95MafDecodeStatus rr95_maf_decode_tree(const void *image, size_t image_size,
                                          RR95MafChunkResolver resolve_chunk,
                                          void *user_context, RR95MafTree *tree)
 {
-    struct RR95MafDecodeContext context;
-    struct RR95MafOwnedArray *root;
-    size_t max_arrays, capacity = 16;
+    struct RR95MafDecodeContext context = {0};
     void *root_node = NULL;
     int root_is_array = 0;
     RR95MafDecodeStatus status;
@@ -166,37 +176,30 @@ RR95MafDecodeStatus rr95_maf_decode_tree(const void *image, size_t image_size,
     memset(tree, 0, sizeof(*tree));
     if (!image || !image_size || !resolve_chunk) return RR95_MAF_DECODE_INVALID_ARGUMENT;
 
-    max_arrays = image_size / sizeof(uint32_t) + 1;
-    if (max_arrays > RR95_MAF_MAX_ARRAYS) max_arrays = RR95_MAF_MAX_ARRAYS;
-    while (capacity < max_arrays * 2) capacity *= 2;
-
-    memset(&context, 0, sizeof(context));
     context.image = (const unsigned char *)image;
     context.image_size = image_size;
     context.resolve_chunk = resolve_chunk;
     context.user_context = user_context;
-    context.bucket_count = capacity;
-    context.buckets = (struct RR95MafOwnedArray **)calloc(capacity, sizeof(context.buckets[0]));
-    context.view_buckets = (struct RR95MafOwnedArray **)calloc(capacity, sizeof(context.view_buckets[0]));
-    if (!context.buckets || !context.view_buckets) {
-        free(context.buckets);
-        free(context.view_buckets);
-        return RR95_MAF_DECODE_ALLOCATION_FAILED;
-    }
 
     status = decode_node(&context, root_offset, 0, &root_node, &root_is_array);
     if (status == RR95_MAF_DECODE_OK && !root_is_array) status = RR95_MAF_DECODE_INVALID_ROOT;
     if (status == RR95_MAF_DECODE_OK) {
-        root = find_array(&context, root_offset);
-        if (!root || root->state != 2 || root_node != &root->view) {
-            status = RR95_MAF_DECODE_INVALID_ROOT;
+        /* Only the view index is needed once the offsets have been resolved. */
+        struct RR95MafOwnedArray **views = calloc(context.bucket_count, sizeof(*views));
+        if (!views) {
+            status = RR95_MAF_DECODE_ALLOCATION_FAILED;
         } else {
-            tree->root = &root->view;
+            struct RR95MafOwnedArray *array;
+            for (array = context.owned; array; array = array->next_owned) {
+                size_t i = bucket_for((uintptr_t)&array->view, context.bucket_count);
+                array->next_view_bucket = views[i];
+                views[i] = array;
+            }
+            tree->root = root_node;
             tree->owned_arrays = context.owned;
-            tree->view_buckets = context.view_buckets;
+            tree->view_buckets = views;
             tree->view_bucket_count = context.bucket_count;
             context.owned = NULL;
-            context.view_buckets = NULL;
         }
     }
 
@@ -206,7 +209,6 @@ RR95MafDecodeStatus rr95_maf_decode_tree(const void *image, size_t image_size,
         context.owned = next;
     }
     free(context.buckets);
-    free(context.view_buckets);
     return status;
 }
 
@@ -217,12 +219,12 @@ void *rr95_maf_array_get(const RR95MafArray *array, size_t index)
 
 static const RR95MafArray *owned_array_view(const RR95MafTree *tree, const void *candidate)
 {
-    const struct RR95MafOwnedArray **buckets;
+    struct RR95MafOwnedArray *const *buckets;
     const struct RR95MafOwnedArray *array;
     size_t bucket;
     if (!tree || !candidate || !tree->view_buckets || !tree->view_bucket_count) return NULL;
-    buckets = (const struct RR95MafOwnedArray **)tree->view_buckets;
-    bucket = view_bucket_for(candidate, tree->view_bucket_count);
+    buckets = tree->view_buckets;
+    bucket = bucket_for((uintptr_t)candidate, tree->view_bucket_count);
     for (array = buckets[bucket]; array; array = array->next_view_bucket) {
         if (&array->view == candidate) return &array->view;
     }

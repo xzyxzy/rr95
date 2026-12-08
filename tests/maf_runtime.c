@@ -15,6 +15,8 @@
 #include "TRACKREC.H"
 #include "cel_fixture.h"
 #if defined(_WIN64)
+struct HazardActor;
+#include "HAZARDANIM.H"
 #include "RENDERREC.H"
 #include "maf_family_native.h"
 #include "render_template_check.h"
@@ -25,7 +27,8 @@
 enum { STORED = 1, COMPRESSED, TOO_LARGE, UNPORTED, BAD_CRC, BAD_TREE, SPRITES, NEXT_SPRITES,
        BAD_SPRITES, CEL_FAMILY, BAD_CEL, ROOT_FAMILY };
 enum { TABLES = 5, FAMILY_BYTES = 656, SPRITE_BYTES = FAMILY_BYTES + PGLC_TEST_BYTES,
-       CEL_FAMILY_BYTES = FAMILY_BYTES + CEL_TEST_CAPACITY,
+       CUE_TABLE = FAMILY_BYTES, CUE = CUE_TABLE + 20, CCB_OFFSET = CUE + 12,
+       CEL_FAMILY_BYTES = CCB_OFFSET + CEL_TEST_CAPACITY,
        FAM_TAG = 0x46414d20, ANIM = 0x414e494d, PLUT = 0x504c5554,
        OFST = 0x4f465354, FORM = 0x464f524d, OFSS = 0x4f465353 };
 static struct { unsigned next, tables[TABLES], chunks[TABLES][16]; } layout;
@@ -171,10 +174,22 @@ static void make_family(BYTE *image, int family)
         if (family == BAD_SPRITES) put32(image, FAMILY_BYTES + PGLC_TEST_CELL0 + 0x38, 4);
     } else if (family == CEL_FAMILY || family == BAD_CEL) {
         unsigned palette = layout.chunks[1][0];
-        link_at(image, layout.tables[0], 0, FAMILY_BYTES);
-        put32(image, palette, OFST); put32(image, palette + 4, FAMILY_BYTES - palette);
-        cel_test_make(image + FAMILY_BYTES, CEL_TEST_RRPD, 32, 90);
-        if (family == BAD_CEL) put32(image, FAMILY_BYTES + CEL_TEST_CCB_BYTES + 8, 33);
+        link_at(image, layout.tables[0], 0, CCB_OFFSET);
+        put32(image, palette, OFST); put32(image, palette + 4, CCB_OFFSET - palette);
+        cel_test_make(image + CCB_OFFSET, CEL_TEST_RRPD, 32, 90);
+        if (family == BAD_CEL) {
+            put32(image, CCB_OFFSET + CEL_TEST_CCB_BYTES + 8, 33);
+#if defined(_WIN64)
+            link_at(image, layout.tables[MAF_TABLE_HAZARD], 0, CUE_TABLE);
+            put32(image, CUE_TABLE, 4);
+            link_at(image, CUE_TABLE, HAZARD_LEAF_ANIM, CCB_OFFSET);
+            link_at(image, CUE_TABLE, HAZARD_LEAF_CANS, CCB_OFFSET);
+            link_at(image, CUE_TABLE, HAZARD_LEAF_FALL_CUE, CCB_OFFSET);
+            link_at(image, CUE_TABLE, HAZARD_LEAF_GESTURE_CUE, CUE);
+            put32(image, CUE, FORM); put32(image, CUE + 4, sizeof(struct HazardVoiceCue));
+            put32(image, CUE + 8, 0x59000000);
+#endif
+        }
     }
 }
 
@@ -479,6 +494,22 @@ static void check_cel_bank(void)
     REQUIRE(*frame->pPixels == 90 && *frame->ppMipPixels[1] == 154);
 }
 
+static void check_cel_fallback(void)
+{
+    const BYTE *image = rr95_maf_bank_family(0)->image;
+    DWORD *raw = GetMafEntry(0, 0), *sibling = GetMafEntry(1, 0);
+    REQUIRE(image && rr95_maf_resident_family(0) == BAD_CEL);
+    REQUIRE((const BYTE *)raw == image + CCB_OFFSET && raw == GetMafEntry(0, 1));
+    REQUIRE(raw[0] == CEL_TEST_CCB && raw[1] == CEL_TEST_CCB_BYTES);
+    REQUIRE(sibling && sibling[0] == ANIM && sibling[1] == marker(BAD_CEL, 0, 1));
+    REQUIRE(!PrepareResourceNode((struct PglcResource *)raw, 0, 0));
+    REQUIRE(!SelectShapeFrameRecord((struct AnimShape *)raw, 0));
+    REQUIRE(GetMafLeaf(0, MAF_TABLE_HAZARD, HAZARD_LEAF_ANIM) == raw);
+    REQUIRE(!GetMafLeaf(0, MAF_TABLE_HAZARD, HAZARD_LEAF_FALL_CUE));
+    const struct HazardVoiceCue *cue = GetMafLeaf(0, MAF_TABLE_HAZARD, HAZARD_LEAF_GESTURE_CUE);
+    REQUIRE((const BYTE *)cue == image + CUE && cue->dwVoiceId == 0x59000000);
+}
+
 static void sprite_stream(void)
 {
     DWORD sizes[MAF_STREAM_BANKS] = {SPRITE_BYTES, FAMILY_BYTES}, start;
@@ -533,8 +564,11 @@ static void sprite_stream(void)
     rr95_maf_render_begin();
     check_cel_bank();
     rr95_maf_render_end();
-    REQUIRE(LoadMafBankSync(BAD_CEL, 0) == 2 && !GetMafEntry(0, 0) && !GetMafEntry(0, 1));
-    REQUIRE(rr95_maf_resident_family(0) == -1 && !LoadMafBankSync(CEL_FAMILY, 0));
+    REQUIRE(!LoadMafBankSync(BAD_CEL, 0));
+    rr95_maf_render_begin();
+    check_cel_fallback();
+    rr95_maf_render_end();
+    REQUIRE(!LoadMafBankSync(CEL_FAMILY, 0));
     check_cel_bank();
     ShutdownMafArchive();
     REQUIRE(!pool_live && !guarded_live && !g_pIndexedArchiveList);
