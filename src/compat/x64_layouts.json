@@ -144,7 +144,6 @@
   ],
   "src/game/SOUND.C": [
     {"old": "sizeof(DSBUFFERDESC) == 0x14", "new": "sizeof(DSBUFFERDESC) == 0x18 && offsetof(DSBUFFERDESC, lpwfxFormat) == 0x10", "count": 1},
-    {"old": "dwResult = (DWORD)pTrack->pSoundBuffer;", "new": "dwResult = 0;", "count": 1},
     {"old": "((SoundStopFn *)g_pRacePrimaryBuffer->lpVtbl)[18](g_pRacePrimaryBuffer);", "new": "if (g_pRacePrimaryBuffer) ((SoundStopFn *)g_pRacePrimaryBuffer->lpVtbl)[18](g_pRacePrimaryBuffer);", "count": 1},
     {"old": "            GlobalUnlock(GlobalHandle(*ppRelease));\n            GlobalFree(GlobalHandle(*ppRelease));", "new": "            GlobalFree((*ppRelease)->pWaveFormat); GlobalFree((*ppRelease)->pSampleData);\n            GlobalUnlock(GlobalHandle(*ppRelease)); GlobalFree(GlobalHandle(*ppRelease)); *ppRelease = 0;", "count": 1}
   ],

@@ -18,9 +18,3 @@ Use `--target rr95_portability_checks` to run the tests shared across architectu
 ## Packaging
 
 See [Package a local Windows x64 build](BUILDING.md#package-a-local-windows-x64-build).
-
-## Compatibility
-
-- **Career saves:** Win32 and Win64 use the same `.RRS` format. Both require at least the full 160-byte career record.
-- **LAN:** Use builds of the same architecture for LAN races. Matching packet formats alone do not guarantee synchronized gameplay.
-- **Game data:** Use trusted data from your copy of Road Rash. Both builds check course graph sizes and reject routes they cannot traverse safely. Both use the same far-texture color cache format (`TEXCACHE.DAT`).

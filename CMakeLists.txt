@@ -53,6 +53,7 @@ message(STATUS "${prepare_output}")
 include("${RR95_COMPILER_VIEWS}/sources.cmake")
 set(RR95_BEHAVIOR_COMPAT_SOURCES ${RR95_COMPAT_SOURCES})
 list(APPEND RR95_COMPAT_SOURCES
+    "${PROJECT_SOURCE_DIR}/src/compat/lan_connect.c"
     "${PROJECT_SOURCE_DIR}/src/compat/course_tree_native.c"
     "${PROJECT_SOURCE_DIR}/src/compat/course_runtime_native.c"
     "${PROJECT_SOURCE_DIR}/src/compat/track_runtime_native.c")
@@ -470,7 +471,9 @@ if(BUILD_TESTING)
         PROPERTIES COMPILE_OPTIONS -Werror)
 
     rr95_add_unit_test(rr95_network_runtime_tests NAME network_runtime GAME_OBJECTS
-        SOURCES tests/network_runtime.c ${RR95_NETWORK_RUNTIME_TEST_SOURCES} ${RR95_GAME_DIR}/bss/NETLAYERBSS2.CPP)
+        SOURCES tests/network_runtime.c src/compat/lan_connect.c ${RR95_NETWORK_RUNTIME_TEST_SOURCES}
+            ${RR95_GAME_DIR}/bss/NETLAYERBSS2.CPP
+        LIBRARIES ws2_32)
     target_link_options(rr95_network_runtime_tests PRIVATE -Wl,--gc-sections -Wl,--wrap=malloc -Wl,--wrap=free)
     set_source_files_properties(tests/network_runtime.c PROPERTIES COMPILE_OPTIONS -Werror)
 

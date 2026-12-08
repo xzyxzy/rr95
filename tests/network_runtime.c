@@ -3,11 +3,12 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <winsock2.h>
 #include "RACEWIRE.H"
 #include "NETOWN.H"
 #include "RACERLIFE.H"
 #include "RACERFLOW.H"
-#include "NETFRAME.H"
+#include "NETSESSION.H"
 
 #define REQUIRE(condition) do { \
     if (!(condition)) { fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #condition); exit(1); } \
@@ -298,12 +299,46 @@ static void send_queue_rings(void)
     g_pNetworkPacketAvailableList = NULL;
 }
 
+static void datagram_connections(void)
+{
+    WSADATA data;
+    struct sockaddr_in peer = {.sin_family = AF_INET}, selected = {0};
+    int length = sizeof(peer);
+    DWORD before, after, timeout = 2000;
+    char byte = 0;
+    REQUIRE(!WSAStartup(MAKEWORD(2, 2), &data));
+    SOCKET receiver = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+    SOCKET client = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+    REQUIRE(receiver != INVALID_SOCKET && client != INVALID_SOCKET);
+    peer.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    REQUIRE(!bind(receiver, (const struct sockaddr *)&peer, sizeof(peer)));
+    REQUIRE(!getsockname(receiver, (struct sockaddr *)&peer, &length));
+    REQUIRE(!WaitForNetworkThread(client, (const struct sockaddr *)&peer, sizeof(peer)));
+    REQUIRE(GetProcessHandleCount(GetCurrentProcess(), &before));
+    for (int mode = 0; mode < 2; ++mode) {
+        u_long nonblocking = mode;
+        REQUIRE(!ioctlsocket(client, FIONBIO, &nonblocking));
+        for (int i = 0; i < 16; ++i) {
+            REQUIRE(!WaitForNetworkThread(client, (const struct sockaddr *)&peer, sizeof(peer)));
+            REQUIRE(WaitForNetworkThread(INVALID_SOCKET, (const struct sockaddr *)&peer, sizeof(peer)) == (DWORD)SOCKET_ERROR);
+        }
+    }
+    REQUIRE(GetProcessHandleCount(GetCurrentProcess(), &after) && after == before);
+    length = sizeof(selected);
+    REQUIRE(!getpeername(client, (struct sockaddr *)&selected, &length));
+    REQUIRE(selected.sin_port == peer.sin_port && selected.sin_addr.s_addr == peer.sin_addr.s_addr);
+    REQUIRE(!setsockopt(receiver, SOL_SOCKET, SO_RCVTIMEO, (const char *)&timeout, sizeof(timeout)));
+    REQUIRE(send(client, "R", 1, 0) == 1 && recv(receiver, &byte, 1, 0) == 1 && byte == 'R');
+    REQUIRE(!closesocket(client) && !closesocket(receiver) && !WSACleanup());
+}
+
 int main(void)
 {
     ownership();
     packet_pool();
     send_queue_rings();
-    printf("Network ownership, the 20-packet pool and all eight send rings passed (%u-bit pointers).\n",
+    datagram_connections();
+    printf("Network ownership, packet pool, send rings and datagram connections passed (%u-bit pointers).\n",
            (unsigned)(8 * sizeof(void *)));
     return 0;
 }

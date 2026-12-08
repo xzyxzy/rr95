@@ -10,6 +10,7 @@
     "ReconcileForkProfiles": "external",
     "SearchTrackSegmentTree": "external",
     "AdvanceHazardState": "external",
+    "WaitForNetworkThread": "external",
     "BlitOpaqueTextureSpanPitch1": "external",
     "BlitOpaqueTextureSpanPitch2": "external",
     "BlitOpaqueTextureSpanPitch4": "external",
@@ -196,7 +197,17 @@
     "PlayVideoSequence": {"headers": ["upstream_declarations.h"], "edits": []},
     "LoadSoundEffect": {
       "headers": ["hq_effects_bridge.h"],
-      "edits": [{"old": "DWORD dwUnused;", "new": "DWORD dwUnused; if ((pTrack = rr95_hq_effects_load(pszFilename)) != 0) return pTrack;", "count": 1}]
+      "edits": [
+        {"old": "DWORD dwUnused;", "new": "DWORD dwUnused; if ((pTrack = rr95_hq_effects_load(pszFilename)) != 0) return pTrack;", "count": 1},
+        {"old": "!InitializeSoundBuffer(pTrack) && pTrack->pSampleData", "new": "!InitializeSoundBuffer(pTrack) && pTrack->pSoundBuffer && pTrack->pSampleData", "count": 1}
+      ]
+    },
+    "InitializeSoundBuffer": {
+      "headers": [],
+      "edits": [
+        {"old": "dwResult = (DWORD)pTrack->pSoundBuffer;", "new": "dwResult = (DWORD)E_FAIL;", "count": 1},
+        {"old": "dwResult = pTrack->pSoundBuffer->lpVtbl->Release(pTrack->pSoundBuffer);", "new": "pTrack->pSoundBuffer->lpVtbl->Release(pTrack->pSoundBuffer);", "count": 1}
+      ]
     },
     "ControlAudioStream": {
       "headers": ["hq_effects_bridge.h"],

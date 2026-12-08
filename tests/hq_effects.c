@@ -11,6 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+enum { FAIL_CREATE = 1, FAIL_LOCK, FAIL_UNLOCK, FAIL_FREQUENCY, FAIL_VOLUME, FAIL_PAN };
 static int failures, errors, live_buffers, fail_buffer;
 #define CHECK(x) do { if (!(x)) { fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #x); ++failures; } } while (0)
 extern IUnknown *g_pDirectSound;
@@ -28,6 +29,13 @@ void __fastcall PlayAudioStream(SoundEffect *track, int volume, int pan, int fre
 void __fastcall ControlAudioStream(SoundEffect *track, int frequency, int volume, int pan);
 void __fastcall StopAudioStream(SoundEffect *track);
 
+static int fail_once(int stage)
+{
+    if (fail_buffer != stage) return 0;
+    fail_buffer = 0;
+    return 1;
+}
+
 static Buffer *buffer_of(IDirectSoundBuffer *buffer) { return (Buffer *)buffer; }
 static ULONG WINAPI release_buffer(IDirectSoundBuffer *buffer)
 {
@@ -37,7 +45,7 @@ static HRESULT WINAPI lock_buffer(IDirectSoundBuffer *buffer, DWORD offset, DWOR
                                   void **first, DWORD *first_bytes, void **second, DWORD *second_bytes, DWORD flags)
 {
     (void)flags;
-    if (fail_buffer == 2) { fail_buffer = 0; return E_FAIL; }
+    if (fail_once(FAIL_LOCK)) return E_FAIL;
     CHECK(offset + bytes <= rr_sound_bytes(buffer_of(buffer)->sound));
     *first = rr_sound_data(buffer_of(buffer)->sound) + offset; *first_bytes = bytes;
     *second = NULL; *second_bytes = 0; return S_OK;
@@ -45,18 +53,23 @@ static HRESULT WINAPI lock_buffer(IDirectSoundBuffer *buffer, DWORD offset, DWOR
 static HRESULT WINAPI unlock_buffer(IDirectSoundBuffer *buffer, void *first, DWORD bytes, void *second, DWORD more)
 {
     (void)buffer; (void)first; (void)bytes; (void)second; (void)more;
-    if (fail_buffer == 3) { fail_buffer = 0; return E_FAIL; }
-    return S_OK;
+    return fail_once(FAIL_UNLOCK) ? E_FAIL : S_OK;
 }
 static HRESULT WINAPI frequency_buffer(IDirectSoundBuffer *buffer, DWORD value)
 {
-    if (fail_buffer == 4) { fail_buffer = 0; return E_FAIL; }
+    if (fail_once(FAIL_FREQUENCY)) return E_FAIL;
     rr_sound_set_frequency(buffer_of(buffer)->sound, value); return S_OK;
 }
 static HRESULT WINAPI volume_buffer(IDirectSoundBuffer *buffer, LONG value)
-{ rr_sound_set_volume(buffer_of(buffer)->sound, value); return S_OK; }
+{
+    if (fail_once(FAIL_VOLUME)) return E_FAIL;
+    rr_sound_set_volume(buffer_of(buffer)->sound, value); return S_OK;
+}
 static HRESULT WINAPI pan_buffer(IDirectSoundBuffer *buffer, LONG value)
-{ rr_sound_set_pan(buffer_of(buffer)->sound, value); return S_OK; }
+{
+    if (fail_once(FAIL_PAN)) return E_FAIL;
+    rr_sound_set_pan(buffer_of(buffer)->sound, value); return S_OK;
+}
 static HRESULT WINAPI status_buffer(IDirectSoundBuffer *buffer, DWORD *status)
 {
     bool loop;
@@ -72,7 +85,7 @@ static HRESULT WINAPI create_buffer(IDirectSound *self, const DSBUFFERDESC *desc
     (void)self; (void)outer;
     *out = NULL;
     CHECK(desc->dwSize == sizeof(*desc));
-    if (fail_buffer == 1) { fail_buffer = 0; return E_OUTOFMEMORY; }
+    if (fail_once(FAIL_CREATE)) return E_OUTOFMEMORY;
     Buffer *buffer = calloc(1, sizeof *buffer);
     if (!buffer) return E_OUTOFMEMORY;
     RRSoundFormat pcm = {desc->lpwfxFormat->nSamplesPerSec, desc->lpwfxFormat->nChannels, desc->lpwfxFormat->wBitsPerSample};
@@ -123,9 +136,28 @@ static void check_fallback(char *original)
     SoundEffect *track = LoadSoundEffect(original); CHECK(track != NULL);
     if (track) {
         CHECK(track->pWaveFormat->nSamplesPerSec == 11025 && track->pWaveFormat->wBitsPerSample == 8);
-        CHECK(track->dwUnused18 == 0); free_track(track);
+        CHECK(track->pSoundBuffer && track->dwUnused18 == 0); free_track(track);
     }
     CHECK(live_buffers == 0 && errors == 0);
+}
+
+static void check_original_failures(char *original)
+{
+    BYTE samples[32] = {0};
+    WAVEFORMATEX format = {WAVE_FORMAT_PCM, 1, 11025, 11025, 1, 8, 0};
+    SoundEffect effect = {.pSampleData = samples, .dwSampleBytes = sizeof(samples), .pWaveFormat = &format};
+    for (int stage = FAIL_CREATE; stage <= FAIL_PAN; ++stage) {
+        fail_buffer = stage;
+        CHECK(InitializeSoundBuffer(&effect) != 0);
+        CHECK(!fail_buffer && !effect.pSoundBuffer && !live_buffers);
+
+        fail_buffer = stage;
+        SoundEffect *track = LoadSoundEffect(original);
+        CHECK(!track && !fail_buffer && errors == 1 && !live_buffers);
+        free_track(track);
+        errors = 0;
+    }
+    check_fallback(original);
 }
 
 int main(int argc, char **argv)
@@ -148,7 +180,7 @@ int main(int argc, char **argv)
     CHECK(rr95_hq_effects_startup(settings, root));
     CHECK(!rr95_hq_effects_available() && !rr95_hq_effects_enabled());
     CHECK(!rr95_hq_effects_select(true));
-    check_fallback(original);
+    check_original_failures(original);
 #if defined(_WIN64)
     for (unsigned i = 0; i < SOUND_EFFECT_SLOTS; i += SOUND_EFFECT_SLOTS - 1) {
         SoundEffect *track = g_SoundEffectTable.apTracks[i] = LoadSoundEffect(original);
@@ -195,7 +227,11 @@ int main(int argc, char **argv)
     }
     CHECK(rr95_hq_effects_frequency(NULL, 11025) == 11025);
     CHECK(rr95_hq_effects_select(true));
-    for (int failure = 1; failure <= 4; ++failure) { fail_buffer = failure; check_fallback(original); CHECK(fail_buffer == 0); }
+    for (int stage = FAIL_CREATE; stage <= FAIL_PAN; ++stage) {
+        fail_buffer = stage;
+        check_fallback(original);
+        CHECK(!fail_buffer);
+    }
     size_t count = make_wave(wave, 44100, 1, 16, true);
     for (int bad = 0; bad < 11; ++bad) {
         BYTE corrupt[512]; memcpy(corrupt, wave, count); size_t length = count;
