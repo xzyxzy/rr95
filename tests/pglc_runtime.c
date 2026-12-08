@@ -114,12 +114,22 @@ static struct PglcResource *art[4];
 static DWORD non_sprite = 0x414e494d;
 static unsigned random_calls, fallback_calls, fallback_index;
 static int random_value;
-int GetRandomInt(void) { ++random_calls; return random_value; }
+static uint64_t art_epoch = 1;
+static int building_resident;
+struct RenderBucket g_RenderBucketTemplate;
+int g_nFullDetailCutoffSegment, g_nViewWidth = 320, g_anRenderCameraSnapshot[10];
+uint64_t rr95_maf_render_epoch(void) { return art_epoch; }
+int __fastcall ComputeVectorAngle(int x, int y) { (void)x; (void)y; return 0; }
+int __fastcall ProjectHillProfile(struct TileView *view) { (void)view; REQUIRE(0); return 0; }
+void __fastcall BindRoadsideWallShapes(struct TileView *view) { (void)view; REQUIRE(0); }
+static struct PglcResource *replacement_root;
+int GetRandomInt(void) { ++random_calls; return random_value++; }
 void *__fastcall GetRootFamilyEntry(DWORD i)
 {
     ++fallback_calls;
     fallback_index = i;
-    return !i ? art[0] : NULL;
+    if (i) return NULL;
+    return replacement_root ? replacement_root : art[0];
 }
 void *rr95_draw_art(const struct RoadTile *tile, unsigned sprite, unsigned table, int group, int leaf)
 {
@@ -128,7 +138,8 @@ void *rr95_draw_art(const struct RoadTile *tile, unsigned sprite, unsigned table
 #if defined(_WIN64)
         if (sprite == 2) return &non_sprite;
 #endif
-        return !sprite ? art[0] : NULL;
+        if (!sprite) return art[0];
+        return sprite == 1 && building_resident ? art[1] : NULL;
     }
     REQUIRE(table == BANK_TABLE_EVENT_ART && (unsigned)group < 2 && (unsigned)leaf < ARCH_SHAPE_COLUMNS);
     if (!group) return art[0];
@@ -262,6 +273,52 @@ static void selection(BYTE *wire)
     REQUIRE(tile.aptProfile[0].y == 1204 && tile.aptProfile[2].y == 1);
     BindTunnelArchShapes(&view);
     REQUIRE(bucket.apArchShape[3] == art[1] && bucket.apArchShape[4] == art[0] && bucket.apArchShape[5] == art[0]);
+}
+
+static void project_building(struct TileView *view)
+{
+    struct RenderContext context = {.nDepth = 256};
+    SetupTileView(view->pTile, view, &context);
+}
+
+static void check_building_cache(void)
+{
+    struct RoadTile tile = {.abSideSprite = {1, 1}};
+    struct RenderBucket bucket = {0};
+    struct RenderSlot slot = {.nTile = 27};
+    struct TileView view = {.pTile = &tile, .pBucket = &bucket, .pOwner = &slot};
+    random_value = 0;
+    random_calls = fallback_calls = 0;
+    project_building(&view);
+    REQUIRE(random_calls == 2 && fallback_calls == 2 && fallback_index == 1);
+    REQUIRE(bucket.apRowShape[0] == art[0] && !bucket.apRowShape[1]);
+    project_building(&view);
+    REQUIRE(random_calls == 2 && fallback_calls == 2);
+
+    ++art_epoch;
+    replacement_root = art[2];
+    project_building(&view);
+#if defined(_WIN64)
+    REQUIRE(random_calls == 2 && fallback_calls == 4 && fallback_index == 1);
+    REQUIRE(bucket.apRowShape[0] == art[2] && !bucket.apRowShape[1]);
+    building_resident = 1;
+    ++art_epoch;
+    project_building(&view);
+    REQUIRE(random_calls == 2 && fallback_calls == 4);
+    REQUIRE(bucket.apRowShape[0] == art[1] && bucket.apRowShape[1] == art[1]);
+    building_resident = 0;
+    ++art_epoch;
+    project_building(&view);
+    REQUIRE(random_calls == 2 && fallback_calls == 6 && fallback_index == 1);
+    REQUIRE(bucket.apRowShape[0] == art[2] && !bucket.apRowShape[1]);
+#else
+    REQUIRE(random_calls == 2 && fallback_calls == 2 && bucket.apRowShape[0] == art[0]);
+#endif
+    ++slot.nTile;
+    project_building(&view);
+    REQUIRE(random_calls == 4 && fallback_index == 3);
+    REQUIRE(!bucket.apRowShape[0] && !bucket.apRowShape[1]);
+    replacement_root = NULL;
 }
 
 static void render(void)
@@ -412,6 +469,7 @@ int main(void)
     }
 #endif
     selection(wire);
+    check_building_cache();
     render();
     sprite_sheet();
 #if defined(_WIN64)

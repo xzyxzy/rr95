@@ -252,7 +252,7 @@
   ],
   "src/game/RENDERREC.H": [
     {"old": "struct RenderNode {\n    DWORD dwFlags;", "new": "struct RenderNode {\n    DWORD dwFlags; DWORD dwPaletteCount;", "count": 1},
-    {"old": "int nKey;", "new": "int nKey; ULONGLONG qwArtEpoch;", "count": 1},
+    {"old": "int nKey;", "new": "int nKey; BYTE abRootFallback[2]; ULONGLONG qwArtEpoch;", "count": 1},
     {"old": "DWORD dwPlut;", "new": "WORD *pPalette;", "count": 1},
     {"old": "DWORD dwFrameOrResource;", "new": "DWORD dwFrameIndex;", "count": 1},
     {"old": "struct QuadQueueNode queue;", "new": "struct PglcResource *pResource; struct QuadQueueNode queue;", "count": 1}
@@ -419,8 +419,9 @@
     ]
   },
   "src/game/ROADSIDESPRITE.C": {
-    "headers": ["pglc_native.h"],
+    "headers": ["pglc_native.h", "render_bucket_native.h"],
     "edits": [
+      {"old": "GetRootFamilyEntry(GetRandomInt() & 3)", "new": "GetRootFamilyEntry(rr95_roadside_root_index(&pView->pBucket->abRootFallback[nSide]))", "count": 1},
       {"old": "FixupPackedImagePointers(DWORD *pData)\n{", "new": "FixupPackedImagePointers(DWORD *pData)\n{ return;", "count": 1},
       {"old": "ParseDataChunks(DWORD *pChunk, DWORD *pPaletteOut)\n{\n    DWORD *pData = 0;", "new": "ParseDataChunks(DWORD *pChunk, DWORD *pPaletteOut)\n{ (void)pChunk; if (pPaletteOut) *pPaletteOut = 0; return 0;\n#if 0", "count": 1},
       {"old": "    return pRecord;\n}", "new": "#endif\n}", "count": 1},
@@ -1500,7 +1501,7 @@
     ]
   },
   "src/game/LEVELRENDER.C": {
-    "headers": ["maf_runtime_native.h"],
+    "headers": ["maf_runtime_native.h", "render_bucket_native.h"],
     "edits": [
     {"old": "BYTE abUnk00[0x44];", "new": "BYTE abUnk00[0x58];", "count": 1},
     {"old": "BYTE abUnk58[0x84];", "new": "BYTE abUnk70[0xb8];", "count": 1},
@@ -1512,8 +1513,7 @@
     },
     {"old": "UpdateLevelRender();", "new": "rr95_maf_render_begin(); UpdateLevelRender();", "count": 1},
     {"old": "FlushRenderPool();", "new": "FlushRenderPool(); rr95_maf_render_end();", "count": 1},
-    {"old": "if (pView->pOwner->nTile != pView->pBucket->nKey && pView->pBucket->nKey >= 0) {", "new": "ULONGLONG artEpoch = rr95_maf_render_epoch(); if (pView->pBucket->qwArtEpoch != artEpoch || (pView->pOwner->nTile != pView->pBucket->nKey && pView->pBucket->nKey >= 0)) {", "count": 1},
-    {"old": "pView->pBucket->nKey = pView->pOwner->nTile;", "new": "pView->pBucket->nKey = pView->pOwner->nTile; pView->pBucket->qwArtEpoch = artEpoch;", "count": 1}
+    {"old": "if (pView->pOwner->nTile != pView->pBucket->nKey && pView->pBucket->nKey >= 0) {\n        memcpy(pView->pBucket, &g_RenderBucketTemplate, sizeof(struct RenderBucket));\n        pView->pBucket->nKey = pView->pOwner->nTile;", "new": "if (rr95_rebind_art_bucket(pView->pBucket, &g_RenderBucketTemplate,\n                               pView->pOwner->nTile, rr95_maf_render_epoch())) {\n", "count": 1}
     ]
   },
   "src/game/AISTATE.C": [

@@ -5,6 +5,7 @@
 #include "ANIMREC.H"
 #include "RECORDS.H"
 #include "RENDERVIEW.H"
+#include "texture_span_bounds.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -22,7 +23,7 @@
 #define REQUIRE(x) do { if (!(x)) { fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #x); exit(1); } } while (0)
 
 DWORD g_adwReciprocalTable[1024], g_nResourceOpenError, g_aFamilyHeaderScratch[4];
-BYTE g_abFloorLog2[257];
+BYTE g_abFloorLog2[257], *g_pTextureLineSource, *g_pTexelSpanDest;
 int g_nArchivePageTouch;
 BYTE g_bHiResCars = 1, g_bPreferVxdAllocation;
 char g_abRaceSelection[2];
@@ -259,6 +260,42 @@ static void check_padded_mips(void)
     free(frame);
 }
 
+static void check_mip_spans(void)
+{
+    enum { MIP = 0x1c, MEDIUM = 56, SMALL = MEDIUM + 8, LARGE = SMALL + 2 };
+    BYTE wire[MIP + LARGE + 32] = {0};
+    anim_put(wire, 0, DYNAMIC_FRAME_MAGIC);
+    anim_put(wire, 8, 0x00030007);
+    anim_put(wire, MIP + 4, 8); anim_put(wire, MIP + 8, 4); anim_put(wire, MIP + 12, 3);
+    anim_put(wire, MIP + 28, LARGE); anim_put(wire, MIP + 40, MEDIUM); anim_put(wire, MIP + 52, SMALL);
+    struct DynamicFrame *frame = rr95_decode_dynamic_frame(wire, sizeof(wire));
+    REQUIRE(frame && rr95_texture_level(frame, 0) == wire + MIP + LARGE);
+    REQUIRE(rr95_texture_level(frame, 1) == wire + MIP + MEDIUM && rr95_texture_level(frame, 2) == wire + MIP + SMALL);
+    free(frame);
+
+    anim_put(wire, MIP + 52, MEDIUM); /* Two levels share one adequately backed pixel address. */
+    frame = rr95_decode_dynamic_frame(wire, sizeof(wire));
+    REQUIRE(frame && rr95_texture_level(frame, 1) == rr95_texture_level(frame, 2));
+    free(frame);
+    anim_put(wire, MIP + 52, SMALL - 1); /* The middle level is short, not the enclosing payload. */
+    REQUIRE(!rr95_decode_dynamic_frame(wire, sizeof(wire)) && !rr95_decode_animation_frame(wire, sizeof(wire)));
+    pglc_test_put16(wire, 8, 9);
+    REQUIRE(!rr95_decode_animation_frame(wire, sizeof(wire)));
+
+    /* At width five the nominal right edge shifts to column two at level one.
+     * A two-byte level cannot back that inclusive coordinate. */
+    anim_put(wire, MIP + 4, 5); anim_put(wire, MIP + 8, 2); anim_put(wire, MIP + 12, 2);
+    anim_put(wire, MIP + 28, MEDIUM + 2); anim_put(wire, MIP + 40, MEDIUM);
+    anim_put(wire, 8, 0x00010004);
+    REQUIRE(!rr95_decode_animation_frame(wire, sizeof(wire)));
+    pglc_test_put16(wire, 8, 6); /* Clipping to four still cannot fit this level. */
+    REQUIRE(!rr95_decode_animation_frame(wire, sizeof(wire)));
+    anim_put(wire, MIP + 28, MEDIUM + 3);
+    frame = rr95_decode_animation_frame(wire, sizeof(wire));
+    REQUIRE(frame && frame->nRight == 4);
+    free(frame);
+}
+
 static void check_streamed(void)
 {
     enum { SHAPE = 32, CANS = SHAPE + ANIM_TEST_RRAN_BYTES, BYTES = 4096 };
@@ -326,31 +363,46 @@ static void check_city_frame(const char *path)
     const struct DynamicFrame *frame = (const struct DynamicFrame *)car->pSource;
     REQUIRE(frame->dwMagic == DYNAMIC_FRAME_MAGIC && frame->nWidth == 64 && frame->nHeight == 42);
     REQUIRE(frame->nLeft == 0 && frame->nTop == 0 && frame->nRight == 65 && frame->nBottom == 41);
-    REQUIRE(frame->nFrameCount == 6);
-    printf("CITY.CAR ANIM 2 frame 9: (%d, %d, %d, %d); mip sample hashes:",
-           frame->nLeft, frame->nTop, frame->nRight, frame->nBottom);
+    static const uint32_t stored[] = {0x0eb847a1, 0xb06ef14b, 0x56f9fabe, 0xa5d25d9c, 0xacc7d7c3, 0xd6bd8707};
+    static const uint32_t rendered[] = {0x07f8d7d8, 0x7797b307, 0xf1cf2ac6, 0xe8d2fcee, 0xb9bba746, 0x535c73e3};
+    static const TextureSpanFn spans[9] = {
+        BlitTransparentTextureSpanPitch1, BlitTransparentTextureSpanPitch2, BlitTransparentTextureSpanPitch4,
+        BlitTransparentTextureSpanPitch8, BlitTransparentTextureSpanPitch16, BlitTransparentTextureSpanPitch32,
+        BlitTransparentTextureSpanPitch64, BlitTransparentTextureSpanPitch128, BlitTransparentTextureSpanPitch256
+    };
+    REQUIRE(frame->nFrameCount == 6 && (frame->dwFlags & TEXTURE_ZERO_TRANSPARENT));
     for (int i = 0; i < frame->nFrameCount; ++i) {
 #if defined(_WIN64)
-        const BYTE *pixels = rr95_texture_level(frame, i);
+        BYTE *pixels = rr95_texture_level(frame, i);
 #else
         const struct MipImage *mip = (const struct MipImage *)&frame->dwMipBase;
-        const BYTE *pixels = mip->aFrames[i].pPixels;
+        BYTE *pixels = mip->aFrames[i].pPixels;
 #endif
-        int pitch = frame->nWidth >> i;
-        uint32_t hash = 2166136261u;
-        REQUIRE(pixels);
-        for (int y = frame->nTop >> i; y <= frame->nBottom >> i; ++y)
-            for (int x = frame->nLeft >> i; x <= frame->nRight >> i; ++x)
-                hash = (hash ^ pixels[y * pitch + x]) * 16777619u;
-        printf(" %08lx", (unsigned long)hash);
+        int pitch = frame->nWidth >> i, width = (frame->nRight >> i) + 1;
+        uint32_t raw = 2166136261u, drawn = 2166136261u;
+        TextureSpanFn draw = rr95_mip_span(spans, frame->nWidth, frame->nHeight, i);
+        REQUIRE(pixels && draw);
+        g_pTextureLineSource = pixels;
+        for (int y = 0; y <= frame->nBottom >> i; ++y) {
+            BYTE row[66] = {0};
+            g_pTexelSpanDest = row;
+            draw(width, (DWORD)y << 16, 0, 1u << 16, 0);
+            for (int x = 0; x < width; ++x) {
+                raw = (raw ^ pixels[y * pitch + x]) * 16777619u;
+                drawn = (drawn ^ row[x]) * 16777619u;
+            }
+        }
+        printf("CITY.CAR frame 9 mip %d: stored %08lx, rendered %08lx\n", i, (unsigned long)raw, (unsigned long)drawn);
+        REQUIRE(raw == stored[i] && drawn == rendered[i]);
     }
-    puts("");
+    g_pTexelSpanDest = g_pTextureLineSource = NULL;
     REQUIRE(!FreeAssetCache(archive) && !pool_live);
 }
 
 int main(int argc, char **argv)
 {
     for (unsigned i = 0; i < 1024; ++i) g_adwReciprocalTable[i] = i;
+    for (unsigned i = 2; i <= 256; ++i) g_abFloorLog2[i] = 1 + g_abFloorLog2[i / 2];
     if (argc == 2) {
         check_city_frame(argv[1]);
         return 0;
@@ -363,6 +415,7 @@ int main(int argc, char **argv)
 #if defined(_WIN64)
     check_compact_mip();
     check_padded_mips();
+    check_mip_spans();
     check_streamed();
 #endif
     REQUIRE(!pool_live && DeleteFileA(global_path) && DeleteFileA(traffic_path));

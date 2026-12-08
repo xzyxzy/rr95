@@ -530,6 +530,41 @@ static void check_empty_streams(void)
     REQUIRE(!strip.aChannels[0].event.pRecord && !strip.aChannels[0].hazard.pChunk && !strip.aChannels[0].residency.pChunk);
 }
 
+static void check_hazard_reversal(void)
+{
+    union HazardStore store = {0};
+    struct HazardChunk *chunk = &store.chunk;
+    struct HazardState state;
+    struct RoadTile tile = {0};
+    TileHazardRecord *records = (void *)chunk->adwRecord;
+    chunk->nSize = sizeof(store);
+    chunk->nCount = 3;
+    records[0] = (TileHazardRecord){(2u << 16) | 0x101, 24};
+    records[1] = (TileHazardRecord){(5u << 16) | 0x201, 48};
+    records[2] = (TileHazardRecord){(5u << 16) | 0x301, 72};
+
+    InitHazardState(&state, chunk, 8, 1);
+    AdvanceHazardState(&state, 5 * TILE);
+    for (unsigned pass = 0; pass < 2; ++pass) {
+        PlaceTileHazards(&state, &tile);
+        REQUIRE(state.nIndex == 1 && tile.bHazardCount == 2);
+        REQUIRE(tile.aHazard[0].nLane == 48 && tile.aHazard[1].nLane == 72);
+        AdvanceHazardState(&state, 2 * TILE);
+        AdvanceHazardState(&state, -TILE);
+        PlaceTileHazards(&state, &tile);
+        REQUIRE(state.nIndex == chunk->nCount && !tile.bHazardCount);
+        AdvanceHazardState(&state, -TILE);
+    }
+    AdvanceHazardState(&state, -3 * TILE);
+    PlaceTileHazards(&state, &tile);
+    REQUIRE(state.nIndex == 0 && tile.bHazardCount == 1 && tile.aHazard[0].nLane == 24);
+
+    records[1].dwPacked |= TILE_HAZARD_SPAWN | TILE_HAZARD_DISABLED;
+    InitHazardState(&state, chunk, 6, 0);
+    PlaceTileHazards(&state, &tile);
+    REQUIRE(state.nIndex == 1 && tile.bHazardCount == 1 && tile.aHazard[0].nLane == 72);
+}
+
 static void check_stream_bounds(void)
 {
     BYTE *page = guard_pages(PAGE), *end = page + PAGE;
@@ -573,7 +608,7 @@ static void check_stream_bounds(void)
     REQUIRE(hazard.nIndex == 1);
     AdvanceHazardState(&hazard, -TILE);
     PlaceTileHazards(&hazard, &tile);
-    REQUIRE(hazard.nIndex == 1 && !tile.bHazardCount);
+    REQUIRE(hazard.nIndex == 0 && tile.bHazardCount == 1 && tile.aHazard[0].nLane == 32);
     InitHazardState(&hazard, rh, 1, 0);
     PlaceTileHazards(&hazard, &tile);
     REQUIRE(hazard.nIndex == 0 && tile.bHazardCount == 1 && tile.aHazard[0].nLane == 32);
@@ -602,6 +637,7 @@ int main(void)
     check_preferred_finish_branch();
     check_deep_walk();
     check_empty_streams();
+    check_hazard_reversal();
     check_stream_bounds();
     InitializeTileRendering(make_graph(), 48 * TILE);
     REQUIRE(!fatal_status && g_bTileRenderingReady && allocation_calls == startup_allocations);

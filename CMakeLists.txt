@@ -383,7 +383,8 @@ if(BUILD_TESTING)
     rr95_add_unit_test(rr95_animation_runtime_tests NAME animation_runtime GAME_OBJECTS
         SOURCES tests/animation_runtime.c ${RR95_ANIMATION_RUNTIME_TEST_SOURCES}
             ${RR95_GAME_DIR}/ANIMLOOK.C ${RR95_GAME_DIR}/common/HUDCOMMON.C
-            ${RR95_GAME_DIR}/common/CARANIMCOMMON.C src/compat/archive_native.c)
+            ${RR95_GAME_DIR}/common/CARANIMCOMMON.C src/compat/archive_native.c src/compat/texture_spans.c
+        LIBRARIES rr95_port_core)
     target_link_options(rr95_animation_runtime_tests PRIVATE -Wl,--gc-sections)
     set_source_files_properties(tests/animation_runtime.c PROPERTIES COMPILE_OPTIONS -Werror)
     if(RR95_ARCH STREQUAL "x64")

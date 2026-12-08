@@ -56,6 +56,22 @@ const BYTE *rr95_track_sprite_pair(const struct TileTypeState *state)
     return count ? state->pSpritePairs + pair_offset(state->nPosition, count) : empty;
 }
 
+void __fastcall AdvanceHazardState(struct HazardState *state, int step)
+{
+    const struct HazardChunk *chunk = state->pChunk;
+    int index = state->nIndex;
+    state->nPosition = (int)((DWORD)state->nPosition + (DWORD)step);
+    if (!chunk || chunk->nCount <= 0 || (unsigned)index > (unsigned)chunk->nCount) return;
+
+    const TileHazardRecord *records = (const TileHazardRecord *)chunk->adwRecord;
+    int tile = state->nPosition >> 8;
+    /* Keep the first record at or beyond this tile. Count is a cursor, not a
+     * record: on reversal inspect its predecessor, including any tied boxes. */
+    while (index > 0 && (int)((records[index - 1].dwPacked & TILE_HAZARD_POSITION_MASK) >> 16) >= tile) --index;
+    while (index < chunk->nCount && (int)((records[index].dwPacked & TILE_HAZARD_POSITION_MASK) >> 16) < tile) ++index;
+    state->nIndex = index;
+}
+
 int rr95_track_validate_forks(const struct TileNode *root)
 {
     size_t count, i;

@@ -322,10 +322,13 @@ int main(int argc, char **argv)
         CHECK(rr95_draw_distance_startup(store) && rr95_draw_distance_choice() == mode);
         loads = 0;
         rr95_draw_buckets[0].pSceneryShape = &course;
+#if defined(_WIN64)
+        rr95_draw_buckets[0].abRootFallback[0] = 3;
+#endif
         ResetRenderBuckets();
         CHECK(rr95_draw_tiles == tiles[mode] && loads == (mode == RR_DRAW_NORMAL ? 0 : 2));
 #if defined(__x86_64__)
-        CHECK(far_passes == loads);
+        CHECK(far_passes == loads && !rr95_draw_buckets[0].abRootFallback[0]);
         far_passes = 0;
 #endif
         CHECK(!rr95_draw_buckets[0].pSceneryShape);

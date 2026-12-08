@@ -9,6 +9,7 @@
     "FillBuffer": "external",
     "ReconcileForkProfiles": "external",
     "SearchTrackSegmentTree": "external",
+    "AdvanceHazardState": "external",
     "BlitOpaqueTextureSpanPitch1": "external",
     "BlitOpaqueTextureSpanPitch2": "external",
     "BlitOpaqueTextureSpanPitch4": "external",
@@ -1381,15 +1382,14 @@
     },
     "InitHazardState": {
       "headers": ["track_runtime_native.h"],
-      "edits": [{"old": "pState->pChunk = pChunk;\n    if (pChunk) {", "new": "pState->pChunk = RR95_NONEMPTY_TRACK_CHUNK(pChunk); pState->nIndex = pState->nPosition = 0;\n    if (pState->pChunk) {", "count": 1}]
+      "edits": [
+        {"old": "pState->pChunk = pChunk;\n    if (pChunk) {", "new": "pState->pChunk = RR95_NONEMPTY_TRACK_CHUNK(pChunk); pState->nIndex = pState->nPosition = 0;\n    if (pState->pChunk) {", "count": 1},
+        {"old": "pState->nPosition = (nLength - 1) * 256;", "new": "pState->nPosition = (nLength - 1) * 256; AdvanceHazardState(pState, 0);", "count": 1}
+      ]
     },
     "PlaceTileHazards": {
       "headers": [],
       "edits": [{"old": "while (pRecord && ((pRecord->dwPacked & TILE_HAZARD_POSITION_MASK) >> 16) == (DWORD)nPosition)", "new": "while (nIndex++ < pTable->nCount && ((pRecord->dwPacked & TILE_HAZARD_POSITION_MASK) >> 16) == (DWORD)nPosition)", "count": 1}]
-    },
-    "AdvanceHazardState": {
-      "headers": [],
-      "edits": [{"old": "nIndex = pState->nIndex;\n        pRecord = (TileHazardRecord *)pChunk->adwRecord + nIndex;", "new": "nIndex = pState->nIndex; if (nIndex < 0 || nIndex >= pChunk->nCount) return;\n        pRecord = (TileHazardRecord *)pChunk->adwRecord + nIndex;", "count": 1}]
     },
     "CreateObjectPool": {
       "headers": [],
@@ -1425,7 +1425,7 @@
       "DrawTrafficLight", "ReserveRenderPoolSlot", "LinkRenderNode", "ValidateDataChunk", "SetQuadSourceRect", "SetQuadFullRect"],
     "pglc_runtime": ["FixupGridImagePointers", "FixupMipImagePointers", "DispatchImageFixup",
       "PrepareResourceNode", "SelectSpriteMipLevel", "BindFirstSpriteCell", "SelectSpriteGridCell",
-      "FixupPackedImagePointers", "BindRoadsideSprites", "RebindFirstSpriteCell", "BindTunnelArchShapes",
+      "FixupPackedImagePointers", "SetupTileView", "WorldToScreenCoord", "BindRoadsideSprites", "RebindFirstSpriteCell", "BindTunnelArchShapes",
       "BuildReciprocalDivideTable", "CreateRenderTemplate", "AllocateRenderPool", "ReserveRenderPoolSlot",
       "PushRenderNode", "IsFirstPixelZero", "FlushRenderPool", "MapFlatNodeToQuad", "EmitFlatColorQuad",
       "BuildSceneRenderList", "CopyRenderNodeData", "LinkRenderNode", "SetQuadSourceRect", "SetQuadFullRect",
