@@ -1,4 +1,5 @@
 #include "../src/shim/shim.h"
+#include "../src/features/vsync.h"
 #include "../src/features/achievements_runtime.h"
 #include "../src/app/display_options.h"
 #include "../src/app/display_strings.h"
@@ -57,6 +58,14 @@ bool rr95_hq_music_select(bool value)
     return true;
 }
 bool rr95_skip_intro_enabled(void) { return skip_intro; }
+static bool odometer_remaining;
+bool rr95_odometer_remaining(void) { return odometer_remaining; }
+bool rr95_odometer_select_remaining(bool value)
+{
+    if (fail_feature) { fail_feature = false; return false; }
+    odometer_remaining = value;
+    return true;
+}
 bool rr95_background_game_enabled(void) { return background_game; }
 bool rr95_skip_intro_select(bool value)
 {
@@ -125,8 +134,8 @@ DWORD g_aMixerRows[7][6] = {{0, 0, 0, 0, 100, 0}, {0, 0, 0, 0, 80, 0}, {0, 0, 0,
                             {0, 0, 0, 0, 80, 0}, {0, 0, 0, 0, 80, 0}, {0, 0, 0, 0, 80, 0}};
 DWORD g_dwMusicThreadId;
 UINT g_auMusicMessageIds[10];
-static int menu_music = 100, pedestrians = 80, mix_saves, fail_mix;
-static bool menu_muted, pedestrian_muted;
+static int menu_music = 100, pedestrians = 80, video_level = 80, mix_saves, fail_mix;
+static bool menu_muted, pedestrian_muted, video_muted;
 static HWND mouse_capture;
 HWND g_hMousePressedWindow;
 HWND shim_window_captured(void) { return mouse_capture; }
@@ -139,10 +148,14 @@ void rr95_sharp_text_glyph(void *dc, const RRRect *rect, uint32_t glyph, uint32_
 }
 bool rr95_menu_music_muted(void) { return menu_muted; }
 bool rr95_pedestrian_muted(void) { return pedestrian_muted; }
-void rr95_sound_mix_mute(bool menu, bool voices) { menu_muted = menu; pedestrian_muted = voices; }
+bool rr95_video_muted(void) { return video_muted; }
+void rr95_sound_mix_mute(bool menu, bool voices, bool clips)
+{ menu_muted = menu; pedestrian_muted = voices; video_muted = clips; }
 int rr95_menu_music_volume(void) { return menu_music; }
 int rr95_pedestrian_volume(void) { return pedestrians; }
-void rr95_sound_mix_set(int menu, int voices) { menu_music = menu; pedestrians = voices; }
+int rr95_video_volume(void) { return video_level; }
+void rr95_sound_mix_set(int menu, int voices, int clips)
+{ menu_music = menu; pedestrians = voices; video_level = clips; }
 bool rr95_sound_mix_save(void)
 {
     if (fail_mix) { fail_mix = 0; return false; }
@@ -237,7 +250,7 @@ DRAWTEXTPARAMS g_DialogTextParams = {sizeof(DRAWTEXTPARAMS), 4, 0, 0, 0};
 static RRWindowSettings actual;
 static bool maximized;
 static int help_draws, unfocused_size_draws, window_changes;
-static uint32_t last_help_label;
+static uint32_t last_help_label, last_help_id;
 static bool integer_scaling = true, fail_window, fail_scaling;
 static MenuControl *shown, *editing_control;
 static char *edit_destination;
@@ -277,6 +290,15 @@ bool rr95_sharp_text_select(bool value)
     return true;
 }
 bool rr95_menu_art_select(bool enabled) { menu_art_on = enabled; return true; }
+static bool vsync_on = true, fail_vsync;
+bool rr95_vsync_enabled(void) { return vsync_on; }
+bool rr95_vsync_select(bool value)
+{
+    if (fail_vsync) { fail_vsync = false; return false; }
+    vsync_on = value;
+    return true;
+}
+char *rr95_vsync_text(RRVsyncText text) { static char label[] = "Vsync: %s", help[] = "Wait for the monitor before each frame."; return text ? help : label; }
 static bool rider_available;
 static int rider_runs;
 bool rr95_rider_colors_available(void) { return rider_available; }
@@ -511,7 +533,9 @@ void __fastcall ArrangeDialogControls(int count, MenuControl *controls, int focu
     bool video_choices = (controls[1].dwCtrlId >= 0x72000002u && controls[1].dwCtrlId <= 0x72000005u) ||
         (controls[1].dwCtrlId >= 0x7200000eu && controls[1].dwCtrlId <= 0x72000011u);
     bool scaling = count == 6 && controls[1].dwCtrlId == 0x7000000bu;
-    bool look_choices = controls[1].dwCtrlId == 0x7e000002u || controls[1].dwCtrlId == 0x7e000016u;
+    bool look_choices = controls[1].dwCtrlId == 0x7e000002u || controls[1].dwCtrlId == 0x7e000016u ||
+        controls[1].dwCtrlId == 0x6f000102u;
+    bool own_help = controls[1].dwCtrlId == 0x6f000102u || controls[1].dwCtrlId == 0x79000002u;
     const int x[] = {316, 316, 366, 546, 316, 316};
     const int y[] = {264, 300, 300, 300, 336, 372};
     const int widths[] = {280, 50, 180, 50, 280, 280};
@@ -524,7 +548,7 @@ void __fastcall ArrangeDialogControls(int count, MenuControl *controls, int focu
             if (i > 1) CHECK(controls[i].nY >= controls[i - 1].nY + controls[i - 1].nH + 6);
         }
         CHECK(controls[i].nX + controls[i].nW <= 640 && controls[i].nY + controls[i].nH <= 480);
-        if (i) CHECK(controls[i].dwFlags == (slider && (i == 1 || i == 3) ? 0x10 | CONTROL_NO_FOCUS : 0x10) &&
+        if (i) CHECK(controls[i].dwFlags == (own_help ? 0x1cu : slider && (i == 1 || i == 3) ? 0x10 | CONTROL_NO_FOCUS : 0x10) &&
                      controls[i].dwDrawFlags == 0x4850);
         RenderDialogItem(&controls[i], g_pFocusedDialogItem);
     }
@@ -555,6 +579,7 @@ void __fastcall DrawControlHelpText(MenuControl *control)
 {
     ++help_draws;
     last_help_label = control->dwCtrlId;
+    last_help_id = control->dwHelpId;
     if (control->dwCtrlId == 0x7200000cu) {
         CHECK(shown && control == &shown[shown_count - 1] && *rr95_display_menu_text(control->dwHelpId));
         return;
@@ -1482,6 +1507,42 @@ static void test_sound_mix_mouse(void)
     for (int i = 1; i <= 10; ++i) {
         CHECK(rr95_display_menu_help_format(&shown[i]) == 0x4852 && (shown[i].dwFlags & 8));
     }
+    DWORD level = g_aMixerRows[0][4], muted = g_aMixerRows[0][5];
+    char *mute_word = locale[209];
+    locale[209] = "Sans son";
+    HDC dc = CreateCompatibleDC(NULL);
+    SIZE size = {0};
+    CHECK(dc && GetTextExtentPoint32A(dc, locale[209], (int)strlen(locale[209]), &size));
+    if (dc) DeleteDC(dc);
+    RR95MixColumns columns = rr95_sound_mix_columns(size.cx);
+    CHECK(columns.mute_left < 344);
+    g_aMixerRows[0][5] = 0;
+    rr95_display_menu_mouse(control, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(columns.mute_left + 7, 12));
+    rr95_display_menu_mouse(control, WM_LBUTTONUP, 0, MAKELPARAM(columns.mute_left + 7, 12));
+    CHECK(g_aMixerRows[0][5] == 1);
+    rr95_display_menu_mouse(control, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(columns.track_right, 12));
+    rr95_display_menu_mouse(control, WM_LBUTTONUP, 0, MAKELPARAM(columns.track_right, 12));
+    CHECK(g_aMixerRows[0][4] == 100);
+    locale[209] = mute_word;
+    g_aMixerRows[0][4] = level;
+    g_aMixerRows[0][5] = muted;
+}
+
+static void test_sound_mix_columns(void)
+{
+    RR95MixColumns fits = rr95_sound_mix_columns(40);
+    CHECK(fits.track_right == 296 && fits.value_left == 298 && fits.value_right == 336 && fits.mute_left == 344);
+    RR95MixColumns short_word = rr95_sound_mix_columns(20);
+    CHECK(!memcmp(&short_word, &fits, sizeof fits));
+    RR95MixColumns wide = rr95_sound_mix_columns(50);
+    CHECK(wide.track_right == 286 && wide.value_left == 288 && wide.value_right == 326 && wide.mute_left == 334);
+    rr95_display_locale_loaded(0x407, (void *)(uintptr_t)1);
+    CHECK(!strncmp(rr95_display_menu_text(0x77000000), "Gesamtlautst", 12));
+    CHECK(!strcmp(rr_display_text(RR_TEXT_MIX_MUTE), "Stumm"));
+    rr95_display_locale_loaded(0x40c, (void *)(uintptr_t)1);
+    CHECK(rr95_display_menu_text(0x77000000) == locale[210]);
+    rr95_display_locale_loaded(0x409, (void *)(uintptr_t)1);
+    CHECK(!strcmp(rr95_display_menu_text(0x77000000), "Master Volume"));
 }
 
 static void test_sound_mix(void)
@@ -1493,54 +1554,69 @@ static void test_sound_mix(void)
     rr95_display_locale_loaded(0x409, (void *)(uintptr_t)1);
     CHECK(rr95_sound_mix_open(NULL));
     CHECK(shown_count == 11 && focus_index == 1 && !shown[0].bEnabled && shown[0].nNextScreen == 0);
-    const char *order[] = {"Master Volume", "Menu Music", "Race Music", "Interface Volume", "Player's Engine",
-                           "Other Engines", "Sound Effects", "Pedestrians", "Police Siren", "Done"};
+    const char *order[] = {"Master Volume", "Menu Music", "Race Music", "Videos", "Player's Engine",
+                           "Other Engines", "Police Siren", "Sound Effects", "Pedestrians", "Done"};
     for (int i = 0; i < 10; ++i) CHECK(!strcmp(rr95_display_menu_text(shown[i + 1].dwCtrlId), order[i]));
     CHECK(!strcmp(locale[210], "Master volume") && !strcmp(locale[213], "Sound effects"));
-    CHECK(!strcmp(rr95_display_menu_text(shown[1].dwHelpId), "Left/Right sets the level. Enter mutes or unmutes."));
-    CHECK(!strcmp(rr95_display_menu_text(shown[2].dwHelpId), "Menu songs only. Left/Right sets the level. Enter toggles mute."));
-    CHECK(!strcmp(rr95_display_menu_text(shown[8].dwHelpId), "Pedestrian voices. Left/Right sets the level. Enter toggles mute."));
+    const char *help[] = {"Left/Right sets the level. Enter mutes or unmutes.", "Music in the menus.",
+                          "Music during races.", "Cutscenes, showroom videos and music videos.",
+                          "Your own bike's engine.", "Engines of the other riders, cops and traffic.",
+                          "The siren when a cop chases you.", "Crashes, fights, skids, horns and other race sounds.",
+                          "Shouts and comments from people on the street."};
+    uint32_t help_ids[9];
+    for (int i = 0; i < 9; ++i) {
+        help_ids[i] = shown[i + 1].dwHelpId;
+        CHECK(!strcmp(rr95_display_menu_text(help_ids[i]), help[i]));
+    }
     for (int i = 1; i <= 10; ++i) {
         CHECK(shown[i].abNav[3] == (i == 10 ? 1 : i + 1) && shown[i].abNav[2] == (i == 1 ? 10 : i - 1));
-        if (i > 1) CHECK(shown[i].nY == shown[i - 1].nY + 25);
+        if (i > 1) CHECK(shown[i - 1].nH == 25 && shown[i].nY == shown[i - 1].nY + 25);
         CHECK(shown[i].nY >= 222 && (shown[i].dwFlags & 4));
     }
-    CHECK(shown[10].nY + shown[10].nH <= 480);
+    CHECK(shown[1].nY == 222 && shown[10].nH == 28 && shown[10].nY + shown[10].nH == 475);
     CHECK(rr95_display_menu_key(&shown[1], WM_KEYDOWN, VK_LEFT) && g_aMixerRows[0][4] == 99);
     CHECK(rr95_display_menu_key(&shown[1], WM_KEYDOWN, VK_RIGHT) && g_aMixerRows[0][4] == 100);
     CHECK(rr95_display_menu_key(&shown[1], WM_KEYDOWN, VK_RIGHT) && g_aMixerRows[0][4] == 100);
     CHECK(rr95_display_menu_key(&shown[2], WM_KEYDOWN, VK_LEFT) && menu_music == 99 && pedestrians == 80);
     CHECK(rr95_display_menu_key(&shown[3], WM_KEYDOWN, VK_NUMPAD4) && g_aMixerRows[4][4] == 79);
-    CHECK(rr95_display_menu_key(&shown[8], WM_KEYDOWN, VK_RIGHT) && pedestrians == 81 && menu_music == 99);
-    for (int i = 0; i < 110; ++i) rr95_display_menu_key(&shown[9], WM_KEYDOWN, VK_LEFT);
+    CHECK(rr95_display_menu_key(&shown[4], WM_KEYDOWN, VK_LEFT) && video_level == 79 && menu_music == 99 &&
+          pedestrians == 80 && g_aMixerRows[4][4] == 79);
+    CHECK(rr95_display_menu_key(&shown[9], WM_KEYDOWN, VK_RIGHT) && pedestrians == 81 && menu_music == 99 &&
+          video_level == 79);
+    for (int i = 0; i < 110; ++i) rr95_display_menu_key(&shown[7], WM_KEYDOWN, VK_LEFT);
     CHECK(g_aMixerRows[6][4] == 0);
+    for (int i = 0; i < 30; ++i) rr95_display_menu_key(&shown[4], WM_KEYDOWN, VK_RIGHT);
+    CHECK(video_level == 100 && pedestrians == 81 && menu_music == 99);
     CHECK(!rr95_display_menu_key(&shown[1], WM_KEYDOWN, VK_UP) && !rr95_display_menu_key(&shown[1], WM_KEYUP, VK_LEFT));
     CHECK(!rr95_display_menu_key(&shown[10], WM_KEYDOWN, VK_LEFT));
     click(&shown[3]); CHECK(shown && g_aMixerRows[4][5] == 1);
     click(&shown[3]); CHECK(shown && g_aMixerRows[4][5] == 0);
     click(&shown[2]); CHECK(shown && menu_music == 99 && menu_muted);
-    click(&shown[8]); CHECK(shown && pedestrians == 81 && pedestrian_muted);
-    click(&shown[7]); CHECK(shown && g_aMixerRows[3][5] == 1);
+    click(&shown[4]); CHECK(shown && video_level == 100 && video_muted && menu_muted && !pedestrian_muted);
+    click(&shown[9]); CHECK(shown && pedestrians == 81 && pedestrian_muted && video_muted);
+    click(&shown[8]); CHECK(shown && g_aMixerRows[3][5] == 1);
     test_sound_mix_mouse();
     int saves = mix_saves;
     click(&shown[0]);
     CHECK(!shown && mix_saves == saves && g_aMixerRows[0][4] == 100 && g_aMixerRows[4][4] == 80);
     CHECK(g_aMixerRows[6][4] == 80 && g_aMixerRows[3][5] == 0 && menu_music == 100 && pedestrians == 80);
-    CHECK(!menu_muted && !pedestrian_muted && !mouse_capture);
+    CHECK(!menu_muted && !pedestrian_muted && !mouse_capture && video_level == 80 && !video_muted);
     CHECK(rr95_sound_mix_open(NULL));
     rr95_display_menu_key(&shown[2], WM_KEYDOWN, VK_LEFT);
+    rr95_display_menu_key(&shown[4], WM_KEYDOWN, VK_LEFT);
     click(&shown[5]);
-    click(&shown[2]); click(&shown[8]);
+    click(&shown[2]); click(&shown[4]); click(&shown[9]);
     fail_mix = 1;
     click(&shown[10]);
     CHECK(shown && mix_saves == saves);
     CHECK(!strcmp(rr95_display_menu_text(shown[10].dwHelpId), rr_display_text(RR_TEXT_MIX_ERROR)));
     click(&shown[10]);
     CHECK(!shown && mix_saves == saves + 1 && menu_music == 99 && g_aMixerRows[2][5] == 1);
-    CHECK(menu_muted && pedestrian_muted);
-    menu_muted = pedestrian_muted = false;
+    CHECK(menu_muted && pedestrian_muted && video_muted && video_level == 79);
+    menu_muted = pedestrian_muted = video_muted = false;
     g_aMixerRows[2][5] = 0;
     menu_music = 100;
+    video_level = 80;
     const uint32_t languages[] = {0x407, 0x40c, 0x410, 0x40a, 0x40b, 0x409};
     for (unsigned i = 0; i < 6; ++i) {
         rr95_display_locale_loaded(languages[i], (void *)(uintptr_t)1);
@@ -1548,6 +1624,9 @@ static void test_sound_mix(void)
             CHECK(*rr_display_text((RRDisplayText)text));
             CHECK(strlen(rr_display_text((RRDisplayText)text)) <= 80);
         }
+        for (int a = 0; a < 9; ++a)
+            for (int b = a + 1; b < 9; ++b)
+                CHECK(strcmp(rr95_display_menu_text(help_ids[a]), rr95_display_menu_text(help_ids[b])));
     }
 }
 
@@ -1614,7 +1693,8 @@ static void test_frame_limit_popup(void)
     for (unsigned i = 0; i < 3; ++i) {
         frame_choice = rates[i];
         click(&controls[parent]);
-        CHECK(shown_count == 4 && focus_index == (int)i + 1 && !shown[0].bEnabled);
+        CHECK(shown_count == 5 && focus_index == (int)i + 1 && !shown[0].bEnabled);
+        CHECK(shown[4].dwCtrlId == 0x7c000100u && shown[4].nY + shown[4].nH <= 480);
         for (int row = 1; row <= 3; ++row) {
             CHECK(shown[row].nNextScreen == (int)rates[row - 1] && shown[row].bEnabled);
             CHECK(shown[row].nY + shown[row].nH <= 480);
@@ -1623,7 +1703,7 @@ static void test_frame_limit_popup(void)
             snprintf(label, sizeof label, "%u FPS", (unsigned)rates[row - 1]);
             CHECK(!strcmp(rr95_display_menu_text(shown[row].dwCtrlId), label));
             CHECK(!rr95_display_menu_pad_blocked(&shown[row]));
-            CHECK(shown[row].abNav[3] >= 1 && shown[row].abNav[3] <= 3);
+            CHECK(shown[row].abNav[3] == row + 1);
         }
         click(&shown[0]);
         CHECK(!shown && frame_choice == rates[i]);
@@ -1655,7 +1735,8 @@ static void test_label_capitalization(void)
         {RR_TEXT_3DO_MUSIC, "3DO Music"}, {RR_TEXT_SKIP_INTRO, "Skip Intro And Credits"},
         {RR_TEXT_BACKGROUND_GAME, "Game In Background"}, {RR_TEXT_MORE_OPTIONS, "More Options"},
         {RR_TEXT_PREVIOUS_OPTIONS, "Previous Options"}, {RR_TEXT_MIX_RACE_MUSIC, "Race Music"},
-        {RR_TEXT_MIX_MENU_MUSIC, "Menu Music"}, {RR_TEXT_HQ_ORIGINAL, "Original PC Quality"},
+        {RR_TEXT_MIX_MENU_MUSIC, "Menu Music"}, {RR_TEXT_MIX_VIDEOS, "Videos"},
+        {RR_TEXT_HQ_ORIGINAL, "Original PC Quality"},
         {RR_TEXT_HQ_HIGH, "High Quality"}, {RR_TEXT_HIGH_RES_FONT, "High Resolution Font: %s"},
         {RR_TEXT_FRAME_LIMIT, "FPS Limit"}
     };
@@ -1868,8 +1949,8 @@ static void test_options_categories(const char *font_directory)
         RR95_OPTIONS_DONE};
     static const uint32_t audio[] = {0x74000000u, RR95_CD_LABEL_PLAYER, 0x78000000u, 0x7c000000u, 0x7b000000u, 0x7b000010u,
         0x81000000u, RR95_OPTIONS_DONE};
-    static const uint32_t gameplay[] = {0x76000000u, 0x76000002u, 0x73000000u, 0x7e00000cu, 0x73000100u, 0x6f000000u,
-        0x6e000000u, 0x6d000000u, 0x7f000000u, 0x75000004u,
+    static const uint32_t gameplay[] = {0x76000000u, 0x76000002u, 0x73000000u, 0x7e00000cu, 0x73000100u, 0x6f000100u,
+        0x6d000000u, 0x7f000000u, 0x7f000100u, 0x75000004u,
         RR95_OPTIONS_DONE};
     static const uint32_t videos[] = {0x7200000au, 0x7200000bu, 0x75000002u, RR95_OPTIONS_DONE};
     const uint32_t *const pages[] = {display, audio, gameplay, videos};
@@ -2132,6 +2213,34 @@ static void test_options_categories(const char *font_directory)
     CHECK(!shown && !integer_scaling && widescreen_on && menu_art_on && sharp_on);
     click(find_row(0x79000000u)); click(&shown[1]);
     CHECK(!shown && frame_choice == 30);
+    click(find_row(0x79000000u));
+    CHECK(shown && shown_count == 5 && shown[4].dwCtrlId == 0x7c000100u);
+    CHECK(!strcmp(rr95_display_menu_text(0x7c000100u), "Vsync: On"));
+    fail_vsync = true;
+    click(&shown[4]); CHECK(shown && vsync_on);
+    CHECK(strstr(rr95_display_menu_text(shown[4].dwHelpId), "Could not save"));
+    click(&shown[4]); CHECK(shown && !vsync_on && frame_choice == 30);
+    CHECK(!strcmp(rr95_display_menu_text(0x7c000100u), "Vsync: Off"));
+    click(&shown[4]); CHECK(shown && vsync_on);
+    click(&shown[0]); CHECK(!shown && vsync_on && frame_choice == 30);
+    click(find_row(0x79000000u));
+    for (int row = 1; row <= 4; ++row)
+        CHECK((shown[row].dwFlags & 0xc) == 0xc && rr95_display_menu_help_format(&shown[row]) == 0x4852);
+    for (int row = 1; row <= 3; ++row)
+        CHECK(!strcmp(rr95_display_menu_text(shown[row].dwHelpId),
+                      rr_display_text((RRDisplayText)(RR_TEXT_FRAME_30_HELP + row - 1))));
+    CHECK(!strcmp(rr95_display_menu_text(shown[4].dwHelpId), "Wait for the monitor before each frame."));
+    MenuControl *previous_focus = g_pFocusedDialogItem;
+    g_pFocusedDialogItem = &shown[4];
+    click(&shown[4]);
+    CHECK(shown && !vsync_on && last_help_label == 0x79000000u);
+    CHECK(!strcmp(rr95_display_menu_text(last_help_id), "Wait for the monitor before each frame."));
+    g_pFocusedDialogItem = &shown[2];
+    click(&shown[4]);
+    CHECK(shown && vsync_on && last_help_label == 0x79000000u);
+    CHECK(!strcmp(rr95_display_menu_text(last_help_id), rr_display_text(RR_TEXT_FRAME_60_HELP)));
+    g_pFocusedDialogItem = previous_focus;
+    click(&shown[0]); CHECK(!shown && vsync_on && frame_choice == 30);
     sky_style = RR_SKY_FLAT;
     sky_saturn_ready = true;
     clouds_setting = RR_CLOUDS_MOVING;
@@ -2389,66 +2498,50 @@ static void test_options_categories(const char *font_directory)
     CHECK(shown && bike_shadows == RR_BIKE_SHADOWS_SOLID && strstr(rr95_display_menu_text(0x7e00000du), "Could not save"));
     click(&shown[2]);
     CHECK(!shown && bike_shadows == RR_BIKE_SHADOWS_3DO);
-    MenuControl *cops = find_row(0x6f000000u);
-    CHECK(cops && !strcmp(rr95_display_menu_text(cops->dwCtrlId), "Cop Frequency"));
-    const RRCopFrequency picked[] = {RR_COP_FREQUENCY_OFF, RR_COP_FREQUENCY_NORMAL, RR_COP_FREQUENCY_MORE,
-                                     RR_COP_FREQUENCY_LOTS};
-    const int focus_rows[] = {2, 3, 4, 1};
-    for (int pick = 4; cops && pick >= 1; --pick) {
-        click(cops);
-        CHECK(shown_count == 5 && focus_index == focus_rows[cop_choice] && !shown[0].bEnabled);
-        CHECK(!strcmp(rr95_display_menu_text(shown[1].dwCtrlId), "Off"));
-        CHECK(!strcmp(rr95_display_menu_text(shown[2].dwCtrlId), "Normal"));
-        CHECK(!strcmp(rr95_display_menu_text(shown[3].dwCtrlId), "More"));
-        CHECK(!strcmp(rr95_display_menu_text(shown[4].dwCtrlId), "Lots"));
-        click(&shown[pick]);
-        CHECK(!shown && cop_choice == picked[pick - 1]);
-    }
+    MenuControl *cops = find_row(0x6f000100u);
+    CHECK(cops && !strcmp(rr95_display_menu_text(cops->dwCtrlId), "Cops"));
     if (cops) {
+        cop_choice = RR_COP_FREQUENCY_NORMAL;
+        cop_aggression_choice = RR_COP_AGGRESSION_NORMAL;
         click(cops);
+        CHECK(shown_count == 4 && focus_index == 1 && !shown[0].bEnabled);
+        CHECK(!strcmp(rr95_display_menu_text(shown[1].dwCtrlId), "Cop Frequency: Normal"));
+        CHECK(!strcmp(rr95_display_menu_text(shown[2].dwCtrlId), "Cop Aggression: Normal"));
+        CHECK(!strcmp(rr95_display_menu_text(shown[3].dwCtrlId), "Done"));
+        for (int row = 1; row < 4; ++row)
+            CHECK(rr95_display_menu_help_format(&shown[row]) == 0x4852);
+        MenuControl *previous_focus = g_pFocusedDialogItem;
+        g_pFocusedDialogItem = &shown[2];
         click(&shown[2]);
-        CHECK(!shown && cop_choice == RR_COP_FREQUENCY_NORMAL);
-    }
-    if (cops) {
-        click(cops);
+        CHECK(!strcmp(rr95_display_menu_text(last_help_id), "How hard cops chase and fight you."));
+        click(&shown[2]); click(&shown[2]);
+        g_pFocusedDialogItem = &shown[1];
+        click(&shown[1]); click(&shown[1]); click(&shown[1]); click(&shown[1]);
+        CHECK(!strcmp(rr95_display_menu_text(last_help_id), "How often a cop comes after you."));
+        g_pFocusedDialogItem = previous_focus;
+        CHECK(cop_choice == RR_COP_FREQUENCY_NORMAL && cop_aggression_choice == RR_COP_AGGRESSION_NORMAL);
+        click(&shown[1]); CHECK(shown && cop_choice == RR_COP_FREQUENCY_MORE);
+        click(&shown[1]); CHECK(shown && cop_choice == RR_COP_FREQUENCY_LOTS);
+        click(&shown[1]); CHECK(shown && cop_choice == RR_COP_FREQUENCY_OFF);
+        CHECK(!strcmp(rr95_display_menu_text(shown[1].dwCtrlId), "Cop Frequency: Off"));
+        click(&shown[1]); CHECK(shown && cop_choice == RR_COP_FREQUENCY_NORMAL);
         fail_cops = true;
-        click(&shown[3]);
-        CHECK(shown && cop_choice == RR_COP_FREQUENCY_NORMAL);
-        CHECK(!strcmp(rr95_display_menu_text(cops->dwHelpId), "Could not save this choice."));
-        click(&shown[0]);
-        CHECK(!shown && cop_choice == RR_COP_FREQUENCY_NORMAL);
-        CHECK(!strcmp(rr95_display_menu_text(cops->dwHelpId), "How often a cop comes after you."));
+        click(&shown[1]); CHECK(shown && cop_choice == RR_COP_FREQUENCY_NORMAL);
+        CHECK(!strcmp(rr95_display_menu_text(shown[1].dwHelpId), "Could not save this choice."));
+        click(&shown[2]); CHECK(shown && cop_aggression_choice == RR_COP_AGGRESSION_MEAN);
+        CHECK(!strcmp(rr95_display_menu_text(shown[2].dwCtrlId), "Cop Aggression: Mean"));
+        click(&shown[2]); CHECK(shown && cop_aggression_choice == RR_COP_AGGRESSION_CALM);
+        fail_cop_aggression = true;
+        click(&shown[2]); CHECK(shown && cop_aggression_choice == RR_COP_AGGRESSION_CALM);
+        click(&shown[2]); CHECK(shown && cop_aggression_choice == RR_COP_AGGRESSION_NORMAL);
+        click(&shown[3]); CHECK(!shown && cop_choice == RR_COP_FREQUENCY_NORMAL);
+        CHECK(!strcmp(rr95_display_menu_text(cops->dwHelpId), "How often cops show up and how hard they chase you."));
     }
     CHECK(find_row(0x73000100u) == find_row(0x7e00000cu) + 1);
     CHECK(!strcmp(rr95_display_menu_text(find_row(0x73000100u)->dwCtrlId), "Custom Rider: On"));
     CHECK(!strcmp(rr95_display_menu_text(find_row(0x73000100u)->dwHelpId), "Paint your own rider"));
     click(find_row(0x73000100u)); CHECK(rider_runs == 1 && !shown);
     rider_available = false;
-    MenuControl *mean = find_row(0x6e000000u);
-    CHECK(mean && !strcmp(rr95_display_menu_text(mean->dwCtrlId), "Cop Aggression"));
-    for (int pick = 3; mean && pick >= 1; --pick) {
-        click(mean);
-        CHECK(shown_count == 4 && focus_index == (int)cop_aggression_choice + 1 && !shown[0].bEnabled);
-        CHECK(!strcmp(rr95_display_menu_text(shown[1].dwCtrlId), "Calm"));
-        CHECK(!strcmp(rr95_display_menu_text(shown[2].dwCtrlId), "Normal"));
-        CHECK(!strcmp(rr95_display_menu_text(shown[3].dwCtrlId), "Mean"));
-        click(&shown[pick]);
-        CHECK(!shown && cop_aggression_choice == (RRCopAggression)(pick - 1));
-    }
-    if (mean) {
-        click(mean);
-        CHECK(focus_index == 1);
-        click(&shown[2]);
-        CHECK(!shown && cop_aggression_choice == RR_COP_AGGRESSION_NORMAL);
-        click(mean);
-        fail_cop_aggression = true;
-        click(&shown[3]);
-        CHECK(shown && cop_aggression_choice == RR_COP_AGGRESSION_NORMAL);
-        CHECK(!strcmp(rr95_display_menu_text(mean->dwHelpId), "Could not save this choice."));
-        click(&shown[0]);
-        CHECK(!shown && cop_aggression_choice == RR_COP_AGGRESSION_NORMAL);
-        CHECK(!strcmp(rr95_display_menu_text(mean->dwHelpId), "How hard cops chase and fight you."));
-    }
     MenuControl *fights = find_row(0x6d000000u);
     CHECK(fights && !strcmp(rr95_display_menu_text(fights->dwCtrlId), "Rider Aggression"));
     const RRRiderAggression chosen[] = {RR_RIDER_AGGRESSION_NONE, RR_RIDER_AGGRESSION_CALM, RR_RIDER_AGGRESSION_NORMAL,
@@ -2493,9 +2586,19 @@ static void test_options_categories(const char *font_directory)
     click(&shown[1]); CHECK(shown && course_map == RR95_MAP_WHOLE);
     CHECK(!strcmp(rr95_display_menu_text(shown[3].dwHelpId), rr_display_text(RR_TEXT_FEATURE_ERROR)));
     click(&shown[1]); CHECK(!shown && course_map == RR95_MAP_OFF);
+    CHECK(!strcmp(rr95_display_menu_text(0x7f000100u), "Odometer"));
+    odometer_remaining = false;
+    click(find_row(0x7f000100u)); CHECK(shown_count == 3 && focus_index == 1);
+    CHECK(!strcmp(rr95_display_menu_text(shown[1].dwCtrlId), "Distance Ridden"));
+    CHECK(!strcmp(rr95_display_menu_text(shown[2].dwCtrlId), "Distance Remaining"));
+    fail_feature = true;
+    click(&shown[2]); CHECK(shown && !odometer_remaining);
+    click(&shown[2]); CHECK(!shown && odometer_remaining);
+    click(find_row(0x7f000100u)); CHECK(shown_count == 3 && focus_index == 2);
+    click(&shown[1]); CHECK(!shown && !odometer_remaining);
     CHECK(!strcmp(rr95_display_menu_text(0x7f000001u), rr_display_text(RR_TEXT_COURSE_MAP_HELP)));
     MenuControl *background = find_row(0x75000004u);
-    CHECK(background && background == find_row(0x7f000000u) + 1 && background[1].dwCtrlId == RR95_OPTIONS_DONE);
+    CHECK(background && background == find_row(0x7f000000u) + 2 && background[1].dwCtrlId == RR95_OPTIONS_DONE);
     click(background); CHECK(shown_count == 3); click(&shown[0]);
     CHECK(!strcmp(rr95_display_menu_text(background->dwCtrlId), "Game In Background"));
     CHECK(!strcmp(rr95_display_menu_text(background->dwHelpId), rr_display_text(RR_TEXT_BACKGROUND_GAME_HELP)));
@@ -2580,10 +2683,9 @@ static void test_options_categories(const char *font_directory)
     opponents_on = bike_available = false;
     category_transition(find_row(RR95_OPTIONS_GAMEPLAY));
     CHECK(g_aMenuScreens[MENU_SCREEN_GRAPHICS].nCount == 8 && controls[0].dwCtrlId == 0x7e00000cu &&
-          controls[1].dwCtrlId == 0x6f000000u && controls[2].dwCtrlId == 0x6e000000u &&
-          controls[3].dwCtrlId == 0x6d000000u &&
-          controls[4].dwCtrlId == 0x7f000000u && controls[5].dwCtrlId == 0x75000004u &&
-          controls[6].dwCtrlId == RR95_OPTIONS_DONE);
+          controls[1].dwCtrlId == 0x6f000100u && controls[2].dwCtrlId == 0x6d000000u &&
+          controls[3].dwCtrlId == 0x7f000000u && controls[4].dwCtrlId == 0x7f000100u &&
+          controls[5].dwCtrlId == 0x75000004u && controls[6].dwCtrlId == RR95_OPTIONS_DONE);
     category_transition(&controls[6]);
     category_transition(find_row(RR95_OPTIONS_DISPLAY));
     rr95_display_menu_prepare(MENU_SCREEN_RESTROOM);
@@ -2863,6 +2965,7 @@ int main(int argc, char **argv)
     test_music_popup();
     test_opponents();
     test_sound_mix();
+    test_sound_mix_columns();
     test_label_capitalization();
     test_frame_limit_popup();
     test_window_stepping();

@@ -6,6 +6,7 @@
 #include "INPUT.H"
 #include "GRAPHICSUI.H"
 #include "SCREENSTATE.H"
+#include "../features/odometer.h"
 #include "../features/language.h"
 #include "../features/anniversary_videos.h"
 #include "../features/showroom_videos.h"
@@ -42,6 +43,7 @@
 #include "../features/sky_gradient.h"
 #include "../features/distance_haze.h"
 #include "../features/race_picture.h"
+#include "../features/vsync.h"
 #include "../features/race_resolution.h"
 #include "../features/race_detail.h"
 #include "../features/draw_distance.h"
@@ -70,10 +72,19 @@ enum { LABEL_VIDEOS = 0x72000000, HELP_VIDEOS, LABEL_VIDEO_OFF, LABEL_VIDEO_STAN
        HELP_VIDEO_HI_RES, HELP_VIDEO_UPSCALED, LABEL_CUTSCENES, LABEL_SHOWROOM_VIDEOS, LABEL_VIDEO_DONE,
        HELP_VIDEO_SLIDER, LABEL_SHOWROOM_ORIGINAL, LABEL_SHOWROOM_RESTORED, LABEL_SHOWROOM_UPSCALED };
 enum { LABEL_BIKE_COLORS = 0x73000000, HELP_BIKE_COLORS, LABEL_BIKE_COLORS_BASE };
-enum { LABEL_COP_FREQUENCY = 0x6f000000, HELP_COP_FREQUENCY, LABEL_COP_FREQUENCY_BASE };
+enum { HELP_COP_FREQUENCY = 0x6f000001 };
 enum { LABEL_RIDER_COLORS = 0x73000100, HELP_RIDER_COLORS };
 enum { LABEL_ACHIEVEMENTS = 0x6c000000, HELP_ACHIEVEMENTS };
-enum { LABEL_COP_AGGRESSION = 0x6e000000, HELP_COP_AGGRESSION, LABEL_COP_AGGRESSION_BASE };
+enum { HELP_COP_AGGRESSION = 0x6e000001 };
+enum { LABEL_COPS = 0x6f000100, HELP_COPS, LABEL_COPS_FREQUENCY, LABEL_COPS_AGGRESSION };
+static const char *const cops_words[6][2] = {
+    {"Cops", "How often cops show up and how hard they chase you."},
+    {"Polizei", "Wie oft Polizisten auftauchen und wie hart sie dich jagen."},
+    {"Flics", "La fréquence des flics et leur acharnement à vous poursuivre."},
+    {"Polizia", "Quanto spesso arriva la polizia e quanto ti insegue."},
+    {"Policía", "Con qué frecuencia aparece la policía y cuánto te persigue."},
+    {"Poliisit", "Kuinka usein poliiseja tulee ja kuinka kovaa ne jahtaavat."}
+};
 enum { LABEL_RIDER_AGGRESSION = 0x6d000000, HELP_RIDER_AGGRESSION, LABEL_RIDER_AGGRESSION_BASE };
 enum { LABEL_RACE_MUSIC = 0x74000000, HELP_RACE_MUSIC, LABEL_PC_MIDI, LABEL_3DO_MUSIC,
        HELP_PC_MIDI, HELP_3DO_MUSIC, LABEL_BAND_SONGS, HELP_BAND_SONGS, LABEL_PS1_MUSIC, HELP_PS1_MUSIC };
@@ -83,8 +94,10 @@ enum { LABEL_OPTIONS = 0x75000000, HELP_OPTIONS, LABEL_SKIP_INTRO, HELP_SKIP_INT
 enum { LABEL_OPPONENTS = 0x76000000, HELP_OPPONENTS, LABEL_START, HELP_START, LABEL_OPPONENTS_EXACT,
        LABEL_START_ORIGINAL, LABEL_START_FIRST, LABEL_START_LAST, LABEL_START_EXACT, LABEL_OPPONENTS_STOP };
 enum { LABEL_MIX = 0x77000000, HELP_MIX = 0x77000010, LABEL_MIX_DONE = 0x77000020, HELP_MIX_DONE,
-       MIX_ROWS = 9, MIX_MENU_MUSIC = -1, MIX_PEDESTRIANS = -2, MIX_STEP = 1,
-       MIX_TRACK_LEFT = 184, MIX_TRACK_RIGHT = 296, MIX_MUTE_LEFT = 344 };
+       MIX_ROWS = 9, MIX_MENU_MUSIC = -1, MIX_PEDESTRIANS = -2, MIX_VIDEOS = -3, MIX_STEP = 1,
+       MIX_LEFT = 236, MIX_TOP = 222, MIX_ROW_HEIGHT = 25, MIX_ROW_WIDTH = 400, MIX_SCREEN_WIDTH = 640,
+       MIX_TRACK_LEFT = 184, MIX_TRACK_RIGHT = 296, MIX_VALUE_LEFT = 298, MIX_VALUE_RIGHT = 336,
+       MIX_MUTE_LEFT = 344, MIX_MUTE_GAP = 18, MIX_SHADOW = 2 };
 enum { LABEL_HQ_MUSIC = 0x78000000, HELP_HQ_MUSIC, LABEL_HQ_ORIGINAL, LABEL_HQ_HIGH };
 enum { LABEL_FRAME_LIMIT = 0x79000000, HELP_FRAME_LIMIT, LABEL_FRAME_30, LABEL_FRAME_60, LABEL_FRAME_120,
        HELP_FRAME_30, HELP_FRAME_60, HELP_FRAME_120, ERROR_FRAME_LIMIT };
@@ -92,6 +105,7 @@ enum { LABEL_ENGINE_SOUND = 0x7b000000, HELP_ENGINE_SOUND, LABEL_PC_SOUND, LABEL
 enum { LABEL_REV_AT_START = 0x7b000010, HELP_REV_AT_START, LABEL_REV_BASE };
 enum { LABEL_SIREN = 0x81000000, HELP_SIREN, LABEL_PC_SIREN, LABEL_3DO_SIREN, HELP_PC_SIREN, HELP_3DO_SIREN };
 enum { LABEL_HQ_EFFECTS = 0x7c000000, HELP_HQ_EFFECTS, LABEL_EFFECTS_ORIGINAL, LABEL_EFFECTS_HIGH };
+enum { LABEL_VSYNC = 0x7c000100, HELP_VSYNC };
 enum { LABEL_SKY = 0x7e000000, HELP_SKY, LABEL_SKY_STYLE, HELP_SKY_STYLE, LABEL_SKY_CLOUDS, HELP_SKY_CLOUDS,
        LABEL_SKY_DONE, HELP_SKY_DONE, LABEL_RACE_PICTURE, HELP_RACE_PICTURE, LABEL_CRISP, LABEL_SMOOTH,
        LABEL_BIKE_SHADOWS, HELP_BIKE_SHADOWS, LABEL_SHADOWS_SOLID, LABEL_SHADOWS_3DO,
@@ -101,12 +115,21 @@ enum { LABEL_SKY = 0x7e000000, HELP_SKY, LABEL_SKY_STYLE, HELP_SKY_STYLE, LABEL_
        LABEL_DRAW_DISTANCE, HELP_DRAW_DISTANCE, LABEL_540P, LABEL_720P, LABEL_1080P, LABEL_LOOK_LAST = LABEL_1080P };
 enum { NATIVE_RESOLUTION_HELP = 73, NATIVE_LOW_RES = 88, NATIVE_HIGH_RES = 89 };
 enum { LABEL_COURSE_MAP = 0x7f000000, HELP_COURSE_MAP, LABEL_MAP_WHOLE, LABEL_MAP_RACE, HELP_MAP_WHOLE, HELP_MAP_RACE };
+enum { LABEL_ODOMETER = 0x7f000100, HELP_ODOMETER, LABEL_ODO_RIDDEN, LABEL_ODO_REMAINING };
+static const char *const odometer_words[6][4] = {
+    {"Odometer", "What the dashboard counts during a race.", "Distance Ridden", "Distance Remaining"},
+    {"Streckenzähler", "Was das Armaturenbrett im Rennen zählt.", "Gefahrene Strecke", "Reststrecke"},
+    {"Compteur", "Ce que le tableau de bord compte pendant la course.", "Distance parcourue", "Distance restante"},
+    {"Contachilometri", "Cosa conta il cruscotto durante la gara.", "Distanza percorsa", "Distanza rimanente"},
+    {"Cuentakilómetros", "Lo que cuenta el salpicadero durante la carrera.", "Distancia recorrida", "Distancia restante"},
+    {"Matkamittari", "Mitä mittaristo laskee kisan aikana.", "Ajettu matka", "Jäljellä oleva matka"}
+};
 enum { POPUP_NONE, POPUP_WINDOW, POPUP_MONITOR, POPUP_SCALING, POPUP_LANGUAGE,
-       POPUP_BIKE_COLORS, POPUP_RACE_MUSIC, POPUP_SKIP_INTRO, POPUP_BACKGROUND_GAME, POPUP_OPPONENTS, POPUP_START,
+       POPUP_BIKE_COLORS, POPUP_RACE_MUSIC, POPUP_SKIP_INTRO, POPUP_BACKGROUND_GAME, POPUP_ODOMETER, POPUP_OPPONENTS, POPUP_START,
        POPUP_SOUND_MIX, POPUP_HQ_MUSIC, POPUP_FRAME_LIMIT, POPUP_ENGINE_SOUND, POPUP_HQ_EFFECTS,
        POPUP_WIDESCREEN, POPUP_MENU_ART, POPUP_HIGH_RES_FONT, POPUP_CUTSCENES, POPUP_SHOWROOM, POPUP_SKY,
-       POPUP_RACE_PICTURE, POPUP_COP_FREQUENCY, POPUP_BIKE_SHADOWS, POPUP_RESOLUTION, POPUP_REV_AT_START, POPUP_SIREN,
-       POPUP_COP_AGGRESSION, POPUP_RIDER_AGGRESSION, POPUP_COURSE_MAP, POPUP_CD_PLAYER };
+       POPUP_RACE_PICTURE, POPUP_COPS, POPUP_BIKE_SHADOWS, POPUP_RESOLUTION, POPUP_REV_AT_START, POPUP_SIREN,
+       POPUP_RIDER_AGGRESSION, POPUP_COURSE_MAP, POPUP_CD_PLAYER };
 enum { CD_ROW_MODE = 1, CD_ROW_BIND, CD_ROW_NOISE, CD_ROW_SETTINGS, CD_ROW_SONG, CD_ROW_DONE, CD_ROWS };
 enum { MAX_OPTIONS = 19, BASE_OPTIONS = 6, FIRST_PAGE_OPTIONS = 8, POPUP_ROWS = 16, EDIT_ACTION = -3, STOP_COLUMNS = 4 };
 static const int opponent_stops[] = {0, 1, 3, 5, 10, 14, 20, 30, 50, 100, 150, 200, 250};
@@ -116,7 +139,7 @@ static int shown_stops[STOP_COUNT], shown_stop_count;
 static MenuControl graphics[MAX_OPTIONS + 1];
 static MenuControl *graphics_controls = graphics;
 static int graphics_rows, bike_row, rev_row, music_row, language_row, feature_row, opponents_row, start_row, cop_row,
-    cop_aggression_row, rider_aggression_row;
+    rider_aggression_row;
 static RROptionsPage options_page;
 static int window_row = 2, video_parent = 3;
 static int monitor_row = 5, scaling_row = 6, frame_row;
@@ -151,11 +174,15 @@ extern HFONT g_pFontItemBold;
 extern DWORD g_aMixerRows[7][6];
 extern DWORD g_dwMusicThreadId;
 extern UINT g_auMusicMessageIds[10];
-static const int mix_source[MIX_ROWS] = {0, MIX_MENU_MUSIC, 4, 1, 2, 5, 3, MIX_PEDESTRIANS, 6};
+static const int mix_source[MIX_ROWS] = {0, MIX_MENU_MUSIC, 4, MIX_VIDEOS, 2, 5, 6, 3, MIX_PEDESTRIANS};
 static const uint32_t mix_label[7] = {210, 211, 214, 213, 212, 215, 216};
+static const RRDisplayText mix_help[7] = {
+    RR_TEXT_MIX_HELP, RR_TEXT_MIX_MENU_MUSIC_HELP, RR_TEXT_MIX_ENGINE_HELP, RR_TEXT_MIX_EFFECTS_HELP,
+    RR_TEXT_MIX_RACE_MUSIC_HELP, RR_TEXT_MIX_OTHER_ENGINES_HELP, RR_TEXT_MIX_SIREN_HELP
+};
 static DWORD mix_saved_rows[7][2];
-static int mix_saved_menu, mix_saved_pedestrians;
-static bool mix_saved_menu_muted, mix_saved_pedestrian_muted;
+static int mix_saved_menu, mix_saved_pedestrians, mix_saved_videos;
+static bool mix_saved_menu_muted, mix_saved_pedestrian_muted, mix_saved_video_muted;
 static MenuControl *mix_pressed;
 static bool mix_dragging, mix_pressed_mute;
 static int mix_drag_bias;
@@ -175,8 +202,7 @@ static int __fastcall open_frame_limit(MenuControl *control);
 static int __fastcall open_language(MenuControl *control);
 static int __fastcall open_videos(MenuControl *control);
 static int __fastcall open_bike_colors(MenuControl *control);
-static int __fastcall open_cop_frequency(MenuControl *control);
-static int __fastcall open_cop_aggression(MenuControl *control);
+static int __fastcall open_cops(MenuControl *control);
 static int __fastcall open_rider_aggression(MenuControl *control);
 static int __fastcall open_rev_at_start(MenuControl *control);
 static int __fastcall open_cd_player(MenuControl *control);
@@ -212,6 +238,7 @@ static int mix_level(int row)
     int source = mix_source[row];
     if (source == MIX_MENU_MUSIC) return rr95_menu_music_volume();
     if (source == MIX_PEDESTRIANS) return rr95_pedestrian_volume();
+    if (source == MIX_VIDEOS) return rr95_video_volume();
     return (int)g_aMixerRows[source][4];
 }
 
@@ -220,6 +247,7 @@ static bool mix_muted(int row)
     int source = mix_source[row];
     if (source == MIX_MENU_MUSIC) return rr95_menu_music_muted();
     if (source == MIX_PEDESTRIANS) return rr95_pedestrian_muted();
+    if (source == MIX_VIDEOS) return rr95_video_muted();
     return (BYTE)g_aMixerRows[source][5] != 0;
 }
 
@@ -233,8 +261,9 @@ static void mix_set(int row, int level)
     if (level < 0) level = 0;
     if (level > 100) level = 100;
     int source = mix_source[row];
-    if (source == MIX_MENU_MUSIC) rr95_sound_mix_set(level, rr95_pedestrian_volume());
-    else if (source == MIX_PEDESTRIANS) rr95_sound_mix_set(rr95_menu_music_volume(), level);
+    if (source == MIX_MENU_MUSIC) rr95_sound_mix_set(level, rr95_pedestrian_volume(), rr95_video_volume());
+    else if (source == MIX_PEDESTRIANS) rr95_sound_mix_set(rr95_menu_music_volume(), level, rr95_video_volume());
+    else if (source == MIX_VIDEOS) rr95_sound_mix_set(rr95_menu_music_volume(), rr95_pedestrian_volume(), level);
     else g_aMixerRows[source][4] = (DWORD)level;
     mix_apply();
 }
@@ -251,7 +280,7 @@ static void mix_text(HDC dc, const char *text, RECT rect, uint32_t color, UINT f
 {
     DRAWTEXTPARAMS params = g_DialogTextParams;
     RECT shadow = rect;
-    OffsetRect(&shadow, 2, 2);
+    OffsetRect(&shadow, MIX_SHADOW, MIX_SHADOW);
     SetTextColor(dc, 0);
     DrawTextExA(dc, (char *)text, -1, &shadow, flags, &params);
     SetTextColor(dc, color);
@@ -277,12 +306,47 @@ static void mix_fill(HDC dc, int left, int top, int right, int bottom, COLORREF 
     rr95_sharp_text_glyph(dc, &box, 0, color, mix_rectangle);
 }
 
+RR95MixColumns rr95_sound_mix_columns(int mute_width)
+{
+    int overflow = MIX_LEFT + MIX_MUTE_LEFT + MIX_MUTE_GAP + mute_width + MIX_SHADOW - MIX_SCREEN_WIDTH;
+    if (overflow < 0) overflow = 0;
+    return (RR95MixColumns){MIX_TRACK_RIGHT - overflow, MIX_VALUE_LEFT - overflow, MIX_VALUE_RIGHT - overflow,
+                            MIX_MUTE_LEFT - overflow};
+}
+
+static const char *mix_mute_word(void)
+{
+    return rr_display_language() == RR_DISPLAY_GERMAN ? rr_display_text(RR_TEXT_MIX_MUTE) : g_pLocaleStrings[209];
+}
+
+static RR95MixColumns mix_columns(HDC dc, SIZE *size)
+{
+    const char *word = mix_mute_word();
+    SIZE extent = {0};
+    if (dc && word) GetTextExtentPoint32A(dc, word, (int)strlen(word), &extent);
+    if (size) *size = extent;
+    return rr95_sound_mix_columns(extent.cx);
+}
+
+static RR95MixColumns mix_measure(SIZE *size)
+{
+    HDC dc = CreateCompatibleDC(NULL);
+    HGDIOBJ font = dc ? SelectObject(dc, g_pFontItemBold) : NULL;
+    RR95MixColumns columns = mix_columns(dc, size);
+    if (dc) {
+        SelectObject(dc, font);
+        DeleteDC(dc);
+    }
+    return columns;
+}
+
 static int draw_mix_row(HDC dc, RECT rect, uint32_t color, int row, const char *label)
 {
     int level = mix_level(row);
     bool muted = mix_muted(row);
     COLORREF ink = (COLORREF)color;
     HGDIOBJ font = SelectObject(dc, g_pFontItemBold);
+    RR95MixColumns columns = mix_columns(dc, NULL);
     int mode = SetBkMode(dc, TRANSPARENT);
     COLORREF previous = SetTextColor(dc, 0);
     UINT flags = DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX;
@@ -291,7 +355,7 @@ static int draw_mix_row(HDC dc, RECT rect, uint32_t color, int row, const char *
     part.right = rect.left + 178;
     mix_text(dc, label, part, ink, flags | DT_LEFT | DT_END_ELLIPSIS);
     int middle = (rect.top + rect.bottom) / 2;
-    int left = rect.left + MIX_TRACK_LEFT, right = rect.left + MIX_TRACK_RIGHT;
+    int left = rect.left + MIX_TRACK_LEFT, right = rect.left + columns.track_right;
     mix_fill(dc, left - 1, middle - 5, right + 1, middle + 5, RGB(0, 0, 0));
     mix_fill(dc, left, middle - 4, right, middle + 4, RGB(64, 64, 64));
     int fill = left + (right - left) * level / 100;
@@ -299,15 +363,15 @@ static int draw_mix_row(HDC dc, RECT rect, uint32_t color, int row, const char *
     mix_fill(dc, fill - 3, middle - 9, fill + 3, middle + 9, RGB(0, 0, 0));
     mix_fill(dc, fill - 2, middle - 8, fill + 2, middle + 8, muted ? RGB(150, 150, 150) : RGB(255, 255, 255));
     snprintf(mix_value, sizeof mix_value, "%d", level);
-    part.left = rect.left + 298;
-    part.right = rect.left + 336;
+    part.left = rect.left + columns.value_left;
+    part.right = rect.left + columns.value_right;
     mix_text(dc, mix_value, part, ink, flags | DT_RIGHT);
-    int box = rect.left + MIX_MUTE_LEFT;
+    int box = rect.left + columns.mute_left;
     mix_fill(dc, box, middle - 7, box + 14, middle + 7, RGB(0, 0, 0));
     mix_fill(dc, box + 2, middle - 5, box + 12, middle + 5, muted ? ink : RGB(64, 64, 64));
-    part.left = box + 18;
+    part.left = box + MIX_MUTE_GAP;
     part.right = rect.right;
-    mix_text(dc, g_pLocaleStrings[209], part, ink, flags | DT_LEFT);
+    mix_text(dc, mix_mute_word(), part, ink, flags | DT_LEFT);
     SetTextColor(dc, previous);
     SetBkMode(dc, mode);
     SelectObject(dc, font);
@@ -403,12 +467,14 @@ static char *mix_text_for(uint32_t id)
         int source = mix_source[id - HELP_MIX];
         return rr_display_text(source == MIX_MENU_MUSIC ? RR_TEXT_MIX_MENU_MUSIC_HELP :
                                source == MIX_PEDESTRIANS ? RR_TEXT_MIX_PEDESTRIANS_HELP :
-                               source == 4 ? RR_TEXT_MIX_RACE_MUSIC_HELP : RR_TEXT_MIX_HELP);
+                               source == MIX_VIDEOS ? RR_TEXT_MIX_VIDEOS_HELP : mix_help[source]);
     }
     int source = mix_source[id - LABEL_MIX];
     if (source == MIX_MENU_MUSIC) return rr_display_text(RR_TEXT_MIX_MENU_MUSIC);
     if (source == MIX_PEDESTRIANS) return rr_display_text(RR_TEXT_MIX_PEDESTRIANS);
+    if (source == MIX_VIDEOS) return rr_display_text(RR_TEXT_MIX_VIDEOS);
     if (source == 4) return rr_display_text(RR_TEXT_MIX_RACE_MUSIC);
+    if (source == 0 && rr_display_language() == RR_DISPLAY_GERMAN) return rr_display_text(RR_TEXT_MIX_MASTER);
     char *text = g_pLocaleStrings[mix_label[source]];
     if (rr_display_language() || !text) return text;
     snprintf(mix_labels[source], sizeof mix_labels[source], "%s", text);
@@ -503,6 +569,15 @@ char *rr95_display_menu_text(uint32_t id)
     if (id >= LABEL_SKY && id <= LABEL_LOOK_LAST) return look_text(id);
     if (id == LABEL_COURSE_MAP) return rr_display_text(RR_TEXT_COURSE_MAP);
     if (id == HELP_COURSE_MAP) return *error_text ? error_text : rr_display_text(RR_TEXT_COURSE_MAP_HELP);
+    if (id >= LABEL_ODOMETER && id <= LABEL_ODO_REMAINING) {
+        if (id == HELP_ODOMETER && *error_text) return error_text;
+        unsigned language = rr_display_language();
+        static char odometer_text[4][128];
+        int which = (int)(id - LABEL_ODOMETER);
+        rr_display_ansi(odometer_words[language < 6 ? language : 0][which], odometer_text[which],
+                        sizeof odometer_text[which]);
+        return odometer_text[which];
+    }
     if (id >= LABEL_MAP_WHOLE && id <= HELP_MAP_RACE) {
         if (*error_text && id >= HELP_MAP_WHOLE) return error_text;
         return rr_display_text((RRDisplayText)(RR_TEXT_MAP_WHOLE + id - LABEL_MAP_WHOLE));
@@ -613,6 +688,11 @@ char *rr95_display_menu_text(uint32_t id)
                  rr_display_text(rr95_sharp_text_enabled() ? RR_TEXT_ON : RR_TEXT_OFF));
         return switch_label;
     case HELP_HIGH_RES_FONT: return *error_text ? error_text : rr_display_text(RR_TEXT_HIGH_RES_FONT_HELP);
+    case LABEL_VSYNC:
+        snprintf(switch_label, sizeof switch_label, rr95_vsync_text(RR_VSYNC_LABEL),
+                 rr_display_text(rr95_vsync_enabled() ? RR_TEXT_ON : RR_TEXT_OFF));
+        return switch_label;
+    case HELP_VSYNC: return *error_text ? error_text : rr95_vsync_text(RR_VSYNC_HELP);
     case HELP_WIDESCREEN: return *error_text ? error_text : rr_display_text(RR_TEXT_WIDESCREEN_HELP);
     case HELP_MENU_ART: return *error_text ? error_text : rr_display_text(RR_TEXT_MENU_ART_HELP);
     case LABEL_LANGUAGE:
@@ -637,10 +717,27 @@ char *rr95_display_menu_text(uint32_t id)
     case LABEL_UNITS_VALUE: return rr95_units_name(units_draft);
     case LABEL_BIKE_COLORS: return rr95_bike_colors_text(RR_BIKE_COLORS_ROW, 0);
     case HELP_BIKE_COLORS: return *error_text ? error_text : rr95_bike_colors_text(RR_BIKE_COLORS_HELP, 0);
-    case LABEL_COP_FREQUENCY: return rr95_cop_frequency_text(RR_COP_FREQUENCY_ROW, 0);
     case HELP_COP_FREQUENCY: return *error_text ? error_text : rr95_cop_frequency_text(RR_COP_FREQUENCY_HELP, 0);
-    case LABEL_COP_AGGRESSION: return rr95_cop_aggression_text(RR_COP_AGGRESSION_ROW, 0);
     case HELP_COP_AGGRESSION: return *error_text ? error_text : rr95_cop_aggression_text(RR_COP_AGGRESSION_HELP, 0);
+    case LABEL_COPS:
+    case HELP_COPS: {
+        if (id == HELP_COPS && *error_text) return error_text;
+        unsigned language = rr_display_language();
+        static char cops_text[2][160];
+        int which = id == HELP_COPS;
+        rr_display_ansi(cops_words[language < 6 ? language : 0][which], cops_text[which], sizeof cops_text[which]);
+        return cops_text[which];
+    }
+    case LABEL_COPS_FREQUENCY:
+        snprintf(switch_label, sizeof switch_label, "%s: %s", rr95_cop_frequency_text(RR_COP_FREQUENCY_ROW, 0),
+                 rr95_cop_frequency_text(RR_COP_FREQUENCY_NAME, rr95_cop_frequency_choice()));
+        return switch_label;
+    case LABEL_COPS_AGGRESSION: {
+        static char aggression_label[96];
+        snprintf(aggression_label, sizeof aggression_label, "%s: %s", rr95_cop_aggression_text(RR_COP_AGGRESSION_ROW, 0),
+                 rr95_cop_aggression_text(RR_COP_AGGRESSION_NAME, rr95_cop_aggression_choice()));
+        return aggression_label;
+    }
     case LABEL_RIDER_AGGRESSION: return rr95_rider_aggression_text(RR_RIDER_AGGRESSION_ROW, 0);
     case HELP_RIDER_AGGRESSION: return *error_text ? error_text : rr95_rider_aggression_text(RR_RIDER_AGGRESSION_HELP, 0);
     case LABEL_REV_AT_START: return rr95_rev_at_start_text(RR_REV_AT_START_ROW);
@@ -655,10 +752,6 @@ char *rr95_display_menu_text(uint32_t id)
     default:
         if (id >= LABEL_BIKE_COLORS_BASE && id < LABEL_BIKE_COLORS_BASE + RR_BIKE_COLORS_COUNT)
             return rr95_bike_colors_text(RR_BIKE_COLORS_NAME, (RRBikeColors)(id - LABEL_BIKE_COLORS_BASE));
-        if (id >= LABEL_COP_FREQUENCY_BASE && id < LABEL_COP_FREQUENCY_BASE + RR_COP_FREQUENCY_COUNT)
-            return rr95_cop_frequency_text(RR_COP_FREQUENCY_NAME, (RRCopFrequency)(id - LABEL_COP_FREQUENCY_BASE));
-        if (id >= LABEL_COP_AGGRESSION_BASE && id < LABEL_COP_AGGRESSION_BASE + RR_COP_AGGRESSION_COUNT)
-            return rr95_cop_aggression_text(RR_COP_AGGRESSION_NAME, (RRCopAggression)(id - LABEL_COP_AGGRESSION_BASE));
         if (id >= LABEL_RIDER_AGGRESSION_BASE && id < LABEL_RIDER_AGGRESSION_BASE + RR_RIDER_AGGRESSION_COUNT)
             return rr95_rider_aggression_text(RR_RIDER_AGGRESSION_NAME,
                                               (RRRiderAggression)(id - LABEL_RIDER_AGGRESSION_BASE));
@@ -817,10 +910,10 @@ static void prepare_categories(void)
         option(&graphics[count++], LABEL_BIKE_SHADOWS, HELP_BIKE_SHADOWS, open_bike_shadows);
         if (rr95_rider_colors_available())
             option(&graphics[count++], LABEL_RIDER_COLORS, HELP_RIDER_COLORS, open_rider_colors);
-        option(&graphics[count++], LABEL_COP_FREQUENCY, HELP_COP_FREQUENCY, open_cop_frequency);
-        option(&graphics[count++], LABEL_COP_AGGRESSION, HELP_COP_AGGRESSION, open_cop_aggression);
+        option(&graphics[count++], LABEL_COPS, HELP_COPS, open_cops);
         option(&graphics[count++], LABEL_RIDER_AGGRESSION, HELP_RIDER_AGGRESSION, open_rider_aggression);
         option(&graphics[count++], LABEL_COURSE_MAP, HELP_COURSE_MAP, open_course_map);
+        option(&graphics[count++], LABEL_ODOMETER, HELP_ODOMETER, open_feature);
         option(&graphics[count++], LABEL_BACKGROUND_GAME, HELP_BACKGROUND_GAME, open_feature);
         break;
     case RR_OPTIONS_VIDEOS:
@@ -888,8 +981,7 @@ void rr95_display_menu_prepare(int screen)
         if (graphics[i].dwCtrlId == LABEL_REV_AT_START) rev_row = i;
         if (graphics[i].dwCtrlId == LABEL_OPPONENTS) opponents_row = i;
         if (graphics[i].dwCtrlId == LABEL_START) start_row = i;
-        if (graphics[i].dwCtrlId == LABEL_COP_FREQUENCY) cop_row = i;
-        if (graphics[i].dwCtrlId == LABEL_COP_AGGRESSION) cop_aggression_row = i;
+        if (graphics[i].dwCtrlId == LABEL_COPS) cop_row = i;
         if (graphics[i].dwCtrlId == LABEL_RIDER_AGGRESSION) rider_aggression_row = i;
     }
     g_aMenuScreens[MENU_SCREEN_GRAPHICS].pControls = graphics_controls;
@@ -986,12 +1078,11 @@ static void redraw_popup(void)
                  popup_kind == POPUP_FRAME_LIMIT ? frame_row :
                  popup_kind == POPUP_LANGUAGE ? language_row :
                  popup_kind == POPUP_CUTSCENES || popup_kind == POPUP_SHOWROOM ? video_parent :
-                 popup_kind == POPUP_BIKE_COLORS ? bike_row : popup_kind == POPUP_COP_FREQUENCY ? cop_row :
-                 popup_kind == POPUP_COP_AGGRESSION ? cop_aggression_row :
+                 popup_kind == POPUP_BIKE_COLORS ? bike_row : popup_kind == POPUP_COPS ? cop_row :
                  popup_kind == POPUP_RIDER_AGGRESSION ? rider_aggression_row :
                  popup_kind == POPUP_REV_AT_START ? rev_row :
                  popup_kind == POPUP_RACE_MUSIC ? music_row :
-                 popup_kind == POPUP_SKIP_INTRO || popup_kind == POPUP_BACKGROUND_GAME ||
+                 popup_kind == POPUP_SKIP_INTRO || popup_kind == POPUP_BACKGROUND_GAME || popup_kind == POPUP_ODOMETER ||
                  popup_kind == POPUP_WIDESCREEN || popup_kind == POPUP_MENU_ART || popup_kind == POPUP_HIGH_RES_FONT ||
                  popup_kind == POPUP_HQ_MUSIC || popup_kind == POPUP_ENGINE_SOUND || popup_kind == POPUP_HQ_EFFECTS ||
                  popup_kind == POPUP_SIREN || popup_kind == POPUP_CD_PLAYER ||
@@ -1003,6 +1094,9 @@ static void redraw_popup(void)
     uint32_t previous_help = help->dwHelpId;
     MenuControl *focus = g_pFocusedDialogItem;
     if (popup_kind == POPUP_CD_PLAYER && focus >= &popup[CD_ROW_MODE] && focus <= &popup[CD_ROW_DONE])
+        help->dwHelpId = focus->dwHelpId;
+    if ((popup_kind == POPUP_COPS && focus > &popup[0] && focus < &popup[popup_count]) ||
+        (popup_kind == POPUP_FRAME_LIMIT && focus >= &popup[1] && focus <= &popup[4]))
         help->dwHelpId = focus->dwHelpId;
     DrawControlHelpText(help);
     help->dwHelpId = previous_help;
@@ -1078,8 +1172,10 @@ static int __fastcall open_frame_limit(MenuControl *control)
     row(1, LABEL_FRAME_30, 30, HELP_FRAME_30, true);
     row(2, LABEL_FRAME_60, 60, HELP_FRAME_60, true);
     row(3, LABEL_FRAME_120, 120, HELP_FRAME_120, true);
+    row(4, LABEL_VSYNC, 1, HELP_VSYNC, true);
+    for (int i = 1; i <= 4; ++i) popup[i].dwFlags |= 0xc;
     uint32_t choice = rr95_frame_limit_choice();
-    show(4, choice == 30 ? 1 : choice == 60 ? 2 : 3);
+    show(5, choice == 30 ? 1 : choice == 60 ? 2 : 3);
     return 0;
 }
 
@@ -1197,26 +1293,35 @@ static int __fastcall open_achievements(MenuControl *control)
     return 0;
 }
 
-static int __fastcall open_cop_frequency(MenuControl *control)
+static int __fastcall open_cops(MenuControl *control)
 {
     (void)control;
-    begin(POPUP_COP_FREQUENCY);
-    row(0, 0, 0, HELP_COP_FREQUENCY, false);
-    for (int i = 0; i < RR_COP_FREQUENCY_COUNT; ++i)
-        row(i + 1, LABEL_COP_FREQUENCY_BASE + (uint32_t)rr_cop_frequency_shown(i), i + 1, HELP_COP_FREQUENCY, true);
-    show(RR_COP_FREQUENCY_COUNT + 1, rr_cop_frequency_row(rr95_cop_frequency_choice()) + 1);
+    begin(POPUP_COPS);
+    row(0, 0, 0, HELP_COPS, false);
+    row(1, LABEL_COPS_FREQUENCY, 1, HELP_COP_FREQUENCY, true);
+    row(2, LABEL_COPS_AGGRESSION, 2, HELP_COP_AGGRESSION, true);
+    row(3, LABEL_SKY_DONE, 3, HELP_COPS, true);
+    for (int i = 0; i < 4; ++i) popup[i].nW = 318;
+    for (int i = 1; i < 4; ++i) popup[i].dwFlags |= 0xc;
+    show(4, 1);
     return 0;
 }
 
-static int __fastcall open_cop_aggression(MenuControl *control)
+static void cycle_cops(int which, int direction)
 {
-    (void)control;
-    begin(POPUP_COP_AGGRESSION);
-    row(0, 0, 0, HELP_COP_AGGRESSION, false);
-    for (int i = 0; i < RR_COP_AGGRESSION_COUNT; ++i)
-        row(i + 1, LABEL_COP_AGGRESSION_BASE + (uint32_t)i, i + 1, HELP_COP_AGGRESSION, true);
-    show(RR_COP_AGGRESSION_COUNT + 1, (int)rr95_cop_aggression_choice() + 1);
-    return 0;
+    bool saved;
+    if (which == 1) {
+        int row = (rr_cop_frequency_row(rr95_cop_frequency_choice()) + direction + RR_COP_FREQUENCY_COUNT) %
+                  RR_COP_FREQUENCY_COUNT;
+        saved = rr95_cop_frequency_select(rr_cop_frequency_shown(row));
+        if (!saved) snprintf(error_text, sizeof error_text, "%s", rr95_cop_frequency_text(RR_COP_FREQUENCY_ERROR, 0));
+    } else {
+        int next = ((int)rr95_cop_aggression_choice() + direction + RR_COP_AGGRESSION_COUNT) % RR_COP_AGGRESSION_COUNT;
+        saved = rr95_cop_aggression_select((RRCopAggression)next);
+        if (!saved) snprintf(error_text, sizeof error_text, "%s", rr95_cop_aggression_text(RR_COP_AGGRESSION_ERROR, 0));
+    }
+    if (saved) *error_text = 0;
+    redraw_popup();
 }
 
 static int __fastcall open_rider_aggression(MenuControl *control)
@@ -1280,7 +1385,8 @@ static bool feature_enabled(int kind)
            kind == POPUP_ENGINE_SOUND ? rr95_ps1_engines_enabled() :
            kind == POPUP_SIREN ? rr95_siren_choice() == RR_SIREN_3DO :
            kind == POPUP_HQ_EFFECTS ? rr95_hq_effects_enabled() :
-           kind == POPUP_HQ_MUSIC ? rr95_hq_music_enabled() : rr95_background_game_enabled();
+           kind == POPUP_HQ_MUSIC ? rr95_hq_music_enabled() :
+           kind == POPUP_ODOMETER ? rr95_odometer_remaining() : rr95_background_game_enabled();
 }
 
 static bool feature_select(int kind, bool enabled)
@@ -1292,7 +1398,8 @@ static bool feature_select(int kind, bool enabled)
            kind == POPUP_ENGINE_SOUND ? rr95_ps1_engines_select(enabled) :
            kind == POPUP_SIREN ? rr95_siren_select(enabled ? RR_SIREN_3DO : RR_SIREN_PC) :
            kind == POPUP_HQ_EFFECTS ? rr95_hq_effects_select(enabled) :
-           kind == POPUP_HQ_MUSIC ? rr95_hq_music_select(enabled) : rr95_background_game_select(enabled);
+           kind == POPUP_HQ_MUSIC ? rr95_hq_music_select(enabled) :
+           kind == POPUP_ODOMETER ? rr95_odometer_select_remaining(enabled) : rr95_background_game_select(enabled);
 }
 
 static int __fastcall open_feature(MenuControl *control)
@@ -1304,7 +1411,8 @@ static int __fastcall open_feature(MenuControl *control)
                control->dwCtrlId == LABEL_ENGINE_SOUND ? POPUP_ENGINE_SOUND :
                control->dwCtrlId == LABEL_SIREN ? POPUP_SIREN :
                control->dwCtrlId == LABEL_HQ_EFFECTS ? POPUP_HQ_EFFECTS :
-               control->dwCtrlId == LABEL_HQ_MUSIC ? POPUP_HQ_MUSIC : POPUP_BACKGROUND_GAME;
+               control->dwCtrlId == LABEL_HQ_MUSIC ? POPUP_HQ_MUSIC :
+               control->dwCtrlId == LABEL_ODOMETER ? POPUP_ODOMETER : POPUP_BACKGROUND_GAME;
     feature_row = (int)(control - graphics_controls);
     begin(kind);
     if (kind == POPUP_HQ_MUSIC) rr95_hq_music_scan();
@@ -1317,10 +1425,12 @@ static int __fastcall open_feature(MenuControl *control)
     uint32_t help = control->dwHelpId;
     row(0, 0, 0, help, false);
     row(1, kind == POPUP_ENGINE_SOUND ? LABEL_PC_SOUND : kind == POPUP_SIREN ? LABEL_PC_SIREN :
-        kind == POPUP_HQ_MUSIC ? LABEL_HQ_ORIGINAL : kind == POPUP_HQ_EFFECTS ? LABEL_EFFECTS_ORIGINAL : LABEL_OFF,
+        kind == POPUP_HQ_MUSIC ? LABEL_HQ_ORIGINAL : kind == POPUP_HQ_EFFECTS ? LABEL_EFFECTS_ORIGINAL :
+        kind == POPUP_ODOMETER ? LABEL_ODO_RIDDEN : LABEL_OFF,
         1, kind == POPUP_ENGINE_SOUND ? HELP_PC_SOUND : kind == POPUP_SIREN ? HELP_PC_SIREN : help, true);
     row(2, kind == POPUP_ENGINE_SOUND ? LABEL_PS1_SOUND : kind == POPUP_SIREN ? LABEL_3DO_SIREN :
-        kind == POPUP_HQ_MUSIC ? LABEL_HQ_HIGH : kind == POPUP_HQ_EFFECTS ? LABEL_EFFECTS_HIGH : LABEL_ON,
+        kind == POPUP_HQ_MUSIC ? LABEL_HQ_HIGH : kind == POPUP_HQ_EFFECTS ? LABEL_EFFECTS_HIGH :
+        kind == POPUP_ODOMETER ? LABEL_ODO_REMAINING : LABEL_ON,
         2, kind == POPUP_ENGINE_SOUND ? HELP_PS1_SOUND : kind == POPUP_SIREN ? HELP_3DO_SIREN : help, available);
     show(3, feature_enabled(kind) && available ? 2 : 1);
     return 0;
@@ -1539,24 +1649,26 @@ int rr95_sound_mix_open(MenuControl *control)
     }
     mix_saved_menu = rr95_menu_music_volume();
     mix_saved_pedestrians = rr95_pedestrian_volume();
+    mix_saved_videos = rr95_video_volume();
     mix_saved_menu_muted = rr95_menu_music_muted();
     mix_saved_pedestrian_muted = rr95_pedestrian_muted();
+    mix_saved_video_muted = rr95_video_muted();
     row(0, 0, 0, HELP_MIX_DONE, false);
-    popup[0].nX = 236;
-    popup[0].nY = 222;
+    popup[0].nX = MIX_LEFT;
+    popup[0].nY = MIX_TOP;
     popup[0].nW = popup[0].nH = 0;
     for (int i = 1; i <= MIX_ROWS; ++i) {
         row(i, LABEL_MIX + (uint32_t)i - 1, i, HELP_MIX + (uint32_t)i - 1, true);
-        popup[i].nX = 236;
-        popup[i].nY = 222 + (i - 1) * 25;
-        popup[i].nW = 400;
-        popup[i].nH = 25;
+        popup[i].nX = MIX_LEFT;
+        popup[i].nY = MIX_TOP + (i - 1) * MIX_ROW_HEIGHT;
+        popup[i].nW = MIX_ROW_WIDTH;
+        popup[i].nH = MIX_ROW_HEIGHT;
         popup[i].dwFlags |= 0xc;
     }
     row(MIX_ROWS + 1, LABEL_MIX_DONE, MIX_ROWS + 1, HELP_MIX_DONE, true);
-    popup[MIX_ROWS + 1].nX = 236;
-    popup[MIX_ROWS + 1].nY = 222 + MIX_ROWS * 25;
-    popup[MIX_ROWS + 1].nW = 400;
+    popup[MIX_ROWS + 1].nX = MIX_LEFT;
+    popup[MIX_ROWS + 1].nY = MIX_TOP + MIX_ROWS * MIX_ROW_HEIGHT;
+    popup[MIX_ROWS + 1].nW = MIX_ROW_WIDTH;
     popup[MIX_ROWS + 1].nH = 28;
     popup[MIX_ROWS + 1].dwFlags |= 0xc;
     show(MIX_ROWS + 2, 1);
@@ -1584,8 +1696,8 @@ static void mix_restore(void)
         g_aMixerRows[row][4] = mix_saved_rows[row][0];
         g_aMixerRows[row][5] = mix_saved_rows[row][1];
     }
-    rr95_sound_mix_set(mix_saved_menu, mix_saved_pedestrians);
-    rr95_sound_mix_mute(mix_saved_menu_muted, mix_saved_pedestrian_muted);
+    rr95_sound_mix_set(mix_saved_menu, mix_saved_pedestrians, mix_saved_videos);
+    rr95_sound_mix_mute(mix_saved_menu_muted, mix_saved_pedestrian_muted, mix_saved_video_muted);
     mix_apply();
 }
 
@@ -1594,9 +1706,11 @@ static int mix_activate(MenuControl *control, int action)
     if (action >= 1 && action <= MIX_ROWS) {
         int source = mix_source[action - 1];
         if (source == MIX_MENU_MUSIC)
-            rr95_sound_mix_mute(!rr95_menu_music_muted(), rr95_pedestrian_muted());
+            rr95_sound_mix_mute(!rr95_menu_music_muted(), rr95_pedestrian_muted(), rr95_video_muted());
         else if (source == MIX_PEDESTRIANS)
-            rr95_sound_mix_mute(rr95_menu_music_muted(), !rr95_pedestrian_muted());
+            rr95_sound_mix_mute(rr95_menu_music_muted(), !rr95_pedestrian_muted(), rr95_video_muted());
+        else if (source == MIX_VIDEOS)
+            rr95_sound_mix_mute(rr95_menu_music_muted(), rr95_pedestrian_muted(), !rr95_video_muted());
         else g_aMixerRows[source][5] = (BYTE)g_aMixerRows[source][5] ? 0 : 1;
         mix_apply();
         *error_text = 0;
@@ -1623,6 +1737,9 @@ unsigned rr95_display_menu_help_format(MenuControl *control)
     }
     if (control->dwHelpId == RR95_CD_HELP_PLAYER && !*error_text) return RR95_CD_HELP_FORMAT | control->dwDrawFlags;
     if (popup_kind == POPUP_SOUND_MIX && (mix_row(control) >= 0 || control == &popup[MIX_ROWS + 1]))
+        return 0x4852;
+    if ((popup_kind == POPUP_COPS && control > &popup[0] && control < &popup[popup_count]) ||
+        (popup_kind == POPUP_FRAME_LIMIT && control >= &popup[1] && control <= &popup[4]))
         return 0x4852;
     return control->dwDrawFlags;
 }
@@ -1655,24 +1772,19 @@ static void mix_release(void)
 static bool mix_mute_hit(MenuControl *control, POINT point)
 {
     int middle = control->nH / 2;
-    RECT box = {MIX_MUTE_LEFT, middle - 7, MIX_MUTE_LEFT + 14, middle + 7};
+    SIZE size;
+    RR95MixColumns columns = mix_measure(&size);
+    RECT box = {columns.mute_left, middle - 7, columns.mute_left + 14, middle + 7};
     if (PtInRect(&box, point)) return true;
-    HDC dc = CreateCompatibleDC(NULL);
-    if (!dc) return false;
-    HGDIOBJ font = SelectObject(dc, g_pFontItemBold);
-    SIZE size = {0};
-    GetTextExtentPoint32A(dc, g_pLocaleStrings[209], (int)strlen(g_pLocaleStrings[209]), &size);
-    SelectObject(dc, font);
-    DeleteDC(dc);
-    box = (RECT){MIX_MUTE_LEFT + 18, middle - size.cy / 2,
-                 MIX_MUTE_LEFT + 18 + size.cx, middle + (size.cy + 1) / 2};
+    box = (RECT){columns.mute_left + MIX_MUTE_GAP, middle - size.cy / 2,
+                 columns.mute_left + MIX_MUTE_GAP + size.cx, middle + (size.cy + 1) / 2};
     if (box.right > control->nW) box.right = control->nW;
     return PtInRect(&box, point);
 }
 
 static void mix_mouse_level(MenuControl *control, int x)
 {
-    int width = MIX_TRACK_RIGHT - MIX_TRACK_LEFT;
+    int width = mix_measure(NULL).track_right - MIX_TRACK_LEFT;
     int value = (x - MIX_TRACK_LEFT) * 100 + mix_drag_bias;
     int level = value <= 0 ? 0 : value >= width * 100 ? 100 : (value + width / 2) / width;
     if (level == mix_level(mix_row(control))) return;
@@ -1697,12 +1809,13 @@ int rr95_display_menu_mouse(MenuControl *control, uint32_t message, uintptr_t bu
         mix_pressed = control;
         mix_pressed_mute = mix_mute_hit(control, point);
         int middle = control->nH / 2;
-        int thumb = MIX_TRACK_LEFT + (MIX_TRACK_RIGHT - MIX_TRACK_LEFT) * mix_level(index) / 100;
+        int track_right = mix_measure(NULL).track_right;
+        int thumb = MIX_TRACK_LEFT + (track_right - MIX_TRACK_LEFT) * mix_level(index) / 100;
         RECT handle = {thumb - 3, middle - 9, thumb + 3, middle + 9};
-        RECT track = {MIX_TRACK_LEFT - 1, middle - 5, MIX_TRACK_RIGHT + 1, middle + 5};
+        RECT track = {MIX_TRACK_LEFT - 1, middle - 5, track_right + 1, middle + 5};
         bool on_thumb = PtInRect(&handle, point);
         mix_dragging = on_thumb || PtInRect(&track, point);
-        mix_drag_bias = on_thumb ? mix_level(index) * (MIX_TRACK_RIGHT - MIX_TRACK_LEFT) -
+        mix_drag_bias = on_thumb ? mix_level(index) * (track_right - MIX_TRACK_LEFT) -
                                    (point.x - MIX_TRACK_LEFT) * 100 : 0;
         shim_window_capture(control->hWnd);
         if (mix_dragging && !on_thumb) mix_mouse_level(control, point.x);
@@ -1774,6 +1887,13 @@ int rr95_display_menu_key(MenuControl *control, uint32_t message, uintptr_t key)
         int direction = key == VK_LEFT || key == VK_NUMPAD4 ? -1 : key == VK_RIGHT || key == VK_NUMPAD6 ? 1 : 0;
         if (!direction) return 0;
         cycle_look((int)(control - popup), direction);
+        return 1;
+    }
+    bool cops_key = popup_kind == POPUP_COPS && (control == &popup[1] || control == &popup[2]);
+    if (cops_key && !g_nDialogCursorDepth && (message == WM_KEYDOWN || message == WM_SYSKEYDOWN)) {
+        int direction = key == VK_LEFT || key == VK_NUMPAD4 ? -1 : key == VK_RIGHT || key == VK_NUMPAD6 ? 1 : 0;
+        if (!direction) return 0;
+        cycle_cops((int)(control - popup), direction);
         return 1;
     }
     bool cd_row = popup_kind == POPUP_CD_PLAYER && (control == &popup[CD_ROW_MODE] ||
@@ -1916,6 +2036,12 @@ static int __fastcall activate(MenuControl *control)
         ResetDialogFocus();
         return 0;
     }
+    if (popup_kind == POPUP_FRAME_LIMIT && action == 1) {
+        if (rr95_vsync_select(!rr95_vsync_enabled())) *error_text = 0;
+        else snprintf(error_text, sizeof error_text, "%s", rr_display_text(RR_TEXT_FEATURE_ERROR));
+        redraw_popup();
+        return 0;
+    }
     if (popup_kind == POPUP_FRAME_LIMIT) {
         if (!rr95_frame_limit_select((uint32_t)action)) {
             snprintf(error_text, sizeof error_text, "%s", rr_display_text(RR_TEXT_FRAME_LIMIT_ERROR));
@@ -1943,7 +2069,7 @@ static int __fastcall activate(MenuControl *control)
         if (!choose_opponents(popup_kind, value)) redraw_popup();
         return 0;
     }
-    if (popup_kind == POPUP_SKIP_INTRO || popup_kind == POPUP_BACKGROUND_GAME ||
+    if (popup_kind == POPUP_SKIP_INTRO || popup_kind == POPUP_BACKGROUND_GAME || popup_kind == POPUP_ODOMETER ||
         popup_kind == POPUP_WIDESCREEN || popup_kind == POPUP_MENU_ART || popup_kind == POPUP_HIGH_RES_FONT ||
         popup_kind == POPUP_HQ_MUSIC || popup_kind == POPUP_ENGINE_SOUND || popup_kind == POPUP_HQ_EFFECTS ||
         popup_kind == POPUP_SIREN) {
@@ -2087,21 +2213,9 @@ static int __fastcall activate(MenuControl *control)
         ResetDialogFocus();
         return 0;
     }
-    if (popup_kind == POPUP_COP_FREQUENCY) {
-        if (!rr95_cop_frequency_select(rr_cop_frequency_shown(action - 1))) {
-            snprintf(error_text, sizeof error_text, "%s", rr95_cop_frequency_text(RR_COP_FREQUENCY_ERROR, 0));
-            redraw_popup();
-            return 0;
-        }
-        popup_kind = POPUP_NONE;
-        *error_text = 0;
-        ResetDialogFocus();
-        return 0;
-    }
-    if (popup_kind == POPUP_COP_AGGRESSION) {
-        if (!rr95_cop_aggression_select((RRCopAggression)(action - 1))) {
-            snprintf(error_text, sizeof error_text, "%s", rr95_cop_aggression_text(RR_COP_AGGRESSION_ERROR, 0));
-            redraw_popup();
+    if (popup_kind == POPUP_COPS) {
+        if (control != &popup[popup_count - 1]) {
+            cycle_cops(action, 1);
             return 0;
         }
         popup_kind = POPUP_NONE;

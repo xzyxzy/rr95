@@ -356,7 +356,7 @@ void rr95_course_map_draw(void)
     if (desc.ddpfPixelFormat.dwRGBBitCount == 8 || !desc.ddpfPixelFormat.dwRGBBitCount) {
         uint8_t *bits = desc.lpSurface;
         int width = (int)desc.dwWidth, height = (int)desc.dwHeight, ox, oy;
-        int view_h = hires ? height : 240;
+        int view_h = rr_course_map_view_height(hires ? height : 240);
         bool race_only = mode == RR95_MAP_RACE;
         if (map.view_height != view_h || map.race_only != race_only) {
             rr_course_map_layout(&map, view_h, race_only);

@@ -1,4 +1,5 @@
 #include "shim.h"
+#include "../app/game_folder.h"
 #include "../features/ps1_engines.h"
 #include "../features/siren_3do.h"
 #include "../platform/sdl3/platform_sdl3.h"
@@ -18,6 +19,7 @@
 #include "../features/klub_grudge.h"
 #include "../features/lean_fix.h"
 #include "../features/punch_shadow_fix.h"
+#include "../features/odometer.h"
 #include "../features/building_end_faces.h"
 #include "../features/far_texture_colors.h"
 #include "../features/course_map.h"
@@ -28,6 +30,7 @@
 #include "../features/race_detail.h"
 #include "../features/draw_distance.h"
 #include "../features/frame_limit.h"
+#include "../features/vsync.h"
 #include "../features/symmetric_steering.h"
 #include "../features/fork_cop_fix.h"
 #include "../features/city_pedestrian_fix.h"
@@ -254,7 +257,16 @@ static void canonical_directory(const char *input, char *output, size_t size)
     }
 }
 
-static void settings_problem(const ShimConfig *config, const char *detail)
+static void settings_utf8(const char *input, char *out, int size)
+{
+    WCHAR wide[RR95_PATH_MAX + 128];
+    if (!MultiByteToWideChar(CP_ACP, 0, input, -1, wide, (int)(sizeof wide / sizeof wide[0])) ||
+        !WideCharToMultiByte(CP_UTF8, 0, wide, -1, out, size, NULL, NULL)) {
+        snprintf(out, (size_t)size, "%s", input);
+    }
+}
+
+static void settings_problem(const ShimConfig *config, const char *detail, bool writing)
 {
     static const struct { LANGID language; const char *text; } texts[] = {
         {LANG_GERMAN, "Road Rash kann seine Einstellungsdatei nicht lesen:\n\n%s\n\n%s\n\n"
@@ -268,21 +280,24 @@ static void settings_problem(const ShimConfig *config, const char *detail)
         {LANG_FINNISH, "Road Rash ei pysty lukemaan asetustiedostoaan:\n\n%s\n\n%s\n\n"
                        "Korjaa kyseinen rivi tai poista tiedosto, niin peli aloittaa oletusasetuksilla."},
     };
-    const char *format = "Road Rash cannot read its settings file:\n\n%s\n\n%s\n\n"
-                         "Correct that line, or delete the file to start again with default settings.";
-    LANGID language = PRIMARYLANGID(GetUserDefaultUILanguage());
-    for (size_t i = 0; i < sizeof texts / sizeof texts[0]; ++i) {
-        if (texts[i].language == language) {
-            format = texts[i].text;
+    const char *format;
+    char reason[3 * (RR95_PATH_MAX + 128)];
+    if (writing) {
+        format = "Road Rash could not save its settings file:\n\n%s\n\n%s\n\n"
+                 "Make the folder writable, or use --settings <file> to choose a writable location.";
+        settings_utf8(detail, reason, sizeof reason);
+        detail = reason;
+    } else {
+        format = "Road Rash cannot read its settings file:\n\n%s\n\n%s\n\n"
+                 "Correct that line, or delete the file to start again with default settings.";
+        LANGID language = PRIMARYLANGID(GetUserDefaultUILanguage());
+        for (size_t i = 0; i < sizeof texts / sizeof texts[0]; ++i) {
+            if (texts[i].language == language) format = texts[i].text;
         }
     }
-    WCHAR wide[MAX_PATH];
     char path[MAX_PATH * 3];
-    if (!MultiByteToWideChar(CP_ACP, 0, config->settings_path, -1, wide, MAX_PATH) ||
-        !WideCharToMultiByte(CP_UTF8, 0, wide, -1, path, (int)sizeof path, NULL, NULL)) {
-        snprintf(path, sizeof path, "%s", config->settings_path);
-    }
-    char text[1536];
+    settings_utf8(config->settings_path, path, sizeof path);
+    char text[sizeof path + sizeof reason + 256];
     snprintf(text, sizeof text, format, path, detail);
     if (config->log_dialogs) {
         shim_log("message box \"RR95\": %s", text);
@@ -293,7 +308,7 @@ static void settings_problem(const ShimConfig *config, const char *detail)
     }
 }
 
-bool shim_startup(const ShimConfig *config)
+bool shim_startup(const ShimConfig *config, bool create_settings_parent, const char *settings_fallback)
 {
     g_shim.config = *config;
     g_shim.main_thread = GetCurrentThreadId();
@@ -307,20 +322,25 @@ bool shim_startup(const ShimConfig *config)
         return false;
     }
     g_shim.start_ms = g_shim.platform_api->ticks_ms(g_shim.platform);
-    char settings_error[256];
-    status = rr_settings_open_reporting(config->settings_path, &g_shim.settings, settings_error,
-                                        sizeof settings_error);
+    RRStartupSettings settings;
+    status = rr95_prepare_startup_settings(config->settings_path, settings_fallback, g_shim.data_directory,
+                                           create_settings_parent, &settings);
+    if (settings.path != config->settings_path) {
+        shim_log("settings: could not save %s; %s Documents settings at %s",
+                 config->settings_path, status == RR_OK ? "using" : "could not use", settings.path);
+    }
+    g_shim.config.settings_path = settings.path;
     if (status != RR_OK) {
-        shim_log("cannot open settings %s: %s (status %d)", config->settings_path, settings_error, (int)status);
-        settings_problem(config, settings_error);
+        if (settings.write_failed) shim_log("writing settings failed: %s", settings.error);
+        else shim_log("cannot open settings %s: %s (status %d)", settings.path, settings.error, (int)status);
+        settings_problem(&g_shim.config, settings.error, settings.write_failed);
         return false;
     }
+    g_shim.settings = settings.store;
     for (size_t i = 0; i < rr_settings_warning_count(g_shim.settings); ++i) {
         shim_log("settings: %s", rr_settings_warning(g_shim.settings, i));
     }
-    if (!shim_registry_startup()) {
-        return false;
-    }
+    shim_registry_startup();
     status = rr_display_load_initial(g_shim.settings, &g_shim.display, &g_shim.default_window_size);
     if (status != RR_OK) {
         shim_log("cannot load display settings (status %d)", (int)status);
@@ -406,12 +426,20 @@ bool shim_startup(const ShimConfig *config)
         shim_log("cannot load frame limiter settings");
         return false;
     }
+    if (!rr95_vsync_startup(g_shim.settings)) {
+        shim_log("cannot load vsync setting");
+        return false;
+    }
     if (!rr95_lean_fix_startup(g_shim.settings)) {
         shim_log("cannot load lean fix settings");
         return false;
     }
     if (!rr95_punch_shadow_fix_startup(g_shim.settings)) {
         shim_log("cannot load punch shadow fix settings");
+        return false;
+    }
+    if (!rr95_odometer_startup(g_shim.settings)) {
+        shim_log("cannot load odometer settings");
         return false;
     }
     if (!rr95_far_texture_colors_startup(g_shim.settings)) {
@@ -490,7 +518,7 @@ bool shim_startup(const ShimConfig *config)
         return false;
     }
     rr_display_override(&g_shim.display, &config->display_overrides, config->display_override_mask);
-    shim_log("data folder %s, settings %s", g_shim.data_directory, config->settings_path);
+    shim_log("data folder %s, settings %s", g_shim.data_directory, g_shim.config.settings_path);
     return true;
 }
 

@@ -43,6 +43,8 @@ bool __wrap_rr95_jessie_audio_wait(RRJessieAudio *audio, uint64_t at_us)
 }
 
 bool rr95_hq_music_enabled(void) { return hq_enabled; }
+static int movie_volume;
+int rr95_movie_volume(void) { return movie_volume; }
 RRMP3Stream *rr95_hq_music_open(const char *song)
 {
     if (!hq_enabled || strcmp(song, "P_JESSIE")) return NULL;
@@ -462,6 +464,46 @@ static void test_audio_off_and_lead(void)
     video_visible = true;
     step(1, 0);
     CHECK(screen(10, 10) == grey(3));
+    close_all(id);
+}
+
+static float master_volume_sample(int volume)
+{
+    open_driver();
+    MCIDEVICEID id = 0;
+    CHECK(open_clip(clip_path, &id) == 0);
+    configure(id);
+    movie_volume = volume;
+    play(id);
+    step(10, 10);
+    float sample = last_mixed;
+    close_all(id);
+    return sample;
+}
+
+static void test_master_volume(void)
+{
+    float full = master_volume_sample(0);
+    CHECK(clip_of(full) == 1);
+    float ten = master_volume_sample(-1938);
+    CHECK(ten > full * 0.100f && ten < full * 0.115f);
+    CHECK(master_volume_sample(-10000) == 0.0f);
+
+    open_driver();
+    MCIDEVICEID id = 0;
+    CHECK(open_clip(clip_path, &id) == 0);
+    configure(id);
+    movie_volume = 0;
+    MCI_SET_PARMS off = {0, 0, MCI_SET_AUDIO_ALL};
+    CHECK(mciSendCommandA(id, MCI_SET, MCI_SET_AUDIO | MCI_SET_OFF, (DWORD_PTR)&off) == 0);
+    play(id);
+    step(10, 10);
+    CHECK(last_mixed == 0.0f);
+    movie_volume = -1938;
+    CHECK(mciSendCommandA(id, MCI_SET, MCI_SET_AUDIO | MCI_SET_ON, (DWORD_PTR)&off) == 0);
+    step(10, 10);
+    CHECK(last_mixed > 0.0f && last_mixed < full * 0.115f);
+    movie_volume = 0;
     close_all(id);
 }
 
@@ -899,6 +941,7 @@ int main(int argc, char **argv)
     test_pause_resume();
     test_stop_and_close_request();
     test_audio_off_and_lead();
+    test_master_volume();
     test_damaged_files();
     if (argc > 3) {
         test_mp4(argv[2], argv[3]);

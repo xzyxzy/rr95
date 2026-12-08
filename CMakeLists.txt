@@ -221,9 +221,10 @@ add_library(rr95_shim OBJECT
     src/features/cop_aggression.c src/features/cop_aggression_race.c
     src/features/rider_aggression.c src/features/rider_aggression_race.c src/features/klub_grudge.c src/features/lean_fix.c
     src/features/fork_cop_fix.c src/features/city_pedestrian_fix.c src/features/punch_shadow_fix.c src/features/building_end_faces.c src/features/bike_menu_order.c
+    src/features/odometer.c
     src/features/far_texture_colors.c src/features/far_texture_colors_race.c
     src/features/symmetric_steering.c src/features/restroom_pictures.c src/features/menu_navigation.c src/features/sound_mix.c src/features/gamepad_glyphs.c
-    src/features/ps1_controls.c src/features/vibration.c src/features/taunt.c src/features/cd_player.c src/features/cd_player_logic.c src/features/race_pause_controls.c src/features/native_120hz.c src/features/frame_limit.c
+    src/features/ps1_controls.c src/features/vibration.c src/features/taunt.c src/features/cd_player.c src/features/cd_player_logic.c src/features/race_pause_controls.c src/features/native_120hz.c src/features/frame_limit.c src/features/vsync.c
     src/features/build_info.c src/features/save_slots.c src/features/panel_kit.c src/features/panel_input.c src/features/save_screen.c src/features/grudges.c src/features/grudge_sheet.c
     src/features/rider_livery.c src/features/rider_colors.c src/features/rider_colors_race.c src/features/rider_colors_screen.c
     src/features/achievements.c src/features/achievements_race.c src/features/achievements_runtime.c src/features/achievements_screen.c
@@ -666,6 +667,9 @@ if(BUILD_TESTING)
     rr95_add_unit_test(rr95_punch_shadow_fix_tests NAME punch_shadow_fix
         SOURCES tests/punch_shadow_fix.c src/features/punch_shadow_fix.c
         LIBRARIES rr95_settings ARGS "${CMAKE_CURRENT_BINARY_DIR}/punch-shadow-fix.ini")
+    rr95_add_unit_test(rr95_odometer_tests NAME odometer
+        SOURCES tests/odometer.c src/features/odometer.c
+        LIBRARIES rr95_settings ARGS "${CMAKE_CURRENT_BINARY_DIR}/odometer.ini")
     rr95_add_unit_test(rr95_building_end_faces_tests NAME building_end_faces GAME_OBJECTS
         SOURCES tests/building_end_faces.c src/features/building_end_faces.c
         LIBRARIES rr95_settings ARGS "${CMAKE_CURRENT_BINARY_DIR}/building-end-faces.ini")

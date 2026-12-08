@@ -480,8 +480,7 @@ static void draw_start(RRCourseMap *map, float sx, float sy, float radius)
 
 void rr_course_map_layout(RRCourseMap *map, int height, bool race_only)
 {
-    if (height < 240) height = 240;
-    if (height > 720) height = 720;
+    height = rr_course_map_view_height(height);
     int radius = (height + 120) / 240;
     float room = PAD * height / 480.0f;
     map->race_only = race_only;

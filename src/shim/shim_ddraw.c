@@ -1,5 +1,6 @@
 #include "shim.h"
 #include "../renderer/twin.h"
+#include "../features/vsync.h"
 
 #include <ddraw.h>
 #include <stddef.h>
@@ -30,7 +31,7 @@ typedef struct ShimSurface {
     ShimPalette *palette;
     DDCOLORKEY source_key;
     bool has_source_key;
-    bool locked;
+    bool locked, lock_read_only;
     HDC dc;
     HBITMAP dib;
     HGDIOBJ dib_previous;
@@ -1126,13 +1127,14 @@ static HRESULT WINAPI surface_is_lost(IDirectDrawSurface *self)
 
 static HRESULT WINAPI surface_lock(IDirectDrawSurface *self, LPRECT rect, LPDDSURFACEDESC desc, DWORD flags, HANDLE event)
 {
-    (void)flags; (void)event;
+    (void)event;
     ShimSurface *surface = from_iface(self);
     if (!desc) return DDERR_INVALIDPARAMS;
     if (surface->locked || surface->dc) return DDERR_SURFACEBUSY;
-    if (surface->twin) twin_refresh_reference();
+    bool read_only = (flags & DDLOCK_READONLY) != 0;
+    if (!read_only && surface->twin) twin_refresh_reference();
     RRSurfaceMap map;
-    RRStatus status = g_shim.renderer_api->surface_map(surface->surface, RR_MAP_READ_WRITE, &map);
+    RRStatus status = g_shim.renderer_api->surface_map(surface->surface, read_only ? RR_MAP_READ : RR_MAP_READ_WRITE, &map);
     if (status != RR_OK) {
         report_failure("IDirectDrawSurface::Lock", status);
         return status_to_hresult(status);
@@ -1146,11 +1148,12 @@ static HRESULT WINAPI surface_lock(IDirectDrawSurface *self, LPRECT rect, LPDDSU
     desc->lpSurface = pixels;
     desc->dwFlags |= DDSD_LPSURFACE;
     surface->locked = true;
-    if (surface->twin) {
+    surface->lock_read_only = read_only;
+    if (!read_only && surface->twin) {
         rr_twin_target = (RRTwinTarget){map.pixels, (size_t)map.pitch_bytes * surface->height, map.pitch_bytes,
                                         surface->twin, g_twin.lut, 0, twin_side(surface), NULL};
     }
-    if (g_shim.surface_hook) {
+    if (!read_only && g_shim.surface_hook) {
         RRRect covered;
         bool has_rect = to_rr_rect(rect, &covered);
         ShimSurfaceChange change = blit_change(surface, has_rect ? &covered : NULL, NULL, NULL, 0);
@@ -1165,10 +1168,12 @@ static HRESULT WINAPI surface_unlock(IDirectDrawSurface *self, LPVOID data)
     (void)data;
     ShimSurface *surface = from_iface(self);
     if (!surface->locked) return DDERR_NOTLOCKED;
+    bool read_only = surface->lock_read_only;
     surface->locked = false;
-    if (surface->twin && rr_twin_target.twin == surface->twin) memset(&rr_twin_target, 0, sizeof rr_twin_target);
+    if (!read_only && surface->twin && rr_twin_target.twin == surface->twin)
+        memset(&rr_twin_target, 0, sizeof rr_twin_target);
     RRStatus status = g_shim.renderer_api->surface_unmap(surface->surface);
-    if (is_display(surface)) InterlockedExchange(&g_display_dirty, 1);
+    if (!read_only && is_display(surface)) InterlockedExchange(&g_display_dirty, 1);
     return status_to_hresult(status);
 }
 
@@ -1568,6 +1573,7 @@ static HRESULT WINAPI dd_set_display_mode(IDirectDraw *self, DWORD width, DWORD 
                                                  &g_shim.renderer);
         if (status == RR_OK)
             status = g_shim.renderer_api->set_integer_scaling(g_shim.renderer, g_shim.display.integer_scaling);
+        if (status == RR_OK) rr95_vsync_apply();
         if (status == RR_OK && g_shim.renderer_ready) {
             g_shim.renderer_ready(g_shim.renderer);
         }

@@ -40,6 +40,8 @@ static WAVEFORMATEX sound_format;
 static IDirectSoundBuffer fake_buffer;
 static IDirectSound fake_device;
 
+static bool menu_music_muted;
+bool rr95_menu_music_muted(void) { return menu_music_muted; }
 void shim_log(const char *format, ...) { (void)format; }
 int __fastcall SwitchMusicSong(const char *song) { CHECK(song && *song); ++switches; g_bMusicMixerRunning = 1; return 0; }
 void PauseMusicStream(void) { ++pauses; g_bMusicMixerRunning = 0; }
@@ -394,13 +396,16 @@ static void feature_tests(const char *folder)
     CHECK(PeekMessageA(&message, NULL, 0xc000, 0xffff, PM_REMOVE));
     CHECK(rr95_hq_music_refresh_menu(message.message, "HB_Trip") && switches == 1 && pauses == 1 && !g_bMusicMixerRunning);
     g_bMusicMixerRunning = 1;
+    g_aMixerRows[1][5] = 1;
     CHECK(rr95_hq_music_select(false));
     CHECK(PeekMessageA(&message, NULL, 0xc000, 0xffff, PM_REMOVE));
     CHECK(rr95_hq_music_refresh_menu(message.message, "HB_Trip") && switches == 2 && pauses == 1 && g_bMusicMixerRunning);
-    g_aMixerRows[1][5] = 1;
+    g_aMixerRows[1][5] = 0;
+    menu_music_muted = true;
     CHECK(rr95_hq_music_select(true));
     CHECK(PeekMessageA(&message, NULL, 0xc000, 0xffff, PM_REMOVE));
     CHECK(rr95_hq_music_refresh_menu(message.message, "HB_Trip") && pauses == 2 && !g_bMusicMixerRunning);
+    menu_music_muted = false;
     CHECK(!rr95_hq_music_refresh_menu(WM_USER, "HB_Trip"));
     g_hMusicStreamThread = NULL;
     HANDLE held = CreateFileA(ini, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);

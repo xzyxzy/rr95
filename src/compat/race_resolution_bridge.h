@@ -4,11 +4,8 @@
 #include <windows.h>
 #include <ddraw.h>
 
-/* The high-res game's artwork and HUD use 480-line coordinates. Scale is in eighths. */
-enum {
-    RR_RACE_SCALE_ONE = 8, RR_RACE_SCALE_MAX = 18,
-    RR_RACE_MAX_HEIGHT = 480 * RR_RACE_SCALE_MAX / RR_RACE_SCALE_ONE
-};
+#include "race_resolution_limits.h"
+
 extern int rr95_race_scale8;
 
 static inline int rr95_race_px(int native)

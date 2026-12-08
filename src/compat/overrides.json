@@ -478,7 +478,7 @@
     "StartMusicStream": {
       "headers": ["sound_mix_bridge.h", "hq_music_bridge.h"],
       "edits": [
-        {"old": "g_aMixerRows[MIXER_ROW_SONG][MIXER_LEVEL] * g_aMixerRows[MIXER_ROW_MASTER][MIXER_LEVEL]", "new": "rr95_menu_music_level(g_aMixerRows[MIXER_ROW_SONG][MIXER_LEVEL]) * g_aMixerRows[MIXER_ROW_MASTER][MIXER_LEVEL]", "count": 1},
+        {"old": "g_aMixerRows[MIXER_ROW_SONG][MIXER_LEVEL] * g_aMixerRows[MIXER_ROW_MASTER][MIXER_LEVEL]", "new": "rr95_menu_music_level() * g_aMixerRows[MIXER_ROW_MASTER][MIXER_LEVEL]", "count": 1},
         {"old": "MUSIC_ATTENUATION((int)dwVolume)", "new": "-g_alMusicVolumeCurve[rr95_music_curve_index((int)dwVolume)]", "count": 1},
         {"old": "timeSetEvent(MUSIC_TIMER_MS, MUSIC_TIMER_RESOLUTION, MusicTimerProc, 0, TIME_PERIODIC)", "new": "rr95_music_timer_start(MUSIC_TIMER_MS, MUSIC_TIMER_RESOLUTION, MusicTimerProc)", "count": 1}
       ]
@@ -490,7 +490,7 @@
     "UpdateMusicVolume": {
       "headers": ["sound_mix_bridge.h"],
       "edits": [
-        {"old": "g_aMixerRows[MIXER_ROW_SONG][MIXER_LEVEL] * g_aMixerRows[MIXER_ROW_MASTER][MIXER_LEVEL]", "new": "rr95_menu_music_level(g_aMixerRows[MIXER_ROW_SONG][MIXER_LEVEL]) * g_aMixerRows[MIXER_ROW_MASTER][MIXER_LEVEL]", "count": 1},
+        {"old": "g_aMixerRows[MIXER_ROW_SONG][MIXER_LEVEL] * g_aMixerRows[MIXER_ROW_MASTER][MIXER_LEVEL]", "new": "rr95_menu_music_level() * g_aMixerRows[MIXER_ROW_MASTER][MIXER_LEVEL]", "count": 1},
         {"old": "MUSIC_ATTENUATION((int)dwVolume)", "new": "-g_alMusicVolumeCurve[rr95_music_curve_index((int)dwVolume)]", "count": 1}
       ]
     },
@@ -816,9 +816,16 @@
         {"old": "rect.bottom = g_nHorizonHeight;", "new": "rect.bottom = rr95_race_px(g_nHorizonHeight);", "count": 1}
       ]
     },
-    "RenderHUD": {
-      "headers": ["widescreen_bridge.h", "race_pause_bridge.h", "race_resolution_bridge.h"],
+    "UpdateOdometerReading": {
+      "headers": ["odometer_bridge.h"],
       "edits": [
+        {"old": "else g_HudGaugeState.bOdometer = (BYTE)(((g_pPlayerRacer->nDrawZ >> 8) - 50) / 33);", "new": "else g_HudGaugeState.bOdometer = (BYTE)(((g_pPlayerRacer->nDrawZ >> 8) - 50) / 33); rr95_distance_record(g_pPlayerRacer->nDrawZ, IsMetricUnits());", "count": 1}
+      ]
+    },
+    "RenderHUD": {
+      "headers": ["widescreen_bridge.h", "race_pause_bridge.h", "race_resolution_bridge.h", "odometer_bridge.h"],
+      "edits": [
+        {"old": "g_HudGaugeState.bOdometer, 10)", "new": "rr95_distance_shown(rr95_distance_ridden(), g_pPlayerRacer->pRider->nFinishDistance, IsMetricUnits()), 10)", "count": 1},
         {"old": "DrawTextShadow(hDc, g_szHudRaceMessage, &messageRect, HUD_MESSAGE_FORMAT, HUD_WHITE);", "new": "if (!rr95_race_pause_draw(hDc, &messageRect, HUD_MESSAGE_FORMAT, HUD_WHITE)) DrawTextShadow(hDc, g_szHudRaceMessage, &messageRect, HUD_MESSAGE_FORMAT, HUD_WHITE);", "count": 1},
         {"old": "if (g_dwInsetX) messageRect.right = 640;", "new": "if (g_dwInsetX && !rr95_wide_active()) messageRect.right = 640;", "count": 1},
         {"old": "textRect.left = 320;\n                        textRect.right = 640;", "new": "textRect.left = g_dwScreenWidth / 2;\n                        textRect.right = g_dwScreenWidth;", "count": 1},
@@ -844,6 +851,13 @@
     "CaptureGameBuffers": {
       "headers": [],
       "edits": [{"old": "if (!g_bInset && !g_bHiRes)", "new": "if (!g_bInset)", "count": 1}]
+    },
+    "CaptureScreen": {
+      "headers": [],
+      "edits": [
+        {"old": "DDSURFACEDESC desc;", "new": "DDSURFACEDESC desc = {.dwSize = sizeof desc};", "count": 1},
+        {"old": "\n\n        if (LockSurface(g_pMenuFrontSurface, &desc)) {", "new": "\n        RestoreLostSurface(g_pMenuFrontSurface);\n        if (IDirectDrawSurface_Lock(g_pMenuFrontSurface, NULL, &desc, DDLOCK_WAIT | DDLOCK_READONLY, NULL) == DD_OK) {", "count": 1}
+      ]
     },
     "AllocateBikePool": {
       "headers": ["opponents_bridge.h"],

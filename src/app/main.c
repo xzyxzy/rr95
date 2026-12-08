@@ -46,7 +46,7 @@
 
 int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, int show);
 
-static char settings_path[MAX_PATH];
+static RRSettingsPaths settings_paths;
 
 static void usage(void)
 {
@@ -502,7 +502,7 @@ int main(int argc, char **argv)
         !resolve_option("--capture-frames", &config.capture_directory, capture_storage, sizeof capture_storage) ||
         !resolve_option("--audio-tap", &config.audio_tap_path, tap_storage, sizeof tap_storage) ||
         !resolve_option("--achievements-file", &achievements_file, achievements_storage, sizeof achievements_storage) ||
-        !resolve_option("--settings", &config.settings_path, settings_path, sizeof settings_path)) {
+        !resolve_option("--settings", &config.settings_path, settings_paths.primary, sizeof settings_paths.primary)) {
         return 2;
     }
 
@@ -514,18 +514,11 @@ int main(int argc, char **argv)
         return 1;
     }
     *slash = 0;
-    const char *app_data = getenv("APPDATA");
-    if (default_settings) {
-        if (!rr95_choose_settings_path(exe_folder, NULL, app_data, settings_path, sizeof settings_path)) {
-            fputs("rr95: cannot choose a place for rr95.ini; pass --settings\n", stderr);
-            return 1;
-        }
-        config.settings_path = settings_path;
-    }
-
+    char documents[MAX_PATH] = "";
     char saved_folder[MAX_PATH];
     if (default_settings) {
-        rr95_read_remembered_game_folder(exe_folder, app_data, saved_folder, sizeof saved_folder);
+        rr95_documents_folder(documents);
+        rr95_read_remembered_game_folder(exe_folder, documents, saved_folder, sizeof saved_folder);
     } else {
         rr95_read_saved_game_folder(config.settings_path, saved_folder, sizeof saved_folder);
     }
@@ -540,12 +533,13 @@ int main(int argc, char **argv)
     bool have_folder = rr95_find_game_folder(&request, &system, &found);
 
     if (have_folder && default_settings) {
-        char chosen[MAX_PATH];
-        if (!rr95_choose_settings_path(exe_folder, found.folder, app_data, chosen, sizeof chosen)) {
-            fputs("rr95: cannot choose a place for rr95.ini outside the game folder; pass --settings\n", stderr);
+        if (!rr95_choose_settings_paths(exe_folder, found.folder, documents, &settings_paths)) {
+            rr95_folder_picker_tell(config.log_dialogs, "Road Rash cannot choose a settings file outside the game folder.\n\n"
+                                 "Use --settings <file> to choose a writable location.");
+            flush_early_log();
             return 1;
         }
-        strcpy(settings_path, chosen);
+        config.settings_path = settings_paths.primary;
     }
     if (have_folder && (!outside_game_folder("--settings", config.settings_path, found.folder) ||
                         !outside_game_folder("--achievements-file", achievements_file, found.folder) ||
@@ -571,20 +565,11 @@ int main(int argc, char **argv)
     flush_early_log();
     shim_log("game folder: %s, from %s (%s)", found.folder, rr95_folder_source_name(found.source), found.how);
     config.data_directory = found.folder;
-    if (default_settings) {
-        char folder[MAX_PATH];
-        strcpy(folder, settings_path);
-        char *end = strrchr(folder, '\\');
-        if (end) {
-            *end = 0;
-            CreateDirectoryA(folder, NULL);
-        }
-    }
-
     atexit(at_exit);
-    if (!shim_startup(&config)) {
+    if (!shim_startup(&config, default_settings, default_settings ? settings_paths.fallback : NULL)) {
         return 1;
     }
+    config.settings_path = g_shim.config.settings_path;
     if (!rr95_ps1_engines_startup(g_shim.settings, exe_folder)) {
         shim_log("cannot load engine sound settings");
         return 1;

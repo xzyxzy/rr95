@@ -120,11 +120,12 @@ static void test_scaling(void)
     RRMapNode longest[] = {road(6000, wiggle, -1, 5800)};
     CHECK(rr_course_map_walk(&map, longest, 1, 0));
     rr_course_map_shape(&map, -1, 0);
-    const int heights[] = {240, 480, 540, 720};
+    const int heights[] = {240, 480, 540, 720, 1080};
     for (unsigned i = 0; i < sizeof heights / sizeof heights[0]; ++i) {
         int h = heights[i];
         for (int race = 0; race < 2; race++) {
             rr_course_map_layout(&map, h, race);
+            CHECK(map.view_height == h);
             CHECK(map.box_w == (150 * h + 240) / 480 && map.box_h == (230 * h + 240) / 480);
             CHECK(fits_box() && map.mark_count > 0);
             bool inside = true;
@@ -506,7 +507,7 @@ static void test_colors(void)
     CHECK(frame[40 * 64 + 40] == 230);
 }
 
-static uint8_t pixels[480 * 2048];
+static uint8_t pixels[1080 * 1920];
 static int surface_w = 640, surface_h = 480, locks;
 
 static HRESULT WINAPI fake_lock(IDirectDrawSurface *self, LPRECT rect, LPDDSURFACEDESC desc, DWORD flags, HANDLE event)
@@ -681,6 +682,40 @@ static void test_branch_dot(void)
     sharp_text = false;
 }
 
+static void test_1080p_drawing(uint8_t red)
+{
+    const int widths[] = {1440, 1920};
+    int saved_w = surface_w, saved_h = surface_h;
+    surface_h = 1080;
+    for (unsigned i = 0; i < sizeof widths / sizeof widths[0]; ++i) {
+        surface_w = widths[i];
+        memset(pixels, 230, sizeof pixels);
+        rr95_course_map_draw();
+        RRMapFrame frame;
+        CHECK(rr95_course_map_frame(&frame) && frame.map);
+        if (!frame.map) continue;
+        CHECK(frame.x == 32 && frame.y == 144 && frame.picture_w == surface_w && frame.picture_h == 1080);
+        CHECK(frame.map->box_w == 338 && frame.map->box_h == 518 && frame.map->view_height == 1080);
+        CHECK(count_color(frame.x, frame.y, 338, 518, red) > 10);
+        CHECK(rr95_course_map_bottom(480, 171) == 295);
+
+        unsigned serial = frame.layout_serial;
+        sharp_text = true;
+        memset(pixels, 230, sizeof pixels);
+        rr95_course_map_draw();
+        sharp_text = false;
+        CHECK(rr95_course_map_frame(&frame) && frame.layout_serial == serial);
+        if (frame.map) {
+            int w, h;
+            rr_course_map_smooth_size(frame.map, 480.0f / frame.picture_h, &w, &h);
+            CHECK(abs(w - 2 * RR_MAP_SMOOTH_PAD - RR_MAP_BOX_W) <= 1);
+            CHECK(abs(h - 2 * RR_MAP_SMOOTH_PAD - RR_MAP_BOX_H) <= 1);
+        }
+    }
+    surface_w = saved_w;
+    surface_h = saved_h;
+}
+
 static void test_game_drawing(const char *ini)
 {
     surface_table.Lock = fake_lock;
@@ -768,6 +803,7 @@ static void test_game_drawing(const char *ini)
     CHECK(rr95_course_map_select(RR95_MAP_WHOLE));
     test_smooth_drawing(before);
     test_branch_dot();
+    test_1080p_drawing(red);
 
     memset(pixels, 230, sizeof pixels);
     rivals[0].bFlags = 0x10;

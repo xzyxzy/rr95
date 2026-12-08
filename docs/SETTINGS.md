@@ -1,7 +1,15 @@
 # rr95.ini settings
 
-rr95 creates `rr95.ini` beside `rr95.exe` on first run. If the executable is inside your Road Rash
-game folder, look in `%APPDATA%\rr95\rr95.ini` instead. Use `--settings <file>` to choose another file.
+rr95 prefers a writable `rr95.ini` beside `rr95.exe`. If it cannot save or create that file, it
+uses `rr95\rr95.ini` under your Windows Documents folder (including a redirected Documents
+folder). An existing writable Documents INI is preferred over a missing or unwritable portable
+INI. If there is no Documents INI yet, rr95 carries over the settings it can read from the
+portable file without changing it.
+
+If the executable is inside your original Road Rash game folder, rr95 uses the Documents location
+without trying to write beside the EXE. An explicit `--settings <file>` is not redirected. If no
+allowed settings path can be saved, rr95 shows the failing path and error. New saves and
+achievements are stored beside the active INI; existing saves are not moved.
 
 Close the game before editing the file. You can also change most settings in the menus;
 the last column shows where. Open **Options** from the **Restroom**.
@@ -24,6 +32,7 @@ the last column shows where. Open **Options** from the **Restroom**.
 | `window_maximized` | `true`, `false` | `false` | Whether the window was left maximized. Saved by the game. |
 | `fullscreen_monitor` | `0` to `255` | `0` | The monitor for fullscreen. `0` follows the primary monitor; other numbers match `--list-monitors`. Options > Display > Monitor. |
 | `frame_limit` | `30`, `60`, `120` | `120` | Frame rate in local races. `30` and `60` keep the original 60 Hz simulation; `120` runs it at 120 Hz. Options > Display > FPS Limit. |
+| `vsync` | `true`, `false` | `true` | Wait for the monitor before showing each frame, so pictures never tear. |
 | `integer_scaling` | `true`, `false` | `false` | Scale by whole pixels instead of filling the window. Options > Display > Scaling. |
 | `race_picture` | `crisp`, `smooth` | `crisp` | `smooth` blends pixels when the race picture is enlarged. Options > Display > Race Picture > Filter. |
 | `widescreen` | `true`, `false` | `true` | Races take the window's shape and menus fill the window. Off keeps 4:3. Options > Display > Widescreen. |
@@ -50,8 +59,8 @@ the last column shows where. Open **Options** from the **Restroom**.
 | `chat` | `off`, `small`, `large` | `off` | The chat box in network races. |
 | `opponents` | `0` to `250` | `14` | Computer riders in Thrash and Big Game. `14` is the original field. Options > Gameplay > Opponents. |
 | `start_position` | `0` to `251` | `0` | Your place on the starting grid, from first to last. `0` keeps the original grid. Options > Gameplay > Grid Position. |
-| `cop_frequency` | `off`, `normal`, `more`, `lots` | `normal` | How often cops appear in single-player races. Options > Gameplay > Cop Frequency. |
-| `cop_aggression` | `calm`, `normal`, `mean` | `normal` | How hard cops chase and fight you in single-player races. Options > Gameplay > Cop Aggression. |
+| `cop_frequency` | `off`, `normal`, `more`, `lots` | `normal` | How often cops appear in single-player races. Options > Gameplay > Cops > Cop Frequency. |
+| `cop_aggression` | `calm`, `normal`, `mean` | `normal` | How hard cops chase and fight you in single-player races. Options > Gameplay > Cops > Cop Aggression. |
 | `rider_aggression` | `none`, `calm`, `normal`, `mean` | `normal` | How readily computer riders fight in single-player races. Options > Gameplay > Rider Aggression. |
 
 ## [Multiplayer]
@@ -83,10 +92,12 @@ the last column shows where. Open **Options** from the **Restroom**.
 
 | Setting | Values | Default | What it does |
 |---|---|---|---|
-| `menu_music_volume` | `0` to `100` | `80` | Menu song volume. Restroom > Sound Mix > Menu Music. |
+| `menu_music_volume` | `0` to `100` | `80` | Menu song volume, scaled by Master Volume. Restroom > Sound Mix > Menu Music. A level saved under the old Interface Volume row is folded in once. |
 | `pedestrian_volume` | `0` to `100` | `80` | Pedestrian voice volume. Restroom > Sound Mix > Pedestrians. |
+| `video_volume` | `0` to `100` | `80` | Volume of cutscenes, showroom videos and music videos, scaled by Master Volume. Restroom > Sound Mix > Videos. |
 | `menu_music_muted` | `true`, `false` | `false` | Mutes menu songs and keeps their level. Restroom > Sound Mix. |
 | `pedestrian_muted` | `true`, `false` | `false` | Mutes pedestrian voices and keeps their level. Restroom > Sound Mix. |
+| `video_muted` | `true`, `false` | `false` | Mutes cutscenes, showroom videos and music videos, and keeps their level. Restroom > Sound Mix. |
 
 ## [Language]
 
@@ -149,6 +160,7 @@ These settings control the features rr95 adds to the original game.
 | `ps1_controls` | `true`, `false` | `false` | Classic controls, a PlayStation-style layout. Restroom > Configure Input > Classic controls. |
 | `vibration` | `true`, `false` | `false` | Vibrates only while you play with the controller, even if you switch mid-race. Restroom > Configure Input > Vibration. |
 | `taunt_angers_riders` | `true`, `false` | `true` | Taunting increases a nearby computer rider's grudge against you. |
+| `odometer` | `ridden`, `remaining` | `ridden` | What the race dashboard counts: the distance ridden, or the distance remaining to the finish. Options > Gameplay > Odometer. |
 
 ## [Saved by the game, do not edit]
 
@@ -158,7 +170,7 @@ These settings control the features rr95 adds to the original game.
 | `classic_controls` | Eleven hex bytes | `01 03 28 05 04 08 07 02 00 26 06` | Classic controller bindings, kept apart from the standard ones. |
 | `music_controls` | Three hex bytes | `86 0a 0a` | The first byte is the CD key (Del); the next two are the standard and Classic controller buttons (Start). Set them in Options > Audio > CD Player > CD Button. Rebinding Dismount leaves the CD key alone. Configure Input > Keyboard Defaults restores Del. |
 | `taunt_controls` | Four hex bytes | `74 09 09 01` | Taunt bindings. The defaults are T on the keyboard and Select/Back on either controller layout. Restroom > Configure Input. |
-| `mixer` | Hex bytes | The game's defaults | Sound Mix levels of the original channels. |
+| `mixer` | Hex bytes | The game's defaults | Sound Mix levels of the original channels. The old Interface Volume channel is kept at 100 and unmuted. |
 | `last_dialed`, `last_ipx_host` | Text, up to 15 characters | Not set | The last number dialed and the last IPX host, from the original network screens. |
 
 ## Editing tips

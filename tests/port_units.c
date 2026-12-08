@@ -337,6 +337,7 @@ static void test_friendly_round_trip(const char *directory)
         {"RR95WindowMaximized", RR_SETTING_BINARY, &one, 1},
         {"RR95Monitor", RR_SETTING_UINT32, track, 4},
         {"RR95FrameLimit", RR_SETTING_UINT32, (uint8_t[]){30, 0, 0, 0}, 4},
+        {"RR95Vsync", RR_SETTING_BINARY, &one, 1},
         {"RR95IntegerScaling", RR_SETTING_BINARY, &one, 1},
         {"RR95Widescreen", RR_SETTING_BINARY, &zero, 1},
         {"RR95Language", RR_SETTING_UINT32, video, 4},
@@ -409,10 +410,13 @@ static void test_friendly_round_trip(const char *directory)
         {"RR95PS1Controls", RR_SETTING_BINARY, &zero, 1},
         {"RR95Vibration", RR_SETTING_BINARY, &zero, 1},
         {"RR95TauntAngersRiders", RR_SETTING_BINARY, &one, 1},
+        {"RR95Odometer", RR_SETTING_UINT32, (uint8_t[]){1, 0, 0, 0}, 4},
         {"RR95MenuMusicVolume", RR_SETTING_UINT32, (uint8_t[]){60, 0, 0, 0}, 4},
         {"RR95PedestrianVolume", RR_SETTING_UINT32, (uint8_t[]){82, 0, 0, 0}, 4},
+        {"RR95VideoVolume", RR_SETTING_UINT32, (uint8_t[]){35, 0, 0, 0}, 4},
         {"RR95MenuMusicMuted", RR_SETTING_BINARY, &one, 1},
         {"RR95PedestrianMuted", RR_SETTING_BINARY, &zero, 1},
+        {"RR95VideoMuted", RR_SETTING_BINARY, &one, 1},
         {"Inset", RR_SETTING_BINARY, &zero, 1},
         {"HiResBikers", RR_SETTING_BINARY, &one, 1},
         {"HiResCars", RR_SETTING_BINARY, &zero, 1},
@@ -543,9 +547,11 @@ static void test_friendly_round_trip(const char *directory)
     CHECK(has_line(first, "every_restroom_picture = true"));
     CHECK(has_line(first, "vibration = false"));
     CHECK(has_line(first, "menu_navigation = true"));
+    CHECK(strstr(first, "odometer = remaining") != NULL);
     CHECK(has_line(first, "[Sound]"));
     CHECK(strstr(first, "menu_music_volume = 60") != NULL);
     CHECK(strstr(first, "pedestrian_volume = 82") != NULL);
+    CHECK(strstr(first, "video_volume = 35") != NULL && has_line(first, "video_muted = true"));
     CHECK(has_line(first, "[HKEY_LOCAL_MACHINE\\SOFTWARE\\Electronic Arts\\RoadRash 95\\Phonebook\\pb3]"));
     CHECK(has_line(first, "\"Name\"=string:\"Biff\\x00\""));
     CHECK(has_line(first, "[HKEY_LOCAL_MACHINE\\SOFTWARE\\Electronic Arts\\RoadRash 95\\IPX Hosts]"));
