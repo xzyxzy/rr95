@@ -583,6 +583,34 @@ static void stream_variants(void)
     root = load(); REQUIRE(root && root->pSegment->pEvents->nCount == 4); release();
 }
 
+static void empty_events(void)
+{
+    const struct EventRecord following = {17, 0x1020304, 6, 1, 2, 3};
+    const struct EventChunk *events;
+    make_fixture();
+    append_stream(2, 7, 0x52534543, 0, 64);
+    memcpy(stream(2, 7) + 20, &following, sizeof(following));
+    append_stream(0, 7, 0x52534543, 0, 20);
+    put32(stream(0, 7), 12, 4);
+    append_stream(1, 7, 0x52534543, 0, 20);
+    memcpy(wire + SGS_OFFSET + sgs_bytes, &following, sizeof(following));
+    for (size_t tail = 0; tail <= sizeof(following); ++tail) {
+        struct EventRecord expected = {0};
+        memcpy(&expected, &following, tail);
+        put32(wire + SGS_OFFSET, 4, (DWORD)(sgs_bytes + tail));
+        directory->aEntries[1].nSize = (int)(sgs_bytes + tail);
+        REQUIRE(load());
+        events = g_pCourseSgsChunk->pRecords[0].pEvents;
+        REQUIRE(events && !events->nCount && events->nLength == 4);
+        REQUIRE(events->aRecords[0].nStart == 0x52534543 && events->aRecords[0].nEnd == 20 && !events->aRecords[0].bType);
+        events = g_pCourseSgsChunk->pRecords[1].pEvents;
+        REQUIRE(events && !events->nCount && !memcmp(events->aRecords, &expected, sizeof(expected)));
+        events = g_pCourseSgsChunk->pRecords[2].pEvents;
+        REQUIRE(events && events->nSize == 64 && !memcmp(events->aRecords, &following, sizeof(following)));
+        release();
+    }
+}
+
 static void ring_graph(void)
 {
     enum { RING = 6 };
@@ -682,7 +710,7 @@ int main(void)
     wire = VirtualAlloc(NULL, WIRE_BYTES, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
 #endif
     REQUIRE(wire);
-    success(); retail_layout(); malformed(); stream_variants(); deep_graph(); ring_graph(); foreign_payload();
+    success(); retail_layout(); malformed(); stream_variants(); empty_events(); deep_graph(); ring_graph(); foreign_payload();
     allocation_failures();
     loader_lifecycle(); REQUIRE(archive_opens > 20 && archive_closes > 20);
     REQUIRE(!live_allocations && !pool_count);

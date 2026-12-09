@@ -44,6 +44,7 @@ struct CourseRuntime {
     BYTE *streams;
     struct ShoulderStorage *shoulders;
     size_t shoulder_count, shoulder_used;
+    struct EventChunk *empty_events;
 };
 static struct CourseRuntime live;
 /* Only the synchronous bind walk may request normalization storage. */
@@ -147,6 +148,7 @@ static void destroy_runtime(struct CourseRuntime *state)
     free(state->segments);
     free(state->streams);
     free(state->shoulders);
+    free(state->empty_events);
     memset(state, 0, sizeof(*state));
 }
 
@@ -164,7 +166,8 @@ static int events_safe(const struct EventChunk *events, BYTE *scratch)
     struct EventRecord *records;
     size_t capacity;
     int count, i;
-    if (!events) return 1;
+    /* An empty table has nothing to compact. Its private copy omits disk padding. */
+    if (!events || !events->nCount) return 1;
     memcpy(scratch, events, (size_t)events->nSize);
     records = (struct EventRecord *)(scratch + offsetof(struct EventChunk, aRecords));
     capacity = ((size_t)events->nSize - offsetof(struct EventChunk, aRecords)) / sizeof(*records);
@@ -222,6 +225,17 @@ static void copy_records(const RR95CourseTree *tree, struct CourseRuntime *state
         target->pPath = chunks[PATH]; target->pScenery = chunks[SCENERY]; target->pResidency = chunks[RESIDENCY];
         target->pTileType = chunks[TILE_TYPE]; target->pShoulders = chunks[SHOULDERS];
         target->pLanes = chunks[LANES]; target->pHazards = chunks[HAZARDS]; target->pEvents = chunks[EVENTS];
+        if (target->pEvents && !target->pEvents->nCount) {
+            /* Win32 binds an empty table's header from its end and the next twelve bytes from its start. */
+            struct EventChunk *copy = &state->empty_events[i];
+            size_t at = source->chunk_offsets[EVENTS] + offsetof(struct EventChunk, aRecords);
+            size_t end = u32((const BYTE *)tree->sgs_image + 4);
+            memcpy(copy, target->pEvents, offsetof(struct EventChunk, aRecords));
+            if (at < end)
+                memcpy(copy->aRecords, (const BYTE *)tree->sgs_image + at,
+                       end - at < sizeof(copy->aRecords) ? end - at : sizeof(copy->aRecords));
+            target->pEvents = copy;
+        }
         target->nLength = source->length; target->nId = (int)source->id;
         target->nFinishDistance = source->finish_distance; target->nFinishOffset = source->finish_offset;
         target->pFork = NULL;
@@ -326,9 +340,11 @@ static DWORD build_runtime(const RR95CourseTree *tree, struct CourseRuntime *sta
     state->streams = calloc(1, stream_size);
     state->shoulders = calloc(tree->segment_count, sizeof(*state->shoulders));
     state->shoulder_count = tree->segment_count;
+    state->empty_events = calloc(tree->segment_count, sizeof(*state->empty_events));
     spans = calloc(tree->segment_count * STREAM_COUNT, sizeof(*spans));
     stack = calloc(tree->node_count, sizeof(*stack));
-    if (!state->nodes || !state->segments || !state->streams || !state->shoulders || !spans || !stack) goto done;
+    if (!state->nodes || !state->segments || !state->streams || !state->shoulders || !state->empty_events ||
+        !spans || !stack) goto done;
     error = ERROR_INVALID_DATA;
     for (i = 0; i < tree->segment_count; ++i) {
         unsigned kind;

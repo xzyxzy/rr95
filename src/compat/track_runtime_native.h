@@ -1,6 +1,7 @@
 #ifndef RR95_COMPAT_TRACK_RUNTIME_NATIVE_H
 #define RR95_COMPAT_TRACK_RUNTIME_NATIVE_H
 
+#include <stddef.h>
 #include <windows.h>
 
 struct TileNode;

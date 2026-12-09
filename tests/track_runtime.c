@@ -514,20 +514,22 @@ static void check_empty_streams(void)
     AdvanceEventState(&active, 8 * TILE);
     REQUIRE(active.nType && active.pRecord);
     s->pScenery->nCount = s->pEvents->nCount = s->pHazards->nCount = s->pResidency->nCount = 0;
+    struct EventRecord *header = (struct EventRecord *)&s->pEvents->nCount;
     for (BYTE start = 0; start <= 1; ++start) {
         struct EventState event = active;
         BYTE type, param0, param1, param2;
         InitEventState(&event, s->pEvents, start);
-        REQUIRE(!event.pChunk && !event.pRecord && !event.nType);
+        REQUIRE(event.pChunk == s->pEvents && event.pRecord == (start ? s->pEvents->aRecords : header));
         AdvanceEventState(&event, start ? TILE : -TILE);
         GetEventData(&event, &type, &param0, &param1, &param2);
-        REQUIRE(!GetEventFlags(&event) && !type && !param0 && !param1 && !param2);
+        if (start) REQUIRE(!GetEventFlags(&event) && !type && param0 == 1 && !param1 && !param2);
+        else REQUIRE(GetEventFlags(&event) && type == 1 && !param0 && !param1 && !param2);
     }
     REQUIRE(CreateStrip(&strip, root, 0) && AdvanceTileStrip(&strip, TILE));
-    REQUIRE(!strip.aChannels[0].scenery.pChunk && !strip.aChannels[0].event.pChunk && !strip.aChannels[0].event.pRecord);
+    REQUIRE(!strip.aChannels[0].scenery.pChunk && strip.aChannels[0].event.pRecord == s->pEvents->aRecords);
     REQUIRE(!strip.aChannels[0].hazard.pChunk && !strip.aChannels[0].residency.pChunk);
     BindChannelNode(&strip.aChannels[0], root, 0);
-    REQUIRE(!strip.aChannels[0].event.pRecord && !strip.aChannels[0].hazard.pChunk && !strip.aChannels[0].residency.pChunk);
+    REQUIRE(strip.aChannels[0].event.pRecord == header && !strip.aChannels[0].hazard.pChunk && !strip.aChannels[0].residency.pChunk);
 }
 
 static void check_hazard_reversal(void)

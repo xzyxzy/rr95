@@ -1389,7 +1389,10 @@
     },
     "InitEventState": {
       "headers": ["track_runtime_native.h"],
-      "edits": [{"old": "pState->pChunk = pChunk;\n    if (pChunk) {", "new": "pState->pChunk = RR95_NONEMPTY_TRACK_CHUNK(pChunk); pState->pRecord = NULL; pState->nType = pState->nIndex = pState->nPosition = 0;\n    if (pState->pChunk) {", "count": 1}]
+      "edits": [
+        {"old": "pState->pChunk = pChunk;\n    if (pChunk) {", "new": "pState->pChunk = pChunk; pState->pRecord = NULL; pState->nType = pState->nIndex = pState->nPosition = 0;\n    if (pState->pChunk) {", "count": 1},
+        {"old": "pState->pRecord = &pChunk->aRecords[pState->nIndex];", "new": "pState->pRecord = pState->nIndex < 0 ? (struct EventRecord *)((BYTE *)pChunk + offsetof(struct EventChunk, nCount)) : &pChunk->aRecords[pState->nIndex];", "count": 1}
+      ]
     },
     "InitHazardState": {
       "headers": ["track_runtime_native.h"],
