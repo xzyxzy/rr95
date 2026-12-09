@@ -56,6 +56,11 @@ const BYTE *rr95_track_sprite_pair(const struct TileTypeState *state)
     return count ? state->pSpritePairs + pair_offset(state->nPosition, count) : empty;
 }
 
+static DWORD hazard_tile(const TileHazardRecord *record)
+{
+    return (record->dwPacked & TILE_HAZARD_POSITION_MASK) >> 16;
+}
+
 void __fastcall AdvanceHazardState(struct HazardState *state, int step)
 {
     const struct HazardChunk *chunk = state->pChunk;
@@ -64,11 +69,15 @@ void __fastcall AdvanceHazardState(struct HazardState *state, int step)
     if (!chunk || chunk->nCount <= 0 || (unsigned)index > (unsigned)chunk->nCount) return;
 
     const TileHazardRecord *records = (const TileHazardRecord *)chunk->adwRecord;
-    int tile = state->nPosition >> 8;
-    /* Keep the first record at or beyond this tile. Count is a cursor, not a
-     * record: on reversal inspect its predecessor, including any tied boxes. */
-    while (index > 0 && (int)((records[index - 1].dwPacked & TILE_HAZARD_POSITION_MASK) >> 16) >= tile) --index;
-    while (index < chunk->nCount && (int)((records[index].dwPacked & TILE_HAZARD_POSITION_MASK) >> 16) < tile) ++index;
+    DWORD tile = (DWORD)(state->nPosition >> 8);
+    /* As in Win32, the end of the table sorts after every tile, and a reversal stops on
+     * the last record at or before the tile, so a rebuilt tile gets only that record. */
+    if (step < 0) {
+        while (index > 0 && tile < (index == chunk->nCount ? (DWORD)(TILE_HAZARD_POSITION_MASK >> 16)
+                                                          : hazard_tile(&records[index]))) --index;
+    } else if (step > 0) {
+        while (index < chunk->nCount && tile > hazard_tile(&records[index])) ++index;
+    }
     state->nIndex = index;
 }
 

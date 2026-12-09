@@ -545,24 +545,31 @@ static void check_hazard_reversal(void)
 
     InitHazardState(&state, chunk, 8, 1);
     AdvanceHazardState(&state, 5 * TILE);
+    PlaceTileHazards(&state, &tile);
+    REQUIRE(tile.bHazardCount == 2 && tile.aHazard[0].nLane == 48 && tile.aHazard[1].nLane == 72);
     for (unsigned pass = 0; pass < 2; ++pass) {
-        PlaceTileHazards(&state, &tile);
-        REQUIRE(state.nIndex == 1 && tile.bHazardCount == 2);
-        REQUIRE(tile.aHazard[0].nLane == 48 && tile.aHazard[1].nLane == 72);
         AdvanceHazardState(&state, 2 * TILE);
         AdvanceHazardState(&state, -TILE);
         PlaceTileHazards(&state, &tile);
-        REQUIRE(state.nIndex == chunk->nCount && !tile.bHazardCount);
+        REQUIRE(!tile.bHazardCount);
         AdvanceHazardState(&state, -TILE);
+        PlaceTileHazards(&state, &tile);
+        REQUIRE(tile.bHazardCount == 1 && tile.aHazard[0].nLane == 72);
     }
     AdvanceHazardState(&state, -3 * TILE);
     PlaceTileHazards(&state, &tile);
-    REQUIRE(state.nIndex == 0 && tile.bHazardCount == 1 && tile.aHazard[0].nLane == 24);
+    REQUIRE(tile.bHazardCount == 1 && tile.aHazard[0].nLane == 24);
 
-    records[1].dwPacked |= TILE_HAZARD_SPAWN | TILE_HAZARD_DISABLED;
     InitHazardState(&state, chunk, 6, 0);
     PlaceTileHazards(&state, &tile);
-    REQUIRE(state.nIndex == 1 && tile.bHazardCount == 1 && tile.aHazard[0].nLane == 72);
+    REQUIRE(tile.bHazardCount == 1 && tile.aHazard[0].nLane == 72);
+
+    records[2].dwPacked |= TILE_HAZARD_DISABLED;
+    InitHazardState(&state, chunk, 8, 1);
+    AdvanceHazardState(&state, 6 * TILE);
+    AdvanceHazardState(&state, -TILE);
+    PlaceTileHazards(&state, &tile);
+    REQUIRE(!tile.bHazardCount);
 }
 
 static void check_stream_bounds(void)
