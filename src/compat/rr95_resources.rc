@@ -1,5 +1,5 @@
 1 ICON "rr95.ico"
-#include "VERSION.RC"
+#include "rr95_version.rc"
 #include "MIXER.RC"
 #include "ROSTER.RC"
 #include "MESSAGE.RC"

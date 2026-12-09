@@ -153,9 +153,21 @@ add_library(rr95_game OBJECT EXCLUDE_FROM_ALL
 rr95_configure_game_objects(rr95_game)
 add_custom_target(rr95_full_compiler_checks DEPENDS rr95_game rr95_port_overrides)
 
+# Preserve the imported version metadata apart from the target-specific file description.
+set(version_source "${RR95_GAME_DIR}/VERSION.RC")
+set(version_resource "${RR95_GENERATED_DIR}/rr95_version.rc")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${version_source}")
+file(READ "${version_source}" version_info)
+string(REPLACE "VALUE \"FileDescription\", \"Road Rash for Windows 95 Executable\""
+    "VALUE \"FileDescription\", \"rr95 ${RR95_ARCH} Executable\"" version_info_arch "${version_info}")
+if(version_info_arch STREQUAL version_info)
+    message(FATAL_ERROR "Expected FileDescription not found in ${version_source}")
+endif()
+file(GENERATE OUTPUT "${version_resource}" CONTENT "${version_info_arch}")
+
 add_library(rr95_resources OBJECT src/compat/rr95_resources.rc)
-target_include_directories(rr95_resources PRIVATE "${PROJECT_SOURCE_DIR}/assets" "${RR95_GAME_DIR}")
-set_source_files_properties(src/compat/rr95_resources.rc PROPERTIES OBJECT_DEPENDS "${PROJECT_SOURCE_DIR}/assets/rr95.ico")
+target_include_directories(rr95_resources PRIVATE "${RR95_GENERATED_DIR}" "${PROJECT_SOURCE_DIR}/assets" "${RR95_GAME_DIR}")
+set_source_files_properties(src/compat/rr95_resources.rc PROPERTIES OBJECT_DEPENDS "${PROJECT_SOURCE_DIR}/assets/rr95.ico;${version_resource}")
 
 function(rr95_configure_executable target)
     # Include the thread runtime too when MinGW uses the POSIX threading model.
