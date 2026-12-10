@@ -12,7 +12,15 @@
 #include "OBJPOOL.H"
 #include "ANIMREC.H"
 #include "CAMERAFRAME.H"
+#include "DYNFRAME.H"
 #include "TRAFFICCONTROL.H"
+#include "MAFSTREAM.H"
+
+#if defined(_WIN64)
+#include "../src/compat/maf_runtime_native.h"
+#include "../src/compat/rran_native.h"
+#include "../src/compat/scene_art_native.h"
+#endif
 
 #include <limits.h>
 #include <ddraw.h>
@@ -38,8 +46,8 @@ signed char g_abNetworkRacerOwner[16];
 int g_anRiderAnimMap[64];
 struct Entity *rr95_visible_entities[50];
 DWORD *g_pBikerSheetSentinel;
-int g_nMafStreamCount = 4, g_anMafBankFamily[4];
-DWORD g_adwMafBankLock[4];
+int g_nMafStreamCount = MAF_STREAM_BANKS, g_anMafBankFamily[MAF_STREAM_BANKS];
+DWORD g_adwMafBankLock[MAF_STREAM_BANKS];
 struct RingSegment *g_pSegmentTable[128];
 LPDIRECTDRAWPALETTE g_pScreenPalette;
 ObjList *g_pEntityList;
@@ -73,6 +81,11 @@ static bool attack_playing, hazard_art_available;
 static int hazard_initializations;
 static struct AnimShape *collision_shape;
 static struct ShapeFrame *collision_frame;
+#if defined(_WIN64)
+static max_align_t shape_token;
+static unsigned maf_borrow_depth;
+static int maf_borrow_family[MAF_STREAM_BANKS];
+#endif
 static uint64_t fake_now;
 static unsigned stop_steps, render_cost, hitch_frame, step_cost;
 static bool pause_requested, pause_seen, focus_requested, focus_seen, focus_returned;
@@ -167,8 +180,56 @@ char HaveAllClientsFinished(void) { return 1; }
 DWORD PollInput(void) { return g_dwInputMask; }
 void ServiceRaceAudio(void) { ++audio_calls; }
 void UpdateNitroGauge(void) {}
-void *__fastcall GetMafEntry(DWORD entry, DWORD table) { (void)entry; (void)table; return collision_shape; }
-void *__fastcall GetMafLeaf(DWORD entry, DWORD table, DWORD leaf) { (void)entry; (void)table; (void)leaf; return collision_shape; }
+
+#if defined(_WIN64)
+int rr95_maf_resident_family(unsigned bank)
+{
+    if (bank >= MAF_STREAM_BANKS || bank >= (unsigned)g_nMafStreamCount) return -1;
+    if (maf_borrow_depth) return maf_borrow_family[bank];
+    return g_adwMafBankLock[bank] ? -1 : g_anMafBankFamily[bank];
+}
+
+void rr95_maf_render_begin(void)
+{
+    if (!maf_borrow_depth)
+        for (unsigned bank = 0; bank < MAF_STREAM_BANKS; ++bank)
+            maf_borrow_family[bank] = rr95_maf_resident_family(bank);
+    ++maf_borrow_depth;
+}
+
+void rr95_maf_render_end(void)
+{
+    CHECK(maf_borrow_depth != 0);
+    if (maf_borrow_depth) --maf_borrow_depth;
+}
+
+uint64_t rr95_maf_borrow_version(DWORD packed)
+{
+    if (!maf_borrow_depth) return 0;
+    int family = rr95_maf_resident_family((packed & MAF_ENTRY_BANK_MASK) >> MAF_ENTRY_BANK_SHIFT);
+    /* Each fixture replacement uses a different family ID. */
+    return family < 0 ? 0 : (uint64_t)family + 1;
+}
+
+struct ShapeFrame *rr95_rran_frame(struct AnimShape *shape, int frame)
+{
+    return shape && shape == collision_shape && frame == 2 ? collision_frame : NULL;
+}
+#endif
+
+void *__fastcall GetMafEntry(DWORD entry, DWORD table)
+{
+    (void)table;
+#if defined(_WIN64)
+    CHECK(maf_borrow_depth != 0);
+    if (!rr95_maf_borrow_version(entry)) return NULL;
+#else
+    (void)entry;
+#endif
+    return collision_shape;
+}
+void *__fastcall GetMafLeaf(DWORD entry, DWORD table, DWORD leaf)
+{ (void)leaf; return GetMafEntry(entry, table); }
 struct ShapeFrame *__fastcall SelectShapeFrameRecord(struct AnimShape *shape, int frame)
 { (void)shape; (void)frame; return collision_frame; }
 void __fastcall InitializeHazardActorAnims(struct HazardActor *entity)
@@ -176,16 +237,20 @@ void __fastcall InitializeHazardActorAnims(struct HazardActor *entity)
     ++hazard_initializations;
     if (hazard_art_available) {
         static DWORD flags[] = {1, 0};
+#if defined(_WIN64)
+        CHECK(rr95_hazard_art_current(entity));
+#endif
+        AnimChannel *channel = (AnimChannel *)&entity->dwAnimCans;
+        void *art = collision_shape ? (void *)collision_shape : &hazard_art_available;
+        channel->chunks = (AnimChunkPair){art, art};
         entity->bAnimReady = 1;
-        entity->dwAnimCans = entity->dwAnimAnim = collision_shape ? (DWORD)collision_shape : 1;
         const int sequences[] = {0, 1, 6};
-        BYTE *storage[] = {entity->abWalkFrames, entity->abStandFrames, entity->abFlagFrames};
+        AnimFrame *storage[] = {(void *)entity->abWalkFrames, (void *)entity->abStandFrames, (void *)entity->abFlagFrames};
         for (int i = 0; i < 3; ++i) {
-            AnimFrame *frame = (AnimFrame *)storage[i];
+            AnimFrame *frame = storage[i];
             *frame = (AnimFrame){.bTicks = 1, .bTransition = 1, .pFlagList = flags};
             entity->apSequences[sequences[i]] = frame;
         }
-        AnimChannel *channel = (AnimChannel *)&entity->dwAnimCans;
         channel->ppSequences = (AnimFrame **)entity->apSequences;
         channel->bSeq = 1; channel->bNextSeq = 0xff;
         channel->pFrame = entity->apSequences[1];
@@ -250,9 +315,25 @@ int __fastcall StepRaceFrame(int ticks)
     return g_bRaceOver;
 }
 
+static void begin_maf_borrow(void)
+{
+#if defined(_WIN64)
+    rr95_maf_render_begin();
+#endif
+}
+
+static void end_maf_borrow(void)
+{
+#if defined(_WIN64)
+    rr95_maf_render_end();
+#endif
+}
+
 void ProcessGameTick(void)
 {
+    begin_maf_borrow();
     rr95_native120_entities();
+    end_maf_borrow();
     g_nCameraZ = bike.nZ - 256;
     rr95_native120_camera();
     fake_now += step_cost;
@@ -293,6 +374,9 @@ static void setup(void)
     memset(&rider_spec, 0, sizeof rider_spec); memset(&victim_spec, 0, sizeof victim_spec);
     memset(g_anMafBankFamily, 0, sizeof g_anMafBankFamily);
     memset(g_adwMafBankLock, 0, sizeof g_adwMafBankLock);
+#if defined(_WIN64)
+    CHECK(maf_borrow_depth == 0);
+#endif
     hazard_art_available = false; hazard_initializations = 0;
     collision_shape = NULL; collision_frame = NULL;
     memset(g_abNetworkRacerOwner, 0xff, sizeof g_abNetworkRacerOwner);
@@ -663,6 +747,20 @@ static void test_airborne(void)
     CHECK(abs(landings[0] * 2 - landings[1]) <= 2);
 }
 
+static void prepare_hazard(struct HazardActor *actor)
+{
+    begin_maf_borrow();
+    rr95_native120_prepare_hazard(actor);
+    end_maf_borrow();
+}
+
+static void prepare_collision_metadata(struct RoadTile *tile)
+{
+    begin_maf_borrow();
+    rr95_native120_collision_metadata(tile);
+    end_maf_borrow();
+}
+
 static void test_hazard_bank_lifetime(void)
 {
     setup();
@@ -670,28 +768,28 @@ static void test_hazard_bank_lifetime(void)
     g_anMafBankFamily[2] = 17;
     hazard_art_available = true;
     rr95_native120_enter_step(2, true);
-    rr95_native120_prepare_hazard(&actor);
+    prepare_hazard(&actor);
     CHECK(!actor.bAnimReady && hazard_initializations == 0);
     actor.nZ = g_nCameraZ + 0x400;
-    rr95_native120_prepare_hazard(&actor);
+    prepare_hazard(&actor);
     CHECK(actor.bAnimReady && hazard_initializations == 1);
     CHECK(rr95_native120_hazard_ready(&actor));
     g_adwMafBankLock[2] = 1;
     CHECK(!rr95_native120_hazard_ready(&actor));
-    rr95_native120_prepare_hazard(&actor);
+    prepare_hazard(&actor);
     CHECK(!actor.bAnimReady && !actor.dwAnimCans && !actor.apSequences[0]);
     CHECK(hazard_initializations == 1);
     g_adwMafBankLock[2] = 0;
     g_anMafBankFamily[2] = 18;
-    rr95_native120_prepare_hazard(&actor);
+    prepare_hazard(&actor);
     CHECK(rr95_native120_hazard_ready(&actor) && hazard_initializations == 2);
     g_anMafBankFamily[2] = 19;
     CHECK(!rr95_native120_hazard_ready(&actor));
     rr95_native120_enter_step(3, false);
-    rr95_native120_prepare_hazard(&actor);
+    prepare_hazard(&actor);
     CHECK(!actor.bAnimReady && hazard_initializations == 2);
     rr95_native120_enter_step(4, true);
-    rr95_native120_prepare_hazard(&actor);
+    prepare_hazard(&actor);
     CHECK(rr95_native120_hazard_ready(&actor) && hazard_initializations == 3);
     rr95_native120_reset();
     CHECK(rr95_native120_hazard_ready(&actor));
@@ -701,21 +799,33 @@ static void test_collision_bank_lifetime(void)
 {
     setup();
     struct RoadTile *tile = &road[50];
+#if defined(_WIN64)
+    collision_shape = (void *)&shape_token;
+#else
     int frame_info[5] = {0, 0, 0, 0, 3};
-    int bank_boxes[4] = {1024, 0, 2048, 1000};
     struct AnimShape shape = {.pFrameInfo = frame_info};
+    collision_shape = &shape;
+#endif
+    int bank_boxes[4] = {1024, 0, 2048, 1000};
+    struct DynamicFrame bank_frame = {.dwMagic = DYNAMIC_FRAME_MAGIC, .dwFlags = 0x4000, .adwFrameData = {7, 11, 13}};
     struct RenderNode node = {0};
-    struct ShapeFrame frame = {.pNode = &node, .pBoxes = bank_boxes, .nBoxCount = 1};
-    collision_shape = &shape; collision_frame = &frame;
+    struct ShapeFrame frame = {.pNode = &node, .pSource = (void *)&bank_frame, .pBoxes = bank_boxes, .nBoxCount = 1};
+    collision_frame = &frame;
     tile->scenery = (struct SceneryList){.bCount = 1, .bShape = 0x40};
     tile->bHazardCount = 1;
     tile->aHazard[0] = (struct TileHazard){.bShape = 0x40};
     g_anMafBankFamily[1] = 101;
     rr95_native120_enter_step(2, true);
-    rr95_native120_collision_metadata(tile);
+    prepare_collision_metadata(tile);
     CHECK(tile->scenery.bBoxCount == 1 && tile->aHazard[0].bBoxCount == 1);
     CHECK(tile->scenery.pBoxes != bank_boxes && tile->aHazard[0].pBoxes != bank_boxes);
     CHECK(!memcmp(tile->scenery.pBoxes, bank_boxes, sizeof bank_boxes));
+    CHECK(tile->scenery.dwFrameFlags == 0x4000 && tile->scenery.pFrameData &&
+          !memcmp(tile->scenery.pFrameData, bank_frame.adwFrameData, sizeof bank_frame.adwFrameData));
+    CHECK((void *)tile->scenery.pFrameData != bank_frame.adwFrameData);
+    memset(bank_frame.adwFrameData, 0, sizeof bank_frame.adwFrameData);
+    CHECK(tile->scenery.pFrameData && tile->scenery.pFrameData[0] == 7 &&
+          tile->scenery.pFrameData[1] == 11 && tile->scenery.pFrameData[2] == 13);
     int *owned = tile->scenery.pBoxes;
     bank_boxes[0] = -2069997223; bank_boxes[1] = -463908519;
     bank_boxes[2] = 0; bank_boxes[3] = 1498896640;
@@ -725,45 +835,54 @@ static void test_collision_bank_lifetime(void)
     CheckRoadsideObjectCollisions((struct Entity *)&bike);
     CHECK(hits == 0 && bike.nLane == 0);
     g_adwMafBankLock[1] = 1;
-    rr95_native120_collision_metadata(tile);
+    prepare_collision_metadata(tile);
     CHECK(!tile->scenery.bBoxCount && !tile->scenery.pBoxes && !(tile->scenery.bFlags & 4));
+    CHECK(!tile->scenery.pFrameData && !tile->scenery.dwFrameFlags);
     CHECK(!tile->aHazard[0].bBoxCount && !tile->aHazard[0].pBoxes);
     g_adwMafBankLock[1] = 0; g_anMafBankFamily[1] = 102;
     bank_boxes[0] = -2048; bank_boxes[1] = 0; bank_boxes[2] = -1024; bank_boxes[3] = 1000;
-    rr95_native120_collision_metadata(tile);
+    prepare_collision_metadata(tile);
     CHECK(tile->scenery.bBoxCount == 1 && !memcmp(tile->scenery.pBoxes, bank_boxes, sizeof bank_boxes));
     CHECK(!memcmp(tile->aHazard[0].pBoxes, bank_boxes, sizeof bank_boxes));
     tile->pSegment->nPosition += 0x8000;
     bank_boxes[0] = -4096;
-    rr95_native120_collision_metadata(tile);
+    prepare_collision_metadata(tile);
     CHECK(!tile->scenery.bBoxCount && !tile->scenery.pBoxes);
     g_nCameraZ += 0x8000;
-    rr95_native120_collision_metadata(tile);
+    prepare_collision_metadata(tile);
     CHECK(tile->scenery.bBoxCount == 1 && tile->scenery.pBoxes[0] == -4096);
+    CHECK(tile->scenery.pFrameData && tile->scenery.dwFrameFlags == 0x4000);
     rr95_native120_reset();
     CHECK(!tile->scenery.bBoxCount && !tile->scenery.pBoxes && !tile->aHazard[0].pBoxes);
+    CHECK(!tile->scenery.pFrameData);
 }
 
 static void test_bootstrap_flag_actor(void)
 {
     setup();
+#if defined(_WIN64)
+    collision_shape = (void *)&shape_token;
+#else
     struct AnimShape shape = {0};
     collision_shape = &shape;
+#endif
     struct HazardActor actor = {.dwArt = 0x80, .nZ = g_nCameraZ + 0x100, .nKind = 10, .nState = 7};
     hazard_art_available = true;
     g_anMafBankFamily[2] = 17;
+    begin_maf_borrow();
     InitializeHazardActorAnims(&actor);
+    end_maf_borrow();
     AnimChannel *channel = (AnimChannel *)&actor.dwAnimCans;
     CHECK(SetRiderAnimSequence(channel, 6));
     channel->dwDeadline = 42;
     rr95_native120_enter_step(2, true);
-    rr95_native120_prepare_hazard(&actor);
+    prepare_hazard(&actor);
     CHECK(hazard_initializations == 1 && rr95_native120_hazard_ready(&actor));
     CHECK(channel->bSeq == 6 && channel->dwDeadline == 42 && actor.nState == 7);
-    rr95_native120_prepare_hazard(&actor);
+    prepare_hazard(&actor);
     CHECK(hazard_initializations == 1 && channel->dwDeadline == 42);
     g_anMafBankFamily[2] = 18;
-    rr95_native120_prepare_hazard(&actor);
+    prepare_hazard(&actor);
     CHECK(hazard_initializations == 2 && channel->bSeq == 6 && actor.nState == 7);
     CHECK(channel->pFrame == actor.apSequences[6]);
     rr95_native120_reset();

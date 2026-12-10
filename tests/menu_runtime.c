@@ -18,6 +18,9 @@
 #include "SCREENSTATE.H"
 #include "GRAPHICSUI.H"
 #include "UIRENDER.H"
+#include "RESULT.H"
+#include "FRONTEND.H"
+#include "CHATSTATE.H"
 
 #include "ps1_controls_stubs.h"
 #include "frame_limit_menu_stubs.h"
@@ -317,11 +320,96 @@ char *__fastcall GetResultScreenArtName(int old, int screen, UINT art)
 { (void)old; (void)screen; (void)art; return NULL; }
 void __fastcall RestoreBackBuffer(const char *art, LPDIRECTDRAWSURFACE surface)
 { (void)art; (void)surface; }
-void __fastcall RefreshDialogFocus(HWND window) { if (window) SetFocus(window); }
+static HWND refreshed_focus;
+void __fastcall RefreshDialogFocus(HWND window) { refreshed_focus = window; if (window && IsWindow(window)) SetFocus(window); }
 void RefreshDialogMessage(void) {}
 void __fastcall HandleDialogKeyboard(HWND window, UINT message, WPARAM key)
 { (void)window; (void)message; (void)key; }
 void __fastcall SelectRiderSlot(UINT slot) { (void)slot; }
+
+DWORD g_dwGameMode;
+int g_nMaxRacerCount = 5;
+char g_aszResultRowLines[RESULT_ROWS][64];
+DWORD __fastcall AdvanceLevelOrGetModeScreen(MenuControl *control) { (void)control; return 0; }
+char *GetPlayerDisplayName(void) { return "Local Rider"; }
+char *__fastcall FormatFraction(const char *format, int value, int divisor)
+{
+    static char text[16];
+    snprintf(text, sizeof text, format, value / divisor, '.', value % divisor);
+    return text;
+}
+void __fastcall SendRiderStatusMessage(int racer, const char *name, BYTE result, BYTE position, DWORD time)
+{
+    (void)racer; (void)name; (void)result; (void)position; (void)time;
+    CHECK(false); /* These results are local, never broadcast. */
+}
+
+static void test_result_rows(void)
+{
+    enum { ROW = 2 };
+    MenuControl *control = &g_resultsControls[ROW];
+    const BYTE nav[8] = {7, 6, 5, 4, 3, 2, 1, 0};
+    memcpy(control->abNav, nav, sizeof nav);
+    g_resultsControls[ROW - 1].dwFlags = 0x1234;
+    g_resultsControls[ROW + 1].dwFlags = 0x5678;
+
+    g_dwGameMode = GAME_MODE_THRASH;
+    AddRaceResult(7, "Other Rider", 0, ROW, 615, 0);
+    CHECK(control->dwFlags == RESULT_TEXT);
+    CHECK(strstr(g_aszResultRowLines[ROW], "1:01.5") != NULL);
+    CHECK(strstr(g_aszResultRowLines[ROW], "Other Rider") != NULL);
+
+    g_dwGameMode = GAME_MODE_BIG_GAME;
+    g_abLocalPlayer[PLAYER_LEVEL] = 1;
+    g_aRaceResults[ROW].nPrize = 34;
+    control->hWnd = g_ahDlgWindows[ROW];
+    for (int i = 0; i < g_nMaxRacerCount - 1; ++i) g_resultsControls[i].bEnabled = 1;
+    AddRaceResult(1, NULL, 0, ROW, 615, 1);
+    CHECK(control->dwFlags == RESULT_LOCAL_TEXT);
+    CHECK(g_aRaceResults[ROW].dwTime == 615 && g_aRaceResults[ROW].nRacer == 1);
+    CHECK(strstr(g_aszResultRowLines[ROW], "$  68") != NULL);
+    CHECK(strstr(g_aszResultRowLines[ROW], "Local Rider") != NULL);
+    for (int i = 0; i < g_nMaxRacerCount - 1; ++i) CHECK(g_resultsControls[i].bEnabled == (i == ROW));
+    CHECK(!memcmp(control->abNav, nav, sizeof nav));
+    CHECK(g_resultsControls[ROW - 1].dwFlags == 0x1234 && g_resultsControls[ROW + 1].dwFlags == 0x5678);
+    control->hWnd = NULL;
+    g_abLocalPlayer[PLAYER_LEVEL] = 0;
+}
+
+BYTE g_abSessionRoster[SESSION_ROSTER_SIZE];
+ChatRegistryState g_QuickChatRegistryState;
+char g_szQuickChatValueName[] = "ChatF1";
+
+static void test_quick_chat_cursor(void)
+{
+    enum { ROW = 3, EDIT = ROW + 10 };
+    MenuControl *selected = &g_quickChatControls[ROW];
+    MenuControl *editor = &g_quickChatControls[EDIT];
+    BYTE roster[sizeof g_abSessionRoster];
+    unsigned edit_id = editor->dwCtrlId;
+    size_t unchanged = sizeof roster;
+#if defined(_WIN64)
+    CHECK((uintptr_t)selected > UINT32_MAX);
+#else
+    unchanged -= sizeof(void *); /* Retail stores the cursor in the last four bytes. */
+#endif
+    memset(roster, 0xc5, sizeof roster);
+    memcpy(g_abSessionRoster, roster, sizeof roster);
+
+    HWND windows[3] = {g_quickChatControls[0].hWnd, selected->hWnd, editor->hWnd};
+    g_quickChatControls[0].hWnd = (HWND)(uintptr_t)0x5000;
+    selected->hWnd = (HWND)(uintptr_t)0x5003;
+    editor->hWnd = (HWND)(uintptr_t)0x500d;
+    CHECK(!EditChatMessage(selected));
+    CHECK(!selected->bEnabled && editor->bEnabled && refreshed_focus == editor->hWnd);
+    editor->dwDrawFlags = VK_ESCAPE;
+    CHECK(!SaveChatMessage(editor));
+    CHECK(selected->bEnabled && !editor->bEnabled && editor->dwCtrlId == edit_id);
+    CHECK(refreshed_focus == selected->hWnd);
+    CHECK(!memcmp(g_abSessionRoster, roster, unchanged));
+    g_quickChatControls[0].hWnd = windows[0]; selected->hWnd = windows[1]; editor->hWnd = windows[2];
+}
+
 void __stdcall CaptureScreen(void) {}
 void __cdecl ShowErrorMessage(const char *caption, const char *format, ...)
 { (void)caption; (void)format; }
@@ -1387,6 +1475,8 @@ int main(int argc, char **argv)
         fprintf(stderr, "Reproducing queued mouse-up after Cancel clears popup controls.\n");
         cancel_popup(find_parent(0x70000000u), 0, false, true);
     } else {
+        test_result_rows();
+        test_quick_chat_cursor();
         test_mixer_mouse();
         test_selector_rendering();
         test_language_selector();

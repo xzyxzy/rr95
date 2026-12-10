@@ -11,6 +11,7 @@
 #include "rider_names.h"
 #include "rider_paint.h"
 #include "../compat/opponents_bridge.h"
+#include "../compat/race_finish_entry.h"
 #include "RECORDS.H"
 #include "RACEINIT.H"
 #include "RACERSPEC.H"
@@ -54,11 +55,6 @@ int __fastcall UpdateRacerFinishDistance(struct Rider *pRacer);
 void __fastcall SortEntities(ObjNode **ppHead);
 int GetRandomInt(void);
 
-typedef struct FinishEntry {
-    struct Rider *pRacer;
-    int nFrame;
-} FinishEntry;
-
 RR95Field rr95_field = {g_apRacers.apBikes, g_apRacers.apRiders, RACER_SLOT_COUNT};
 
 static bool single, big, exact, shared_rows, waves;
@@ -72,7 +68,7 @@ static RRGridSpot spots[RR_FIELD_MAX_SLOTS], extra_spots[RR_FIELD_MAX_SLOTS];
 static struct Racer *bikes[RR_FIELD_MAX_SLOTS];
 static struct Rider *rider_slots[RR_FIELD_MAX_SLOTS];
 static BYTE identity[RR_FIELD_MAX_SLOTS];
-static FinishEntry finish[RR_FIELD_MAX_SLOTS];
+static RaceFinishEntry finish[RR_FIELD_MAX_SLOTS];
 static struct Rider *by_place[RR_FIELD_MAX_SLOTS];
 static struct RacerSpec specs[RR_OPPONENTS_MAX];
 static struct RiderStats stats[RR_OPPONENTS_MAX];

@@ -54,7 +54,11 @@ class ProjectionTests(unittest.TestCase):
                                 "rr95_hq_music_buffer_size(g_MusicStream.hmmio,"),
             "CloseMusicStream": ("rr95_hq_music_stream_active(g_MusicStream.hmmio)",
                                  "if ((!g_bMusicStreamIdle || hqStream)",
-                                 "g_MusicStream.pBuffer = 0;"),
+                                 "g_MusicStream.pBuffer = 0;",
+                                 "rr95_music_timer_stop(g_uMusicTimer);"),
+            "PauseMusicStream": ("rr95_music_timer_stop(g_uMusicTimer);",),
+            "SwitchMusicSong": ("rr95_music_timer_stop(g_uMusicTimer);",),
+            "ResumeMusicStream": ("rr95_music_timer_start(MUSIC_TIMER_MS, MUSIC_TIMER_RESOLUTION, MusicTimerProc)",),
             "MusicThreadProc": ("rr95_hq_music_refresh_menu(msg.message, apszSongs[g_nStreamingSong])",),
             "BeginControlRebind": ("rr95_gamepad_glyphs_begin(pControl)",),
             "ApplyControlDefaults": ("rr95_gamepad_glyphs_defaults(pControl)",),
@@ -101,7 +105,8 @@ class ProjectionTests(unittest.TestCase):
                                 "SendMessage(g_pFocusedDialogItem->hWnd, WM_KEYDOWN, nVertical, 0)",
                                 "if (!rr95_display_menu_pad_blocked(g_pFocusedDialogItem)) HandleDialogCommand(g_pFocusedDialogItem);"),
             "RestroomOpenSoundMixDialog": ("if (rr95_sound_mix_open(pControl)) return 0; PushDialogCursor();",),
-            "StartMusicStream": ("rr95_menu_music_level() * g_aMixerRows[MIXER_ROW_MASTER][MIXER_LEVEL]",),
+            "StartMusicStream": ("rr95_menu_music_level() * g_aMixerRows[MIXER_ROW_MASTER][MIXER_LEVEL]",
+                                 "rr95_music_timer_start(MUSIC_TIMER_MS, MUSIC_TIMER_RESOLUTION, MusicTimerProc)"),
             "UpdateMusicVolume": ("rr95_menu_music_level() * g_aMixerRows[MIXER_ROW_MASTER][MIXER_LEVEL]",),
             "ProcessAudioEvents": ("!g_adwRaceMixLevels[RACE_MIX_EFFECTS_MUTED] || pEvent->nType == 22",
                                    "if (rr95_pedestrian_stream_volume()) PlayAudioStream("),
@@ -136,10 +141,13 @@ class ProjectionTests(unittest.TestCase):
                 headers = ["menu_navigation_bridge.h", "display_menu_bridge.h", "race_pause_bridge.h", "build_info_bridge.h", "cd_player_bridge.h"]
             if name == "CaptureJoystick":
                 headers = []
-            if name in ("OpenMusicStream", "CloseMusicStream", "MusicThreadProc"):
+            if name in ("OpenMusicStream", "CloseMusicStream", "MusicThreadProc", "PauseMusicStream",
+                        "ResumeMusicStream", "SwitchMusicSong"):
                 headers = ["hq_music_bridge.h"]
             if name in ("StartMusicStream", "UpdateMusicVolume", "ProcessAudioEvents"):
                 headers = ["sound_mix_bridge.h"]
+            if name == "StartMusicStream":
+                headers.append("hq_music_bridge.h")
             if name == "PlayScreenTransitionVideo":
                 headers = ["skip_intro_bridge.h"]
             if name == "GetRacerResponse":
@@ -168,6 +176,15 @@ class ProjectionTests(unittest.TestCase):
                                 for edit in adaptation["edits"]))
             self.assertTrue(all(edit["old"].count("\n") == edit["new"].count("\n")
                                 for edit in adaptation["edits"]))
+
+    def test_music_refill_timer_only_runs_through_the_guard(self):
+        prepare.prepare(PROJECT, self.output)
+        report = json.loads((self.output / "adaptations.json").read_text())
+        view = (self.output / "views" / report["CloseMusicStream"]["owner"]).read_text()
+        self.assertNotIn("timeKillEvent(", view)
+        self.assertNotIn("timeSetEvent(", view)
+        self.assertEqual(view.count("rr95_music_timer_stop(g_uMusicTimer);"), 3)
+        self.assertEqual(view.count("rr95_music_timer_start(MUSIC_TIMER_MS, MUSIC_TIMER_RESOLUTION, MusicTimerProc)"), 2)
 
     def test_widened_sky_blits_start_at_the_scene_inset(self):
         prepare.prepare(PROJECT, self.output)

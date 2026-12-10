@@ -5,7 +5,11 @@
 #include "RACERSPEC.H"
 #include "RECORDS.H"
 
+#if defined(_WIN64)
+#include "../compat/racer_data_native.h"
+#else
 extern BYTE g_abBikeSpecDataTable[RACER_SPEC_COUNT * RACER_SPEC_BYTES];
+#endif
 extern BYTE g_abLocalPlayer[32];
 extern struct Racer *g_pPlayerRacer;
 char __fastcall CharacterToRacerIndex(char character);
@@ -46,7 +50,11 @@ int rr95_grudge_place(void)
 
 int rr95_grudge_score(int character)
 {
+#if defined(_WIN64)
+    const struct RacerSpec *specs = rr95_racer_specs;
+#else
     const struct RacerSpec *specs = (const struct RacerSpec *)g_abBikeSpecDataTable;
+#endif
     int biker = specs[(int)CharacterToRacerIndex((char)g_abLocalPlayer[PLAYER_CHARACTER])].bBikerId;
     if (biker < 0 || biker >= ATTITUDE_BIKERS) return 0;
     const int *row = specs[(int)CharacterToRacerIndex((char)character)].aanAttitude[biker];

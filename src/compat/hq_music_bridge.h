@@ -16,5 +16,7 @@ UINT rr95_hq_music_buffer_size(HMMIO handle, UINT bytes);
 int rr95_hq_music_stream_active(HMMIO handle);
 void rr95_hq_music_open_failed(HMMIO *handle, WAVEFORMATEX **format,
                                 LPDIRECTSOUNDBUFFER *buffer, LPDIRECTSOUNDBUFFER *stream_buffer);
+UINT rr95_music_timer_start(UINT delay, UINT resolution, LPTIMECALLBACK refill);
+void rr95_music_timer_stop(UINT timer);
 
 #endif

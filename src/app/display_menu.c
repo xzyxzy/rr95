@@ -1053,10 +1053,13 @@ static void show(int count, int focus)
         const int values[] = {language_value, units_value};
         for (int v = 0; v < 2; ++v) {
             int value = values[v];
-            if (!value) continue;
-            for (int i = value - 1; i <= value + 1; ++i) {
-                popup[i].abNav[2] = popup[i].abNav[5] = (BYTE)(value == first ? language_cancel : first);
-                popup[i].abNav[3] = popup[i].abNav[4] = (BYTE)(value == last ? language_apply : last);
+            if (value < 2 || value >= count - 1) continue;
+            MenuControl *selector = &popup[value - 1];
+            BYTE previous = (BYTE)(value == first ? language_cancel : first);
+            BYTE next = (BYTE)(value == last ? language_apply : last);
+            for (int i = 0; i < 3; ++i) {
+                selector[i].abNav[2] = selector[i].abNav[5] = previous;
+                selector[i].abNav[3] = selector[i].abNav[4] = next;
             }
         }
         popup[language_apply].abNav[2] = popup[language_apply].abNav[5] = (BYTE)last;

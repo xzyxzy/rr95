@@ -13,6 +13,11 @@
 #include "CAMERAFRAME.H"
 #include "BIKEIMPACT.H"
 #include "MAFSTREAM.H"
+#if defined(_WIN64)
+#include "../compat/maf_runtime_native.h"
+#include "../compat/rran_native.h"
+#include "../compat/scene_art_native.h"
+#endif
 
 #include <limits.h>
 #include <math.h>
@@ -814,8 +819,12 @@ void rr95_native120_state_machine(void *entity)
 static int artwork_family(unsigned shape)
 {
     unsigned bank = (shape & MAF_ENTRY_BANK_MASK) >> MAF_ENTRY_BANK_SHIFT;
+#if defined(_WIN64)
+    return rr95_maf_resident_family(bank);
+#else
     if (bank >= MAF_STREAM_BANKS || bank >= (unsigned)g_nMafStreamCount || g_adwMafBankLock[bank]) return -1;
     return g_anMafBankFamily[bank];
+#endif
 }
 
 static int hazard_family(struct HazardActor *actor)
@@ -840,6 +849,9 @@ void rr95_native120_prepare_hazard(void *entity)
     struct HazardActor *actor = entity;
     NativeState *state = state_for(entity);
     if (!state) return;
+#if defined(_WIN64)
+    rr95_hazard_art_current(actor);
+#endif
     AnimChannel *channel = (AnimChannel *)&actor->dwAnimCans;
     int family = hazard_family(actor);
     if (actor->bAnimReady && state->hazard_family < 0 && family >= 0 &&
@@ -1011,9 +1023,9 @@ typedef struct CollisionArt {
     void *owner;
     struct CollisionArt *next;
     int position, family, shape, count, capacity;
-    int *boxes, *frame_data;
+    int *boxes, frame_data[3];
     DWORD frame_flags;
-    bool scenery, resolved;
+    bool scenery, resolved, has_frame_data;
 } CollisionArt;
 
 static CollisionArt *collision_art[STATE_BUCKETS];
@@ -1026,6 +1038,7 @@ static void clear_collision_art(void)
             collision_art[i] = old->next;
             if (old->scenery) {
                 struct SceneryList *owner = old->owner;
+                if (owner->pFrameData == old->frame_data) owner->pFrameData = NULL;
                 if (owner->pBoxes == old->boxes) {
                     owner->pBoxes = NULL;
                     owner->bBoxCount = 0;
@@ -1067,7 +1080,7 @@ static CollisionArt *collision_art_for(void *owner, int position, int shape, boo
         art->resolved = false;
         art->count = 0;
         art->frame_flags = 0;
-        art->frame_data = NULL;
+        art->has_frame_data = false;
     }
     return art;
 }
@@ -1076,8 +1089,12 @@ static void resolve_collision_art(CollisionArt *art)
 {
     struct AnimShape *shape = art->scenery ? GetMafEntry(art->shape, BANK_TABLE_SCENERY) :
         GetMafLeaf(art->shape, BANK_TABLE_HAZARDS, 0);
+#if defined(_WIN64)
+    struct ShapeFrame *frame = rr95_rran_frame(shape, 2);
+#else
     if (!shape || !shape->pFrameInfo || shape->pFrameInfo[SHAPE_INFO_FRAME_COUNT] <= 2) return;
     struct ShapeFrame *frame = SelectShapeFrameRecord(shape, 2);
+#endif
     if (!frame || !frame->pNode || frame->nBoxCount < 0 || frame->nBoxCount > 255 ||
         (frame->nBoxCount && !frame->pBoxes)) return;
     if (frame->nBoxCount > art->capacity) {
@@ -1091,7 +1108,8 @@ static void resolve_collision_art(CollisionArt *art)
     struct DynamicFrame *data = (struct DynamicFrame *)frame->pSource;
     if (art->scenery && data && data->dwMagic == 12345678) {
         art->frame_flags = data->dwFlags;
-        art->frame_data = (int *)data->adwFrameData;
+        memcpy(art->frame_data, data->adwFrameData, sizeof(art->frame_data));
+        art->has_frame_data = true;
     }
     art->resolved = true;
 }
@@ -1110,7 +1128,7 @@ void rr95_native120_collision_metadata(void *address)
         scenery->bBoxCount = art ? (BYTE)art->count : 0;
         scenery->pBoxes = art && art->count ? art->boxes : NULL;
         scenery->dwFrameFlags = art ? art->frame_flags : 0;
-        scenery->pFrameData = art ? art->frame_data : NULL;
+        scenery->pFrameData = art && art->has_frame_data ? art->frame_data : NULL;
         if (scenery->bBoxCount) scenery->bFlags |= 4;
         else scenery->bFlags &= ~4;
     }
@@ -1138,6 +1156,9 @@ static void prepare_collision_art(void)
 void rr95_native120_prepare_legacy_frame(void)
 {
     if (!managed) return;
+#if defined(_WIN64)
+    rr95_maf_render_begin();
+#endif
     prepare_collision_art();
     struct Entity *entity = (struct Entity *)g_pEntityList->pHead->pNext;
     while (entity->pNext) {
@@ -1145,6 +1166,9 @@ void rr95_native120_prepare_legacy_frame(void)
             rr95_native120_prepare_hazard(entity);
         entity = (struct Entity *)entity->pNext;
     }
+#if defined(_WIN64)
+    rr95_maf_render_end();
+#endif
 }
 
 static void messages(void)

@@ -35,7 +35,7 @@ bool rr95_distance_haze_begin_at(const void *surface, uint8_t *origin, long pitc
  * the fade (0 to 1) at the near and far edge of the piece's own slot. The horizon bands keep their
  * level (near == far == 1). False if the piece is not hazed.
  */
-bool rr95_distance_haze_span(uint32_t pixc, int depth, int *low, double *near, double *far);
+bool rr95_distance_haze_span(uint32_t pixc, int depth, int *low, double *near_alpha, double *far_alpha);
 
 /*
  * The fallback when no neighboring slot shares an edge with a piece: which pair of a quad's opposite

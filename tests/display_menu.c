@@ -1768,8 +1768,13 @@ static void test_units_selector(void)
     CHECK(shown[1].nX == shown[5].nX && shown[2].nX == shown[6].nX && shown[3].nX == shown[7].nX);
     CHECK(shown[6].nY == 336 && shown[8].nY == 372 && shown[9].nY == 408);
     CHECK(!strcmp(rr95_display_menu_text(shown[6].dwCtrlId), "Automatic"));
-    CHECK(shown[2].abNav[3] == 6 && shown[6].abNav[2] == 2);
-    CHECK(shown[6].abNav[3] == 8 && shown[8].abNav[3] == 9 && shown[9].abNav[3] == 2);
+    for (int i = 1; i <= 3; ++i) {
+        CHECK(shown[i].abNav[2] == 9 && shown[i].abNav[5] == 9);
+        CHECK(shown[i].abNav[3] == 6 && shown[i].abNav[4] == 6);
+        CHECK(shown[i + 4].abNav[2] == 2 && shown[i + 4].abNav[5] == 2);
+        CHECK(shown[i + 4].abNav[3] == 8 && shown[i + 4].abNav[4] == 8);
+    }
+    CHECK(shown[8].abNav[3] == 9 && shown[9].abNav[3] == 2);
     for (int i = 1; i < shown_count; ++i) CHECK(shown[i].nY + shown[i].nH <= 480);
     CHECK(rr95_display_menu_key(&shown[6], WM_KEYDOWN, VK_RIGHT));
     CHECK(!strcmp(rr95_display_menu_text(shown[6].dwCtrlId), "Metric"));

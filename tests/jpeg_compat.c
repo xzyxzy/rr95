@@ -40,7 +40,7 @@ static void helper_tests(void)
     for (column = 1; column < 7; ++column) REQUIRE(destination[2][column] == 0);
     ClearMemoryBlock(destination[2], 0);
     REQUIRE(destination[2][0] == 0xa5);
-    REQUIRE(OPENFILENAME_SIZE_VERSION_400 == 0x4c);
+    REQUIRE(OPENFILENAME_SIZE_VERSION_400 == RR95_SAVE_DIALOG_PREFIX_BYTES);
 }
 
 /* A codec/ABI fixture only; this does not exercise game startup or game assets. */

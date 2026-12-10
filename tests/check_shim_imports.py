@@ -13,9 +13,11 @@ import re
 import subprocess
 
 ANY = None
+UCRT_API_SET = re.compile(r"API-MS-WIN-CRT-[A-Z]+-L1-1-0\.DLL")
 ALLOWED = {
     "KERNEL32.DLL": ANY,
     "MSVCRT.DLL": ANY,
+    "UCRTBASE.DLL": ANY,
     "SDL3.DLL": ANY,
     "WS2_32.DLL": ANY,
     "IPHLPAPI.DLL": {"GetAdaptersAddresses", "GetBestInterface"},
@@ -79,10 +81,10 @@ def main():
         if dll in FORBIDDEN_DLLS:
             problems.append(f"{dll} must come from the shim: {sorted(names)}")
             continue
-        if dll not in ALLOWED:
+        if dll not in ALLOWED and not UCRT_API_SET.fullmatch(dll):
             problems.append(f"unexpected DLL {dll}: {sorted(names)}")
             continue
-        allowed = ALLOWED[dll]
+        allowed = ALLOWED.get(dll)
         if allowed is not ANY:
             extra = sorted(names - allowed)
             if extra:

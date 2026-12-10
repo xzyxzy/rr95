@@ -540,7 +540,8 @@ static void add_segment(int node, int segment, int tiles, int finish)
 {
     struct PathChunk *path = (struct PathChunk *)path_bytes[segment];
     path->nCount = tiles;
-    for (int t = 0; t < tiles; t++) path->abTile[t * 2] = (signed char)(t / 40 % 2 ? 20 : -20);
+    for (int t = 0; t < tiles; t++)
+        path_bytes[segment][offsetof(struct PathChunk, abTile) + t * 2] = (unsigned char)(t / 40 % 2 ? 20 : -20);
     segments[segment].nLength = tiles;
     segments[segment].pPath = path;
     segments[segment].nFinishOffset = finish;

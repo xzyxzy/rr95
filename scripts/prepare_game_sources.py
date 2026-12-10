@@ -18,7 +18,7 @@ def blank(text):
     return "".join(char if char in "\r\n" else " " for char in text)
 
 
-def mask_non_code(text, keep_includes=False):
+def mask_non_code(text, keep_includes=False, keep_defines=False, keep_pack=False):
     masked = list(text)
     index = 0
     line_start = True
@@ -28,6 +28,10 @@ def mask_non_code(text, keep_includes=False):
             index += 1
             continue
         if line_start and text[index] == "#":
+            if keep_defines and re.match(r"#\s*define\b", text[index:]):
+                index += 1
+                line_start = False
+                continue
             while True:
                 end = text.find("\n", index)
                 if end < 0:
@@ -37,8 +41,10 @@ def mask_non_code(text, keep_includes=False):
                 index = end + 1
                 if not continued:
                     break
-            if not keep_includes or not re.match(r"#\s*include\b", text[start:index]):
-                masked[start:index] = blank(text[start:index])
+            directive = text[start:index]
+            if not ((keep_includes and re.match(r"#\s*include\b", directive))
+                    or (keep_pack and re.match(r"#\s*pragma[ \t]+pack\b", directive))):
+                masked[start:index] = blank(directive)
             line_start = True
             continue
         if text.startswith("//", index):

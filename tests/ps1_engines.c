@@ -1,13 +1,19 @@
 #include "../src/features/ps1_engines.c"
 #include "ps1_music_fixture.h"
+#include "GAMEEVENT.H"
 #include <direct.h>
 #include <math.h>
 
 struct Racer *g_pPlayerRacer;
+struct RingSegment *g_pSegmentTable[128];
 int g_anCameraFrame[10], g_anRenderCameraSnapshot[10];
 DWORD g_adwRaceMixLevels[10];
-BYTE g_bNitroEngineLoop, g_bPlayerInTunnel, g_bSwapSpeakers;
+BYTE g_bSwapSpeakers;
+extern BYTE g_bPlayerInTunnel;
 SoundStreamTable g_SoundEffectTable;
+void UpdatePlayerAudioEvents(void);
+void __fastcall CalculateAudioProperties(struct Racer *racer, struct AudioEvent *event,
+                                         int *frequency, int *volume, int *pan);
 static RRMixer *test_mixer;
 static CRITICAL_SECTION test_lock;
 static void mix_lock(void *user) { EnterCriticalSection(user); }
@@ -17,10 +23,11 @@ static int failures, stops, legacy_rpm, fallbacks;
 #define CHECK(x) do { if (!(x)) { fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #x); ++failures; } } while (0)
 void __fastcall UpdateEngineRpm(struct Racer *racer)
 { if (racer) { ++legacy_rpm; racer->nEngineLevel = 0x9ffe; } }
-void __fastcall CalculateRacerAudio(struct Entity *entity) { entity->nAudioVolume = 225; }
 void __fastcall FindClosestAudioRacer(struct Entity **a, struct Entity **b) { *a = first; *b = second; }
 int __fastcall ComputeVectorAngle(int x, int y) { (void)x; return y < 0 ? 224 : y > 0 ? 32 : 0; }
-int __fastcall GetMeanBranchGap(struct Entity *entity) { (void)entity; return 0; }
+void __fastcall LogSkidEvent(struct Racer *racer) { (void)racer; }
+void __fastcall QueueAudioEvent(DWORD type, const DWORD *position, const DWORD *velocity)
+{ (void)type; (void)position; (void)velocity; }
 void __fastcall StopAudioStream(SoundEffect *track) { track->dwLooping = 0; ++stops; }
 RRMixer *shim_audio_mixer(void) { return test_mixer; }
 void shim_log(const char *format, ...) { if (strstr(format, "using PC Sound")) ++fallbacks; }
@@ -104,6 +111,35 @@ static void math_tests(void)
         CHECK(fabsf(engine_gain(volume) - expected) < 0.000001f);
     }
 }
+static void position_tests(void)
+{
+    struct RingSegment camera_next = {.nBranchGap = 600}, source_next = {.nBranchGap = 700};
+    struct RingSegment camera = {.pNext = &camera_next, .nBranchGap = 200};
+    struct RingSegment segment = {.pNext = &source_next, .nBranchGap = 500};
+    struct RoadTile player_tile = {.bLaneFlags = 1}, source_tile = {.pSegment = &segment, .bLaneFlags = 1};
+    struct Racer player = {.pTile = (BYTE *)&player_tile};
+    struct Racer source = {.pTile = (BYTE *)&source_tile, .nZ = 0x280};
+    g_pPlayerRacer = &player;
+    g_nCameraZ = 0x180;
+    unsigned camera_index = TILE_RING_INDEX(g_nCameraZ);
+    g_pSegmentTable[camera_index] = &camera;
+
+    CHECK(GetMeanBranchGap((struct Entity *)&source) == 500);
+    CalculateRacerAudio((struct Entity *)&source);
+    CHECK(source.nAudioVolume == 210 && source.nAudioPan == 0 && source.nDopplerScale == 256);
+    source_tile.bLaneFlags = 2;
+    CalculateRacerAudio((struct Entity *)&source);
+    CHECK(source.nAudioVolume == 189 && source.nAudioPan == 3136 && source.nDopplerScale == 256);
+
+    struct AudioEvent event = {.nZ = source.nZ};
+    int frequency = 0, volume = 0, pan = 0;
+    CalculateAudioProperties(&source, &event, &frequency, &volume, &pan);
+    CHECK(volume == 220 * 220 * 0x4fff / 0x10000 && pan == 3136 && frequency == 0x8000);
+    g_pSegmentTable[camera_index] = NULL;
+    g_nCameraZ = 0;
+    g_pPlayerRacer = NULL;
+}
+
 static volatile LONG running;
 static DWORD WINAPI mix_thread(void *unused)
 {
@@ -135,9 +171,9 @@ static void runtime_tests(const char *folder)
     RRMixerLock lock = {mix_lock, mix_unlock, &test_lock};
     test_mixer = rr_mixer_create(44100, &lock); CHECK(test_mixer != NULL);
     struct Racer player = {0}, bike = {0}; struct Entity car = {0};
-    uint8_t tile[64] = {0}; tile[0x36] = 3;
+    struct RoadTile tile = {.bLaneFlags = 3};
     player.dwKind = bike.dwKind = 4; car.dwKind = 0x10;
-    player.pTile = bike.pTile = car.pTile = tile;
+    player.pTile = bike.pTile = car.pTile = (BYTE *)&tile;
     player.nSpeed = 1024; bike.nSpeed = 2048; car.nVelForward = 600;
     g_pPlayerRacer = &player; first = (struct Entity *)&bike; second = &car;
     g_adwRaceMixLevels[0] = g_adwRaceMixLevels[6] = 100;
@@ -179,9 +215,12 @@ static void runtime_tests(const char *folder)
     player.bFlags |= RACER_NITRO_ACTIVE;
     rr95_ps1_engines_service(); rr95_ps1_engines_service(); CHECK(voices[0].program == 3);
     player.bFlags &= ~RACER_NITRO_ACTIVE;
-    player.pStepToTile = tile; tile[0x3c] = 3;
+    player.pStepToTile = (BYTE *)&tile; tile.bShape = 3;
+    UpdatePlayerAudioEvents(); CHECK(g_bPlayerInTunnel);
     rr95_ps1_engines_service(); rr95_ps1_engines_service(); CHECK(voices[0].program == 4 && voices[0].tone->mode == 4);
-    tile[0x3c] = 0;
+    tile.bShape = 0;
+    UpdatePlayerAudioEvents(); CHECK(!g_bPlayerInTunnel);
+    rr95_ps1_engines_service(); rr95_ps1_engines_service(); CHECK(voices[0].program == 1);
     g_adwRaceMixLevels[1] = g_adwRaceMixLevels[7] = 1;
     rr95_ps1_engines_service(); rr95_ps1_engines_service();
     CHECK(!voices[0].active && !voices[1].active && !voices[2].active);
@@ -193,6 +232,19 @@ static void runtime_tests(const char *folder)
     g_bSwapSpeakers = 1;
     rr95_ps1_engines_service(); rr95_ps1_engines_service(); CHECK(voices[0].gain[1] > voices[0].gain[0]);
     g_bSwapSpeakers = 0; player.nLane = 0;
+    {
+        struct RingSegment gap_next = {.nBranchGap = 2000}, gap = {.pNext = &gap_next, .nBranchGap = 2000};
+        struct RoadTile branch = {.pSegment = &gap, .bLaneFlags = 1};
+        unsigned camera_index = TILE_RING_INDEX(g_nCameraZ);
+        g_pSegmentTable[camera_index] = &gap;
+        first = (struct Entity *)&bike; bike.pTile = (BYTE *)&branch; tile.bLaneFlags = 2;
+        rr95_ps1_engines_service(); rr95_ps1_engines_service();
+        CHECK(voices[1].active && voices[1].gain[0] * 3 < voices[1].gain[1] * 2);
+        branch.bLaneFlags = 3; tile.bLaneFlags = 3;
+        rr95_ps1_engines_service(); rr95_ps1_engines_service();
+        CHECK(voices[1].active && voices[1].gain[0] * 3 > voices[1].gain[1] * 2);
+        first = NULL; bike.pTile = (BYTE *)&tile; g_pSegmentTable[camera_index] = NULL;
+    }
     rr95_ps1_engines_begin(); rr95_ps1_engines_service(); rr_mixer_mix(test_mixer, pcm, 4096);
     rr95_ps1_engines_begin(); rr95_ps1_engines_service();
     for (unsigned at = 0; at < 4096;) {
@@ -226,6 +278,6 @@ static void runtime_tests(const char *folder)
 int main(int argc, char **argv)
 {
     if (argc != 2) return 2;
-    fixture(); math_tests(); runtime_tests(argv[1]);
+    fixture(); math_tests(); position_tests(); runtime_tests(argv[1]);
     return failures ? 1 : 0;
 }

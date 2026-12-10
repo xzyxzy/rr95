@@ -2,6 +2,7 @@
 #include "../src/compat/language_bridge.h"
 #include "../src/app/display_strings.h"
 #include "../src/settings/settings_schema.h"
+#include "../src/shim/shim.h"
 #include "MENUINPUT.H"
 #include "SAVEGAME.H"
 
@@ -23,6 +24,7 @@ void __fastcall FreeLocalizedStrings(void *, void *);
 void InitializeLocaleStringId(void);
 char IsMetricUnits(void);
 
+enum { FIXTURE_TABLE_BYTES = 506 * sizeof(char *) };
 static LCID system_locale = 0x804;
 static char data_directory[MAX_PATH], fixture_directory[MAX_PATH], ini[512];
 static int failures, dialogs, fallback_logs, allocations, live_allocations, fail_allocation;
@@ -51,10 +53,10 @@ void shim_log(const char *format, ...)
 int ShowErrorMessage(const char *caption, const char *format, ...)
 { (void)caption; (void)format; ++dialogs; return 0; }
 static LCID WINAPI shim_GetThreadLocale(void) { return system_locale; }
-void *rr95_import_GetThreadLocale __asm__("__imp__GetThreadLocale@0") = (void *)shim_GetThreadLocale;
+SHIM_IMPORT(GetThreadLocale, 0);
 static HMODULE WINAPI shim_LoadLibraryA(LPCSTR path)
 { return LoadLibraryExA(path, NULL, LOAD_LIBRARY_AS_DATAFILE); }
-void *rr95_import_LoadLibraryA __asm__("__imp__LoadLibraryA@4") = (void *)shim_LoadLibraryA;
+SHIM_IMPORT(LoadLibraryA, 4);
 
 char *__fastcall BuildAssetPath(const char *folder, const char *name, const char *extension)
 {
@@ -64,7 +66,7 @@ char *__fastcall BuildAssetPath(const char *folder, const char *name, const char
 }
 void *__wrap_malloc(size_t bytes)
 {
-    bool tracked = bytes == 2024 || bytes == 65536;
+    bool tracked = bytes == FIXTURE_TABLE_BYTES || bytes == 65536;
     if (tracked) ++allocations;
     if (bytes == fail_bytes && fail_allocation && !--fail_allocation) return NULL;
     void *allocation = __real_malloc(bytes);
@@ -234,7 +236,7 @@ int main(int argc, char **argv)
     char **old = g_pLocaleStrings;
     copy_fixture("DEU", "DEU");
     restroom_width(230);
-    fail_bytes = 2024;
+    fail_bytes = FIXTURE_TABLE_BYTES;
     fail_allocation = 1;
     CHECK(!rr95_language_select(RR_LANGUAGE_GERMAN));
     check_restroom_width(230);
@@ -243,7 +245,7 @@ int main(int argc, char **argv)
     fail_allocation = 2;
     CHECK(!rr95_language_select(RR_LANGUAGE_GERMAN));
     CHECK(live_allocations == 3);
-    fail_bytes = 2024;
+    fail_bytes = FIXTURE_TABLE_BYTES;
     fail_allocation = 2;
     CHECK(!rr95_language_select(RR_LANGUAGE_GERMAN));
     CHECK(live_allocations == 3);

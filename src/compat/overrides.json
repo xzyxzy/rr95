@@ -8,6 +8,9 @@
     "FixedDiv": "inline",
     "FillBuffer": "external",
     "ReconcileForkProfiles": "external",
+    "SearchTrackSegmentTree": "external",
+    "AdvanceHazardState": "external",
+    "WaitForNetworkThread": "external",
     "BlitOpaqueTextureSpanPitch1": "external",
     "BlitOpaqueTextureSpanPitch2": "external",
     "BlitOpaqueTextureSpanPitch4": "external",
@@ -36,6 +39,7 @@
     "HandleBikeCollisionResponse": {
       "headers": ["vibration_bridge.h"],
       "edits": [
+        {"old": "bThrown = 0;\n    if (!(pOther", "new": "bThrown = 0; nReference = nDamage;\n    if (!(pOther", "count": 1},
         {"old": "goto clamp;", "new": "rr95_vibration_contact(pBike, 16000, 150); goto clamp;", "count": 1},
         {"old": "pImpulse[1] = pImpulse[1] * nScale / 256;", "new": "rr95_vibration_collision(pBike, nDamage, nReason, pOther->dwKind); pImpulse[1] = pImpulse[1] * nScale / 256;", "count": 1}
       ]
@@ -67,7 +71,7 @@
     "UpdateEngineRpm": {"headers": ["rev_at_start_bridge.h"], "edits": [{"old": "if (pRacer->nRpmSpeed == nSpeed && nSpeed) return;", "new": "if (rr95_rev_at_start_engine(pRacer)) return; if (pRacer->nRpmSpeed == nSpeed && nSpeed) return;", "count": 1}, {"old": "*pRpm = nTarget;", "new": "*pRpm = rr95_rev_at_start_carry(pRacer, nTarget);", "count": 1}]},
     "FindClosestAudioRacer": {"headers": ["ps1_engines_bridge.h"], "edits": [{"old": "0x1e00", "new": "rr95_ps1_engines_range()", "count": 2}]},
     "LoadAudioSamples": {"headers": ["ps1_engines_bridge.h", "siren_3do_bridge.h"], "edits": [{"old": "return nFailed;", "new": "if (!nFailed) rr95_ps1_engines_begin(); return nFailed;", "count": 1}, {"old": "return nFailed;", "new": "if (!nFailed) rr95_siren_3do_begin(); return nFailed;", "count": 1}]},
-    "ShutdownAudioOutput": {"headers": ["ps1_engines_bridge.h", "siren_3do_bridge.h"], "edits": [{"old": "if (g_pDirectSound", "new": "rr95_ps1_engines_stop(); if (g_pDirectSound", "count": 1}, {"old": "if (g_pDirectSound", "new": "rr95_siren_3do_stop(); if (g_pDirectSound", "count": 1}]},
+    "ShutdownAudioOutput": {"headers": ["ps1_engines_bridge.h", "siren_3do_bridge.h"], "edits": [{"old": "if (g_pDirectSound", "new": "rr95_ps1_engines_stop(); if (g_pDirectSound", "count": 1}, {"old": "if (g_pDirectSound", "new": "rr95_siren_3do_stop(); if (g_pDirectSound", "count": 1}, {"old": "if (nReleaseStreams) ReleaseSoundEffectStreams();", "new": "if (nReleaseStreams) { ReleaseSoundEffectStreams(); g_bRaceSfxReady = 0; }", "count": 1}]},
     "PauseAudioStreams": {"headers": ["ps1_engines_bridge.h", "siren_3do_bridge.h"], "edits": [{"old": "if (g_bRaceSfxReady)", "new": "rr95_ps1_engines_pause(true); if (g_bRaceSfxReady)", "count": 1}, {"old": "if (g_bRaceSfxReady)", "new": "rr95_siren_3do_pause(true); if (g_bRaceSfxReady)", "count": 1}]},
     "ResumeAudioStreams": {"headers": ["ps1_engines_bridge.h", "siren_3do_bridge.h"], "edits": [{"old": "if (g_bRaceSfxReady)", "new": "rr95_ps1_engines_pause(false); if (g_bRaceSfxReady)", "count": 1}, {"old": "if (g_bRaceSfxReady)", "new": "rr95_siren_3do_pause(false); if (g_bRaceSfxReady)", "count": 1}]},
     "ProcessCopSiren": {"headers": ["siren_3do_bridge.h"], "edits": [{"old": "if (!g_adwRaceMixLevels[RACE_MIX_SIREN_MUTED]) {", "new": "if (rr95_siren_3do_service(pEvent)) return; if (!g_adwRaceMixLevels[RACE_MIX_SIREN_MUTED]) {", "count": 1}]},
@@ -95,6 +99,26 @@
     },
     "GetSideStripCount": {"headers": ["upstream_declarations.h"], "edits": []},
     "LoadIndexedArchive": {"headers": ["upstream_declarations.h"], "edits": []},
+    "GetMafEntry": {
+      "headers": ["maf_family_bridge.h"],
+      "edits": [{"old": "int nEntry = dwEntry;", "new": "if (sizeof(void *) == 8) return RR95_MAF_ENTRY_LOOKUP(dwEntry, dwTable); int nEntry = dwEntry;", "count": 1}]
+    },
+    "GetRootFamilyEntry": {
+      "headers": ["maf_family_bridge.h"],
+      "edits": [{"old": "    DWORD *pEntries;", "new": "    if (sizeof(void *) == 8) return RR95_MAF_ROOT_ENTRY(dwIndex); DWORD *pEntries;", "count": 1}]
+    },
+    "GetMafLeaf": {
+      "headers": ["maf_family_bridge.h"],
+      "edits": [{"old": "int nBank = (dwEntry & MAF_ENTRY_BANK_MASK) >> MAF_ENTRY_BANK_SHIFT;", "new": "if (sizeof(void *) == 8) return RR95_MAF_LEAF_LOOKUP(dwEntry, dwTable, dwLeaf); int nBank = (dwEntry & MAF_ENTRY_BANK_MASK) >> MAF_ENTRY_BANK_SHIFT;", "count": 1}]
+    },
+    "GetMafGroupLeaf": {
+      "headers": ["maf_family_bridge.h"],
+      "edits": [{"old": "    int nEntry = dwEntry;", "new": "    if (sizeof(void *) == 8) return RR95_MAF_GROUP_LOOKUP(dwEntry, dwTable, dwGroup, dwLeaf); int nEntry = dwEntry;", "count": 1}]
+    },
+    "GetMafGroupLeafItem": {
+      "headers": ["maf_family_bridge.h"],
+      "edits": [{"old": "    int nEntry = dwEntry;", "new": "    if (sizeof(void *) == 8) return RR95_MAF_ITEM_LOOKUP(dwEntry, dwTable, dwGroup, dwLeaf, dwItem); int nEntry = dwEntry;", "count": 1}]
+    },
     "AppendChatLog": {"headers": ["upstream_declarations.h"], "edits": []},
     "EmitTrackSpriteQuad": {
       "headers": ["race_detail_bridge.h", "draw_distance_bridge.h"],
@@ -158,18 +182,32 @@
     },
     "LoadRootMafFamily": {
       "headers": ["far_texture_colors_bridge.h"],
-      "edits": [{"old": "RelocateResourceChunkTree((DWORD *)g_pMafRootFamily);", "new": "rr95_far_texture_colors_begin(g_dwMafFamilyChunkCount, g_pMafRootFamily); RelocateResourceChunkTree((DWORD *)g_pMafRootFamily); rr95_far_texture_colors_family(g_dwMafFamilyChunkCount);", "count": 1}]
+      "edits": [
+        {"old": "RelocateResourceChunkTree((DWORD *)g_pMafRootFamily);", "new": "rr95_far_texture_colors_begin(g_dwMafFamilyChunkCount, g_pMafRootFamily); RelocateResourceChunkTree((DWORD *)g_pMafRootFamily); rr95_far_texture_colors_family(g_dwMafFamilyChunkCount);", "count": 1}
+      ]
     },
     "MafStreamLoad": {
       "headers": ["far_texture_colors_bridge.h"],
-      "edits": [{"old": "RelocateResourceChunkTree(g_pMafStreamBank[nBank]);", "new": "rr95_far_texture_colors_begin(nFamily, g_pMafStreamBank[nBank]); RelocateResourceChunkTree(g_pMafStreamBank[nBank]); rr95_far_texture_colors_family(nFamily);", "count": 1}]
+      "edits": [
+        {"old": "RelocateResourceChunkTree(g_pMafStreamBank[nBank]);", "new": "rr95_far_texture_colors_begin(nFamily, g_pMafStreamBank[nBank]); RelocateResourceChunkTree(g_pMafStreamBank[nBank]); rr95_far_texture_colors_family(nFamily);", "count": 1}
+      ]
     },
     "ReleaseRejoinEdges": {"headers": ["upstream_declarations.h"], "edits": []},
     "InitializeTrafficSystem": {"headers": ["upstream_declarations.h"], "edits": []},
     "PlayVideoSequence": {"headers": ["upstream_declarations.h"], "edits": []},
     "LoadSoundEffect": {
       "headers": ["hq_effects_bridge.h"],
-      "edits": [{"old": "DWORD dwUnused;", "new": "DWORD dwUnused; if ((pTrack = rr95_hq_effects_load(pszFilename)) != 0) return pTrack;", "count": 1}]
+      "edits": [
+        {"old": "DWORD dwUnused;", "new": "DWORD dwUnused; if ((pTrack = rr95_hq_effects_load(pszFilename)) != 0) return pTrack;", "count": 1},
+        {"old": "!InitializeSoundBuffer(pTrack) && pTrack->pSampleData", "new": "!InitializeSoundBuffer(pTrack) && pTrack->pSoundBuffer && pTrack->pSampleData", "count": 1}
+      ]
+    },
+    "InitializeSoundBuffer": {
+      "headers": [],
+      "edits": [
+        {"old": "dwResult = (DWORD)pTrack->pSoundBuffer;", "new": "dwResult = (DWORD)E_FAIL;", "count": 1},
+        {"old": "dwResult = pTrack->pSoundBuffer->lpVtbl->Release(pTrack->pSoundBuffer);", "new": "pTrack->pSoundBuffer->lpVtbl->Release(pTrack->pSoundBuffer);", "count": 1}
+      ]
     },
     "ControlAudioStream": {
       "headers": ["hq_effects_bridge.h"],
@@ -195,8 +233,21 @@
       "edits": [
         {"old": "g_MusicStream.bDonePlaying = 1;", "new": "int hqStream = rr95_hq_music_stream_active(g_MusicStream.hmmio); g_MusicStream.bDonePlaying = 1;", "count": 1},
         {"old": "if (!g_bMusicStreamIdle && g_bMusicOpen && g_pMusicBuffer)", "new": "if ((!g_bMusicStreamIdle || hqStream) && g_bMusicOpen && g_pMusicBuffer)", "count": 1},
-        {"old": "g_pMusicBuffer->lpVtbl->Release(g_pMusicBuffer);", "new": "g_pMusicBuffer->lpVtbl->Release(g_pMusicBuffer); if (hqStream) { g_pMusicBuffer = 0; g_MusicStream.pBuffer = 0; }", "count": 1}
+        {"old": "g_pMusicBuffer->lpVtbl->Release(g_pMusicBuffer);", "new": "g_pMusicBuffer->lpVtbl->Release(g_pMusicBuffer); if (hqStream) { g_pMusicBuffer = 0; g_MusicStream.pBuffer = 0; }", "count": 1},
+        {"old": "timeKillEvent(g_uMusicTimer);", "new": "rr95_music_timer_stop(g_uMusicTimer);", "count": 1}
       ]
+    },
+    "PauseMusicStream": {
+      "headers": ["hq_music_bridge.h"],
+      "edits": [{"old": "timeKillEvent(g_uMusicTimer);", "new": "rr95_music_timer_stop(g_uMusicTimer);", "count": 1}]
+    },
+    "ResumeMusicStream": {
+      "headers": ["hq_music_bridge.h"],
+      "edits": [{"old": "timeSetEvent(MUSIC_TIMER_MS, MUSIC_TIMER_RESOLUTION, MusicTimerProc, 0, TIME_PERIODIC)", "new": "rr95_music_timer_start(MUSIC_TIMER_MS, MUSIC_TIMER_RESOLUTION, MusicTimerProc)", "count": 1}]
+    },
+    "SwitchMusicSong": {
+      "headers": ["hq_music_bridge.h"],
+      "edits": [{"old": "timeKillEvent(g_uMusicTimer);", "new": "rr95_music_timer_stop(g_uMusicTimer);", "count": 1}]
     },
     "MusicThreadProc": {
       "headers": ["hq_music_bridge.h"],
@@ -437,10 +488,11 @@
       "edits": [{"old": "PushDialogCursor();", "new": "if (rr95_sound_mix_open(pControl)) return 0; PushDialogCursor();", "count": 1}]
     },
     "StartMusicStream": {
-      "headers": ["sound_mix_bridge.h"],
+      "headers": ["sound_mix_bridge.h", "hq_music_bridge.h"],
       "edits": [
         {"old": "g_aMixerRows[MIXER_ROW_SONG][MIXER_LEVEL] * g_aMixerRows[MIXER_ROW_MASTER][MIXER_LEVEL]", "new": "rr95_menu_music_level() * g_aMixerRows[MIXER_ROW_MASTER][MIXER_LEVEL]", "count": 1},
-        {"old": "MUSIC_ATTENUATION((int)dwVolume)", "new": "-g_alMusicVolumeCurve[rr95_music_curve_index((int)dwVolume)]", "count": 1}
+        {"old": "MUSIC_ATTENUATION((int)dwVolume)", "new": "-g_alMusicVolumeCurve[rr95_music_curve_index((int)dwVolume)]", "count": 1},
+        {"old": "timeSetEvent(MUSIC_TIMER_MS, MUSIC_TIMER_RESOLUTION, MusicTimerProc, 0, TIME_PERIODIC)", "new": "rr95_music_timer_start(MUSIC_TIMER_MS, MUSIC_TIMER_RESOLUTION, MusicTimerProc)", "count": 1}
       ]
     },
     "ApplyMusicSliders": {
@@ -513,7 +565,7 @@
     "InitializeSaveFileDialog": {
       "headers": ["save_dialog_layout.h"],
       "edits": [{"old": "sizeof(g_SaveFileDialog)", "new": "OPENFILENAME_SIZE_VERSION_400", "count": 1}],
-      "context_edits": [{"old": "STATIC_ASSERT(sizeof(OPENFILENAME) == 0x4c, SaveFileDialogSize);", "new": "STATIC_ASSERT(OPENFILENAME_SIZE_VERSION_400 == 0x4c, SaveFileDialogSize);", "count": 1}]
+      "context_edits": [{"old": "STATIC_ASSERT(sizeof(OPENFILENAME) == 0x4c, SaveFileDialogSize);", "new": "STATIC_ASSERT(OPENFILENAME_SIZE_VERSION_400 == RR95_SAVE_DIALOG_PREFIX_BYTES, SaveFileDialogSize);", "count": 1}]
     },
     "SetupTileRendering": {
       "headers": ["game_declarations.h"],
@@ -867,7 +919,10 @@
     },
     "LoadUserSaveData": {
       "headers": ["rider_colors_bridge.h"],
-      "edits": [{"old": "g_bUnsavedChanges = 0;", "new": "g_bUnsavedChanges = 0; rr95_rider_colors_loaded(g_szSaveFilePath);", "count": 1}]
+      "edits": [
+        {"old": "g_aSaveFileImage[1] != 0xcafedead", "new": "nRead != sizeof(g_aSaveFileImage) || g_aSaveFileImage[1] != 0xcafedead", "count": 1},
+        {"old": "g_bUnsavedChanges = 0;", "new": "g_bUnsavedChanges = 0; rr95_rider_colors_loaded(g_szSaveFilePath);", "count": 1}
+      ]
     },
     "CreateBikeRiderPair": {
       "headers": ["fork_cop_fix_bridge.h", "opponents_bridge.h"],
@@ -1272,10 +1327,129 @@
       "edits": [
         {"old": "if (g_hMessageDialog) EndDialog(g_hMessageDialog, nResult);", "new": "if (!rr95_lan_message_end(nResult) && g_hMessageDialog) EndDialog(g_hMessageDialog, nResult);", "count": 1}
       ]
+    },
+    "LoadCourseData": {
+      "headers": ["course_runtime_native.h"],
+      "edits": [
+        {"old": "int j;", "new": "int j; if (g_pCourseArchive) FreeCourseData();", "count": 1},
+        {"old": "g_pCourseArchive = LoadPreparedArchive(pszPath, g_bPreferVxdAllocation);", "new": "g_pCourseArchive = pszPath ? LoadPreparedArchive(pszPath, g_bPreferVxdAllocation) : NULL;", "count": 1},
+        {"old": "ReleaseGameResources(g_nResourceOpenError);", "new": "ReleaseGameResources(pszPath ? g_nResourceOpenError : ERROR_FILE_NOT_FOUND); return NULL;", "count": 1},
+        {"old": "return g_pCourseTree = FinalizeCourseTree();", "new": "g_pCourseTree = FinalizeCourseTree(); if (!g_pCourseTree) { DWORD status = g_nResourceOpenError; FreeCourseData(); g_nResourceOpenError = status; ReleaseGameResources(status); } return g_pCourseTree;", "count": 1}
+      ]
+    },
+    "FreeCourseData": {
+      "headers": ["course_runtime_native.h"],
+      "edits": [
+        {"old": "int i;", "new": "int i; rr95_release_course_runtime();", "count": 1},
+        {"old": "if (g_aCourseAssetTable[0].pResource) {", "new": "if (g_aCourseAssetTable[0].ppDest) {", "count": 1},
+        {"old": "            if (g_aCourseAssetTable[i].pParsed) {\n                g_aCourseAssetTable[i].pResource = 0;\n                g_aCourseAssetTable[i].pParsed = 0;\n            }", "new": "            *g_aCourseAssetTable[i].ppDest = NULL;\n            g_aCourseAssetTable[i].pResource = NULL;\n            g_aCourseAssetTable[i].pParsed = NULL;\n", "count": 1},
+        {"old": "} while (g_aCourseAssetTable[i].pResource);", "new": "} while (g_aCourseAssetTable[i].ppDest);", "count": 1},
+        {"old": "FreeAssetCache(g_pCourseArchive);", "new": "if (g_pCourseArchive) FreeAssetCache(g_pCourseArchive); g_pCourseArchive = NULL;", "count": 1}
+      ]
+    },
+    "FinalizeCourseTree": {
+      "headers": ["course_runtime_native.h"],
+      "edits": [{"old": "g_pCourseNodChunk->pRoot = RelocateCourseTreeNode((BYTE *)g_pCourseNodChunk, (DWORD)g_pCourseNodChunk->pRoot);\n    RelocatePointers(g_pCourseSgsChunk);\n    g_nSegmentNodeVisits = 0;\n    BindCourseTreeSegments(g_pCourseNodChunk->pRoot, g_pCourseSgsChunk);\n    return g_pCourseNodChunk->pRoot;", "new": "return rr95_finalize_course_runtime();\n\n\n\n", "count": 1}]
+    },
+    "NormalizeSegmentStreams": {
+      "headers": ["course_runtime_native.h"],
+      "edits": [{"old": "PoolAlloc(sizeof(struct ShoulderChunk) + sizeof(struct ShoulderRecord))", "new": "rr95_course_alloc_shoulders()", "count": 1}]
+    },
+    "GetPathCurveAndGrade": {
+      "headers": ["track_runtime_native.h"],
+      "edits": [
+        {"old": "signed char *pPair;", "new": "const signed char *pPair;", "count": 1},
+        {"old": "&pChunk->abTile[(pState->nPosition & ~0x80) >> 7]", "new": "rr95_track_path_pair(pChunk, pState->nPosition)", "count": 1}
+      ]
+    },
+    "AdvancePathState": {
+      "headers": ["track_runtime_native.h"],
+      "edits": [
+        {"old": "pState->pChunk->abTile[nOld * 2 + 1]", "new": "rr95_track_path_pair(pState->pChunk, nOld * 256)[1]", "count": 1},
+        {"old": "pState->pChunk->abTile[((nPosition & ~0x80) >> 7) + 1]", "new": "rr95_track_path_pair(pState->pChunk, nPosition)[1]", "count": 1}
+      ]
+    },
+    "SetTileTerrainBanks": {
+      "headers": ["track_runtime_native.h"],
+      "edits": [
+        {"old": "BYTE *pPair;", "new": "const BYTE *pPair;", "count": 1},
+        {"old": "pState->pSpritePairs + ((pState->nPosition & ~0x80) >> 7)", "new": "rr95_track_sprite_pair(pState)", "count": 1}
+      ]
+    },
+    "ReadStripSpriteIdPair": {
+      "headers": ["track_runtime_native.h"],
+      "edits": [{"old": "BYTE *pPair = pState->pSpritePairs + ((pState->nPosition & ~0x80) >> 7);", "new": "const BYTE *pPair = rr95_track_sprite_pair(pState);", "count": 1}]
+    },
+    "BindChannelNode": {
+      "headers": ["track_runtime_native.h"],
+      "edits": [
+        {"old": "pNode->pSegment->pScenery, bStart", "new": "RR95_NONEMPTY_TRACK_CHUNK(pNode->pSegment->pScenery), bStart", "count": 1},
+        {"old": "pNode->pSegment->pResidency, pState->nPosition", "new": "RR95_NONEMPTY_TRACK_CHUNK(pNode->pSegment->pResidency), pState->nPosition", "count": 1}
+      ]
+    },
+    "InitEventState": {
+      "headers": ["track_runtime_native.h"],
+      "edits": [
+        {"old": "pState->pChunk = pChunk;\n    if (pChunk) {", "new": "pState->pChunk = pChunk; pState->pRecord = NULL; pState->nType = pState->nIndex = pState->nPosition = 0;\n    if (pState->pChunk) {", "count": 1},
+        {"old": "pState->pRecord = &pChunk->aRecords[pState->nIndex];", "new": "pState->pRecord = pState->nIndex < 0 ? (struct EventRecord *)((BYTE *)pChunk + offsetof(struct EventChunk, nCount)) : &pChunk->aRecords[pState->nIndex];", "count": 1}
+      ]
+    },
+    "InitHazardState": {
+      "headers": ["track_runtime_native.h"],
+      "edits": [
+        {"old": "pState->pChunk = pChunk;\n    if (pChunk) {", "new": "pState->pChunk = RR95_NONEMPTY_TRACK_CHUNK(pChunk); pState->nIndex = pState->nPosition = 0;\n    if (pState->pChunk) {", "count": 1},
+        {"old": "pState->nPosition = (nLength - 1) * 256;", "new": "pState->nPosition = (nLength - 1) * 256; AdvanceHazardState(pState, 0);", "count": 1}
+      ]
+    },
+    "PlaceTileHazards": {
+      "headers": [],
+      "edits": [{"old": "while (pRecord && ((pRecord->dwPacked & TILE_HAZARD_POSITION_MASK) >> 16) == (DWORD)nPosition)", "new": "while (nIndex++ < pTable->nCount && ((pRecord->dwPacked & TILE_HAZARD_POSITION_MASK) >> 16) == (DWORD)nPosition)", "count": 1}]
+    },
+    "CreateObjectPool": {
+      "headers": [],
+      "edits": [{"old": "pList = InitializeList(pList);\n    if (!pList) {\n        return 0;", "new": "pList = InitializeList(pList);\n    if (!pList) {\n        PoolFree(pBlock); return 0;", "count": 1}]
+    },
+    "InitializeTileRendering": {
+      "headers": ["track_runtime_native.h"],
+      "edits": [
+        {"old": "g_nFinishLinePosition = 0;\n    g_pTileTreeRoot = pCourseTree;", "new": "if (!rr95_track_validate_forks(pCourseTree)) { ReleaseGameResources(ERROR_INVALID_DATA); return; }\n    g_nFinishLinePosition = 0; g_pTileTreeRoot = pCourseTree;", "count": 1},
+        {"old": "g_bTrackWalkCompleted = 0;\n    WalkTileTrackTree(pCourseTree);\n    g_bTrackWalkCompleted = 1;\n    CalculateSegmentFinishDistances(pCourseTree, -1);\n    MarkTileNode(pCourseTree, 0, 0);", "new": "g_bTrackWalkCompleted = g_bTileRenderingReady = g_bTileRenderingInitialized = 0;\n    DWORD status = g_pTilePool ? rr95_track_setup_walks(pCourseTree) : ERROR_NOT_ENOUGH_MEMORY;\n    if (status) { rr95_track_setup_failed(status); return; }\n\n", "count": 1},
+        {"old": "InitializeRejoinEdges();", "new": "InitializeRejoinEdges(); if (!g_pRejoinEdgeNodePool || !g_apRejoinEdges[0] || !g_apRejoinEdges[1]) { rr95_track_setup_failed(ERROR_NOT_ENOUGH_MEMORY); return; }", "count": 1}
+      ]
+    },
+    "ShutdownTileRenderer": {
+      "headers": ["track_runtime_native.h"],
+      "edits": [
+        {"old": "DestroyObjectPool(g_pTilePool);", "new": "if (g_pTilePool) DestroyObjectPool(g_pTilePool);", "count": 1},
+        {"old": "ReleaseTreeSnapshots(g_pTileTreeRoot);\n    g_pTileTreeRoot = 0;", "new": "rr95_track_release_nodes(g_pTileTreeRoot);\n    rr95_track_reset_traversal();", "count": 1}
+      ]
+    },
+    "UpdateRacerReadyState": {
+      "headers": [],
+      "edits": [{"old": "((BYTE *)g_pPlayerRacer) + 0x328", "new": "(BYTE *)&g_pPlayerRacer->bSlot", "count": 3}]
+    },
+    "ReassignRacerOwner": {
+      "headers": [],
+      "edits": [{"old": "((BYTE *)g_pPlayerRacer) + 0x328", "new": "(BYTE *)&g_pPlayerRacer->bSlot", "count": 1}]
     }
   },
   "test_functions": ["InterpolateTrackPoint", "InterpolateTextureEdge", "DrawTextureSpans", "WorldToScreenCoord"],
   "test_function_groups": {
+    "cel_runtime": ["ParseDataChunks", "FixupPackedImagePointers", "BuildReciprocalDivideTable", "EncodeRenderDimensions",
+      "DrawTrafficLight", "ReserveRenderPoolSlot", "LinkRenderNode", "ValidateDataChunk", "SetQuadSourceRect", "SetQuadFullRect"],
+    "pglc_runtime": ["FixupGridImagePointers", "FixupMipImagePointers", "DispatchImageFixup",
+      "PrepareResourceNode", "SelectSpriteMipLevel", "BindFirstSpriteCell", "SelectSpriteGridCell",
+      "FixupPackedImagePointers", "SetupTileView", "WorldToScreenCoord", "BindRoadsideSprites", "RebindFirstSpriteCell", "BindTunnelArchShapes",
+      "BuildReciprocalDivideTable", "CreateRenderTemplate", "AllocateRenderPool", "ReserveRenderPoolSlot",
+      "PushRenderNode", "IsFirstPixelZero", "FlushRenderPool", "MapFlatNodeToQuad", "EmitFlatColorQuad",
+      "BuildSceneRenderList", "CopyRenderNodeData", "LinkRenderNode", "SetQuadSourceRect", "SetQuadFullRect",
+      "ValidateDataChunk", "DrawTexturedQuad", "LoadSpriteSheetMip", "FreeBikerSheetBuffer"],
+    "course_runtime": ["LoadCourseData", "FreeCourseData", "FinalizeCourseTree", "NormalizeSegmentStreams",
+      "SetSegmentLaneCounts", "GetSegmentEndLaneCounts", "ReconcileForkLaneCounts", "CloneCourseSegment",
+      "RelocateCourseTreeNode", "RelocatePointers", "BindCourseTreeSegments"],
+    "entity_runtime": ["CreateEntity", "AllocateEntity", "AddEntity", "UpdateRenderList",
+      "InitializeHazardActorAnims", "ApplyEntityHeadingAndSpeed", "HandleTrafficVehicleCollision", "UpdateEntity",
+      "RebuildTrafficVehicleFromPacket"],
     "draw_distance": ["ResetRenderBuckets", "InitializeRenderSlots", "UpdateLevelRender", "BuildWorldRenderList",
       "SetupTileView", "WorldToScreenCoord", "DrawHorizon", "RenderAllSlots", "UpdateRenderList",
       "ResetEntityScan", "ResumeEntityScan", "DrawViewEntitiesInRange"],
@@ -1294,6 +1468,7 @@
     "city_pedestrian_fix": ["SelectRacerAnimFrame"],
     "bike_menu_order": ["OnShowroomBikeSelected", "OnBuyBike", "TranslateControlId"],
     "sound_mix": ["UpdateMusicVolume", "ProcessAudioEvents"],
+    "engine_audio": ["CalculateRacerAudio", "GetMeanBranchGap", "CalculateAudioProperties", "UpdatePlayerAudioEvents"],
     "cop_siren": ["ProcessCopSiren"],
     "playstation_controls": ["PollInput", "HandlePlayerRacerInput", "TickAnimSequenceState", "ProcessCombatInteraction", "PauseGameLoop"],
     "race_pause": ["PauseGameLoop"],
@@ -1301,10 +1476,22 @@
     "rev_at_start": ["UpdateEngineRpm"],
     "restroom_pictures": ["GetSceneName"],
     "language": ["LoadLocaleLibrary", "LoadLocaleTextLibrary", "LoadLocalizedStrings", "FreeLocalizedStrings", "LoadLocalizedString", "InitializeLocaleStringId", "IsMetricUnits"],
-    "hq_effects": ["LoadSoundEffect", "InitializeSoundBuffer", "ReleaseSoundBuffer", "ControlAudioStream", "PlayAudioStream", "StopAudioStream", "CheckAudioStreamStatus", "LoadWaveFile", "OpenWaveFile", "StartWaveDataRead", "ReadWaveFile", "CloseWaveFile"],
+    "hq_effects": ["LoadSoundEffect", "InitializeSoundBuffer", "ReleaseSoundBuffer", "ReleaseSoundEffectStreams", "ControlAudioStream", "PlayAudioStream", "StopAudioStream", "CheckAudioStreamStatus", "LoadWaveFile", "OpenWaveFile", "StartWaveDataRead", "ReadWaveFile", "CloseWaveFile"],
+    "race_audio": ["InitializeRaceAudio", "ShutdownAudioOutput", "PauseAudioStreams", "ResumeAudioStreams", "ReleaseSoundEffectStreams", "ReleaseSoundBuffer"],
     "hq_music": ["OpenMusicStream", "CloseMusicStream", "OpenWaveFile", "StartWaveDataRead", "ReadWaveFile", "CloseWaveFile"],
+    "animation_runtime": ["FixupRelativePointers", "FixupDataPointers", "FixupPackedImagePointers", "MaskTo16Bit",
+      "LoadCourseTrafficArt", "GetTrafficVehicleFlags", "ClearTrafficArtSlots", "InitializeTrafficVehicleAnim"],
+    "screen_runtime": ["InitializeScreenScratchBuffers", "ShutdownSubsystems", "LoadScreenImage", "LoadImageFile"],
+    "save_runtime": ["SaveGameData", "LoadUserSaveData", "CalculateChecksum", "InitializeRacerSpecs", "CharacterToRacerIndex"],
+    "race_records": ["ResetRaceFinishTracking", "MarkRacerFinished", "RecordRacerFinish", "CalculateRaceStandings",
+      "ResolveCollision", "CheckRoadsideObjectCollisions", "CollideWithFixedObstacle", "HandleTileHazardCollision",
+      "HandleBikeCollisionResponse", "HandleRiderCollisionResponse", "UpdateRacerNode"],
+    "midi_runtime": ["ParseMidiFile", "DecompressMidiData", "StartMidiStream", "StopMidiStream", "MidiStreamProc", "FreeMidiState"],
+    "video_runtime": ["PlayVideoSequence", "InitVideoPlayback", "OpenVideoDevice", "ConfigureVideoWindow", "ProcessVideoFrame",
+      "IsVideoPlaying", "ShutdownVideoSystem", "PauseVideoPlayback", "StopVideoPlayback"],
     "race_music": ["HandleMusicPlayback", "GetMidiOutputVolume", "PauseMidiStream", "ResumeMidiStream", "ShutdownMidiMusic"],
-    "menu_runtime": ["ArrangeDialogControls", "ResetDialogFocus", "MainDialogProc", "HandleDialogCommand", "DrawTextWithEffects", "DrawHotkeyText"],
+    "menu_runtime": ["ArrangeDialogControls", "ResetDialogFocus", "MainDialogProc", "HandleDialogCommand", "DrawTextWithEffects", "DrawHotkeyText",
+      "AddRaceResult", "FormatRaceResultEntry", "FormatRaceResultLine", "EditChatMessage", "SaveChatMessage", "MarkDialogDirty"],
     "native_timing": [
       "CalculateRacerSpeed", "AdvanceRacerFrame", "IntegratePassiveMotion", "UpdateRacerSteering",
       "RampRacerThrottleToTarget", "RampRacerBrakeToTarget", "IntegrateBikeLeanAngle", "UpdateRacerVerticalMotion",
@@ -1315,7 +1502,10 @@
       "DetectCollisions", "ResolveCollision", "CollideWithFixedObstacle", "CheckRoadsideObjectCollisions",
       "HandleTileHazardCollision", "ComputeVectorAngle", "GetSineForAngle", "GetSinCosForAngle",
       "UpdateTrafficSpawnTimers"
-    ]
+    ],
+    "network_runtime": ["UpdateRacerReadyState", "ReassignRacerOwner",
+      "InitializeNetworkBuffer", "AcquireNetworkPacket", "ReturnNetworkPacketToPool", "FreeNetworkPacketPool",
+      "QueueNetworkEvent"]
   },
   "implementations": [
     "src/compat/texture_spans.c",
