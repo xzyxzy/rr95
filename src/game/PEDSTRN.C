@@ -1,3 +1,9 @@
+#if defined(_WIN64)
+#include "../compat/entity_template_native.h"
+#include "../compat/scene_art_native.h"
+#endif
+#include "../compat/native_120hz_bridge.h"
+#include "../compat/draw_distance_bridge.h"
 #include "TRAFFICVIEW.H"
 #include "HAZARDANIM.H"
 #include "RACERFLOW.H"
@@ -44,15 +50,22 @@ void __fastcall DrawHazardActor(struct HazardActor *pActorArg, void *pView)
 {
     struct HazardActor *pActor = pActorArg;
     BYTE bResident;
+#if defined(_WIN64)
+    rr95_hazard_art_current(pActor);
+#endif
+    if (rr95_draw_far_actor(pActorArg, pView) || !rr95_native120_hazard_ready(pActorArg)) return;
 
     if (GetMafLeaf(pActor->dwArt, MAF_TABLE_HAZARD, HAZARD_LEAF_ANIM) &&
         GetMafLeaf(pActor->dwArt, MAF_TABLE_HAZARD, HAZARD_LEAF_CANS)) bResident = 1;
     else bResident = 0;
-    if (!pActor->bAnimReady) {
+    if (!pActor->bAnimReady) { if (rr95_native120_active()) return;
         if (!bResident) return;
         InitializeHazardActorAnims(pActorArg);
     }
     if (bResident && pActor->bAnimReady) {
+#if defined(_WIN64)
+        rr95_hazard_draw_snapshot(pActor);
+#endif
         SelectRacerAnimFrame((struct Entity *)pActor, pView);
         if (pActor->pSpriteShape) {
             EmitTrackSpriteQuad(pView, (struct SpriteState *)&pActor->pSpriteShape, SPRITE_SCALE_DEFAULT,
@@ -95,7 +108,11 @@ void __fastcall HandleHazardActorImpact(struct HazardActor *pActorArg)
     DWORD aEvent[5];
     int nDistance, nSpeed;
 
+#if defined(_WIN64)
+    if (!rr95_hazard_art_current(pActor) || !pActor->bAnimReady) return;
+#else
     if (!pActor->bAnimReady) return;
+#endif
     if (pActor->nState != HAZARD_DOWN) {
         if ((((struct Entity *)pActor->pCollider)->dwKind == ENTITY_KIND_BIKE &&
              IsAttackAnimPlaying((struct Racer *)pActor->pCollider)) ||
@@ -166,14 +183,28 @@ void __fastcall MoveHazardActor(struct HazardActor *pEntity)
 
 // The 0x68-byte EntityTemplate (OBJSCHED.C) that SpawnHazardActor passes CreateEntity for each 0x468-byte HazardActor.
 // GLOBAL: ROADRASH 0x0046dde0
+#if defined(_WIN64)
+EntityTemplate g_adwHazardActorTemplate[1] = {
+#else
 DWORD g_adwHazardActorTemplate[26] = {
+#endif
     3, 0x20, 0x3c,                           // 0x00
+#if defined(_WIN64)
+    (RR95EntityDraw)DrawHazardActor,                  // 0x0c
+    (RR95EntityUpdate)UpdateHazardActor,                // 0x10
+    (RR95EntityUpdate)MoveHazardActor,                  // 0x14
+#else
     (DWORD)DrawHazardActor,                  // 0x0c
     (DWORD)UpdateHazardActor,                // 0x10
     (DWORD)MoveHazardActor,                  // 0x14
+#endif
     0, 0, 0, 0, 5, 37, (DWORD)-512, 256, 74,      // 0x18..0x3b
     1, 192, 4096, 16, 7680, 192, 100,        // 0x3c..0x57
+#if defined(_WIN64)
+    (RR95EntityUpdate)HandleHazardActorImpact,          // 0x58
+#else
     (DWORD)HandleHazardActorImpact,          // 0x58
+#endif
     0, 0, 0                                 // 0x5c..0x67
 };
 
@@ -325,7 +356,11 @@ int g_aHazardActorAnimIds[58] = {
 char __fastcall CheckHazardActorCrossedRoad(struct HazardActor *pActor);
 char __fastcall CanHazardActorEnterLane(struct HazardActor *pActor, int nFootprint, int nLaneDelta);
 
+#if defined(_WIN64)
+STATIC_ASSERT(sizeof(struct HazardActor) == 0x580, HazardActorSize);
+#else
 STATIC_ASSERT(sizeof(struct HazardActor) == 0x468, HazardActorSize);
+#endif
 
 // GLOBAL: ROADRASH 0x0046df30
 int g_anHazardActorHeadings[4] = {0, ANGLE_FULL_TURN / 4, -ANGLE_HALF_TURN, -(ANGLE_FULL_TURN / 4)};
@@ -359,6 +394,9 @@ void __fastcall UpdateHazardActor(struct HazardActor *pActorArg)
     struct HazardActor *pActor = pActorArg;
 
     pChannel = (AnimChannel *)&pActor->dwAnimCans;
+#if defined(_WIN64)
+    rr95_hazard_art_current(pActor);
+#endif
     if (g_pPlayerRacer) nLeadingZ = g_pPlayerRacer->pRider->nZ;
     else nLeadingZ = 0;
     bFootprint = 0;
@@ -527,7 +565,11 @@ void __fastcall UpdateHazardActor(struct HazardActor *pActorArg)
             pActor->nWalkSpeed * 100, pActor->nWalkSpeed * 100);
     }
     if (pActor->bAnimReady) {
+#if defined(_WIN64)
+        if (rr95_hazard_art_current(pActor)) {
+#else
         if (*(DWORD *)pChannel->chunks.pAnim == HAZARD_ANIM_TAG) {
+#endif
             TickAnimSequenceState(pChannel);
             return;
         }

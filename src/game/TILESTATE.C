@@ -1,3 +1,9 @@
+#if defined(_WIN64)
+#include "../compat/entity_template_native.h"
+#endif
+#include "../compat/track_runtime_native.h"
+#include "../compat/game_declarations.h"
+#include "../compat/upstream_declarations.h"
 #define RR_TRACK_RECORDS
 #include "TILESTREAM.H"
 #include <windows.h>
@@ -17,7 +23,12 @@
 
 // Small-entity template @ 0x00476cb8 -- AllocateEntity reads only these seven words.
 // GLOBAL: ROADRASH 0x00476cb8
-DWORD g_adwTilePlacementTemplate[7] = {0, 1, 20, 0, 0, 0, 0};
+#if defined(_WIN64)
+EntityTemplate g_adwTilePlacementTemplate[1] = {
+#else
+DWORD g_adwTilePlacementTemplate[7] = {
+#endif
+    0, 1, 20, 0, 0, 0, 0};
 // GLOBAL: ROADRASH 0x00476cd4
 BYTE g_bForkBranchLatched = 0;
 // Image constant: both references at 0x0045233c/0x0045234e are reads; retail stores 10.
@@ -56,7 +67,11 @@ void ReleaseRejoinEdges(void)
 
 // TILE_NODE_REJOIN_EDGE's two slots end the 0x20-byte TileNode. Checked here: this is the one
 // declaration DISPLIST.H leaves room for; without it, or with one more, AdvanceRejoinEdgeNode moves.
+#if defined(_WIN64)
+STATIC_ASSERT(sizeof(struct TileNode) == 0x40, TileNodeSize);
+#else
 STATIC_ASSERT(sizeof(struct TileNode) == 0x20, TileNodeSize);
+#endif
 
 // InitializeRejoinEdges @ 0x00450d00 -- __cdecl(), a pool of four edge nodes and the two edge lists.
 // FUNCTION: ROADRASH 0x00450d00
@@ -474,10 +489,10 @@ void __fastcall AdvanceTileTypeState(struct TileTypeState *pState, int nStep)
 int __fastcall SetTileTerrainBanks(struct TileTypeState *pState, struct RoadTile *pTile)
 {
     struct MountainRecord *pRecord;
-    BYTE *pPair;
+    const BYTE *pPair;
 
     if (pTile) {
-        pPair = pState->pSpritePairs + ((pState->nPosition & ~0x80) >> 7);
+        pPair = rr95_track_sprite_pair(pState);
         pTile->abSideSprite[0] = pPair[0];
         pTile->abSideSprite[1] = pPair[1];
         pRecord = pState->apRun[0];
@@ -497,7 +512,7 @@ int __fastcall SetTileTerrainBanks(struct TileTypeState *pState, struct RoadTile
 // FUNCTION: ROADRASH 0x004517b0
 void __fastcall ReadStripSpriteIdPair(struct TileTypeState *pState, struct RoadTile *pTile)
 {
-    BYTE *pPair = pState->pSpritePairs + ((pState->nPosition & ~0x80) >> 7);
+    const BYTE *pPair = rr95_track_sprite_pair(pState);
     BYTE bSecond;
 
     pTile->abSideSprite[0] = pPair[0];
@@ -629,10 +644,10 @@ void __fastcall AdvancePathState(struct PathState *pState, int nStep)
     pState->nPosition = nPosition;
     if ((nPosition >> 8) != nOld) {
         if (nStep > 0) {
-            pState->nElevation += pState->pChunk->abTile[nOld * 2 + 1];
+            pState->nElevation += rr95_track_path_pair(pState->pChunk, nOld * 256)[1];
             return;
         }
-        pState->nElevation -= pState->pChunk->abTile[((nPosition & ~0x80) >> 7) + 1];
+        pState->nElevation -= rr95_track_path_pair(pState->pChunk, nPosition)[1];
     }
 }
 
@@ -641,14 +656,14 @@ void __fastcall AdvancePathState(struct PathState *pState, int nStep)
 void __fastcall GetPathCurveAndGrade(struct PathState *pState, int *pCurve, int *pGrade)
 {
     struct PathChunk *pChunk = pState->pChunk;
-    signed char *pPair;
+    const signed char *pPair;
 
     if (!pChunk) {
         *pCurve = 0;
         *pGrade = 0;
         return;
     }
-    pPair = &pChunk->abTile[(pState->nPosition & ~0x80) >> 7];
+    pPair = rr95_track_path_pair(pChunk, pState->nPosition);
     *pCurve = pPair[0];
     *pGrade = pPair[1];
 }
@@ -924,14 +939,14 @@ void __fastcall PrepareHazardRecords(struct HazardChunk *pChunk)
 // FUNCTION: ROADRASH 0x00452060
 void __fastcall InitHazardState(struct HazardState *pState, struct HazardChunk *pChunk, int nLength, BYTE bStart)
 {
-    pState->pChunk = pChunk;
-    if (pChunk) {
+    pState->pChunk = RR95_NONEMPTY_TRACK_CHUNK(pChunk); pState->nIndex = pState->nPosition = 0;
+    if (pState->pChunk) {
         if (bStart) {
             pState->nIndex = 0;
             pState->nPosition = 0;
         } else {
             pState->nIndex = pChunk->nCount - 1;
-            pState->nPosition = (nLength - 1) * 256;
+            pState->nPosition = (nLength - 1) * 256; AdvanceHazardState(pState, 0);
         }
     }
 }
@@ -972,7 +987,7 @@ void __fastcall PlaceTileHazards(struct HazardState *pState, struct RoadTile *pT
     nIndex = pState->nIndex;
     if (nIndex < 0 || nIndex >= pTable->nCount) return;
     pRecord = (TileHazardRecord *)pTable->adwRecord + nIndex;
-    while (pRecord && ((pRecord->dwPacked & TILE_HAZARD_POSITION_MASK) >> 16) == (DWORD)nPosition) {
+    while (nIndex++ < pTable->nCount && ((pRecord->dwPacked & TILE_HAZARD_POSITION_MASK) >> 16) == (DWORD)nPosition) {
         dwPacked = pRecord->dwPacked;
         if ((dwPacked & TILE_HAZARD_DISABLED) != TILE_HAZARD_DISABLED) {
             if (dwPacked & TILE_HAZARD_SPAWN) {
@@ -1015,38 +1030,7 @@ void __fastcall PlaceTileHazards(struct HazardState *pState, struct RoadTile *pT
 // AdvanceHazardState @ 0x00452230 -- __fastcall(ECX = RHZD state, EDX = signed step).
 // The packed distance is unsigned and excludes bit 31; the forward index may reach count.
 // FUNCTION: ROADRASH 0x00452230
-void __fastcall AdvanceHazardState(struct HazardState *pState, int nStep)
-{
-    unsigned int nTile = pState->nPosition + nStep;
-    struct HazardChunk *pChunk;
-    TileHazardRecord *pRecord;
-    int nIndex;
-
-    pChunk = pState->pChunk;
-    pState->nPosition = nTile;
-    if (pChunk) {
-        nTile = (int)nTile >> 8;
-        nIndex = pState->nIndex;
-        pRecord = (TileHazardRecord *)pChunk->adwRecord + nIndex;
-        if (nStep <= 0) {
-            if (nStep < 0 && nIndex) {
-                while (nTile < ((pRecord->dwPacked & TILE_HAZARD_POSITION_MASK) >> 16)) {
-                    nIndex = pState->nIndex - 1;
-                    --pRecord;
-                    pState->nIndex = nIndex;
-                    if (!nIndex) return;
-                }
-            }
-        } else if (nIndex < pChunk->nCount) {
-            do {
-                if (nTile <= ((pRecord->dwPacked & TILE_HAZARD_POSITION_MASK) >> 16)) return;
-                nIndex = pState->nIndex;
-                ++pRecord;
-                pState->nIndex = nIndex + 1;
-            } while (nIndex + 1 < pChunk->nCount);
-        }
-    }
-}
+void __fastcall AdvanceHazardState(struct HazardState *pState, int nStep);
 
 // InitResidencyState @ 0x004522a0 -- __fastcall(ECX = state, EDX = RRSM), stack = position.
 // A nonzero position selects the last record, irrespective of its sign.
@@ -1234,8 +1218,8 @@ int __fastcall FindFinishTile(struct EventChunk *pChunk)
 // FUNCTION: ROADRASH 0x00452610
 void __fastcall InitEventState(struct EventState *pState, struct EventChunk *pChunk, BYTE bStart)
 {
-    pState->pChunk = pChunk;
-    if (pChunk) {
+    pState->pChunk = pChunk; pState->pRecord = NULL; pState->nType = pState->nIndex = pState->nPosition = 0;
+    if (pState->pChunk) {
         if (bStart) {
             pState->nPosition = 0;
             pState->nIndex = 0;
@@ -1243,7 +1227,7 @@ void __fastcall InitEventState(struct EventState *pState, struct EventChunk *pCh
             pState->nPosition = pChunk->nLength << 8;
             pState->nIndex = pChunk->nCount - 1;
         }
-        pState->pRecord = &pChunk->aRecords[pState->nIndex];
+        pState->pRecord = pState->nIndex < 0 ? (struct EventRecord *)((BYTE *)pChunk + offsetof(struct EventChunk, nCount)) : &pChunk->aRecords[pState->nIndex];
     }
 }
 
@@ -1578,8 +1562,8 @@ void __fastcall BindChannelNode(struct StripChannel *pState, struct TileNode *pN
     else pState->nPosition = pNode->nLength << 8;
     InitPathState(&pState->path, pNode->pSegment->pPath, bStart);
     InitLaneState(&pState->lane, pNode->pSegment->pLanes, bStart);
-    InitSceneryState(&pState->scenery, pNode->pSegment->pScenery, bStart);
-    InitResidencyState(&pState->residency, pNode->pSegment->pResidency, pState->nPosition);
+    InitSceneryState(&pState->scenery, RR95_NONEMPTY_TRACK_CHUNK(pNode->pSegment->pScenery), bStart);
+    InitResidencyState(&pState->residency, RR95_NONEMPTY_TRACK_CHUNK(pNode->pSegment->pResidency), pState->nPosition);
     InitTileTypeState(&pState->tileType, pNode->pSegment->pTileType, pState->nPosition);
     InitEventState(&pState->event, pNode->pSegment->pEvents, bStart);
     InitShoulderState(&pState->shoulder, pNode->pSegment->pShoulders, bStart);
@@ -1664,7 +1648,11 @@ struct TileStrip *__fastcall CreateStrip(struct TileStrip *pStrip, struct TileNo
 {
     if (!pStrip) pStrip = (struct TileStrip *)PoolAlloc(sizeof(struct TileStrip));
     if (pStrip) {
+#if defined(_WIN64)
+        memset(pStrip, 0, sizeof(*pStrip));
+#else
         pStrip->nPosition = 0;
+#endif
         pStrip->bForkEvent = 0;
         pStrip->bForward = bForward;
         pStrip->nChannels = 1;
@@ -1691,7 +1679,11 @@ void __fastcall CollapseStripFork(struct TileStrip *pStrip)
         pStrip->bCollapsePending = 0;
         pStrip->bBranchLatched = 0;
         pStrip->nChannels = 1;
+#if defined(_WIN64)
+        if (pStrip->nActive) memcpy(&pStrip->aChannels[0], &pStrip->aChannels[1], sizeof(struct StripChannel));
+#else
         if (pStrip->nActive) memcpy(&pStrip->aChannels[0], &pStrip->aChannels[1], STRIP_CHANNEL_SIZE);
+#endif
         pStrip->nActive = 0;
         pStrip->pFork = 0;
     }
@@ -1778,14 +1770,22 @@ BYTE __fastcall AdvanceTileStrip(struct TileStrip *pStrip, int nStep)
                 break;
             case FORK_NODE_MERGE:
                 nActive = pStrip->nActive;
+#if defined(_WIN64)
+                link = (StripLink){pStrip->aChannels[nActive].pNode, pStrip->aChannels[nActive].nPosition};
+#else
                 link = *(StripLink *)&pStrip->aChannels[nActive].pNode;
+#endif
                 pStrip->bForkEvent = FORK_EVENT_AFTER_MERGE;
                 pStrip->nChannels = 1;
                 pStrip->nPosition += nStep;
                 pStrip->nActive = 0;
                 pStrip->bBranchLatched = 0;
                 SendForkCommand(nActive, pStrip->nPosition >> 8, IsForwardStrip(pStrip));
+#if defined(_WIN64)
+                if (nActive) memcpy(&pStrip->aChannels[0], &pStrip->aChannels[1], sizeof(struct StripChannel));
+#else
                 if (nActive) memcpy(&pStrip->aChannels[0], &pStrip->aChannels[1], STRIP_CHANNEL_SIZE);
+#endif
                 BindChannelNode(&pStrip->aChannels[0], pFork->pTrunk, 1);
                 GetLaneCounts(&pStrip->aChannels[0].lane, &nNewLeft, &nNewRight);
                 if (!nActive) nAdjust = nNewLeft - nLeft;
@@ -1804,13 +1804,21 @@ BYTE __fastcall AdvanceTileStrip(struct TileStrip *pStrip, int nStep)
         switch (pFork->nType) {
         case FORK_NODE_SPLIT:
             nActive = pStrip->nActive;
+#if defined(_WIN64)
+            link = (StripLink){pStrip->aChannels[nActive].pNode, pStrip->aChannels[nActive].nPosition};
+#else
             link = *(StripLink *)&pStrip->aChannels[nActive].pNode;
+#endif
             pStrip->bForkEvent = FORK_EVENT_BEFORE_SPLIT;
             pStrip->nPosition += nStep;
             pStrip->nChannels = 1;
             pStrip->nActive = 0;
             pStrip->bBranchLatched = 0;
+#if defined(_WIN64)
+            if (nActive) memcpy(&pStrip->aChannels[0], &pStrip->aChannels[1], sizeof(struct StripChannel));
+#else
             if (nActive) memcpy(&pStrip->aChannels[0], &pStrip->aChannels[1], STRIP_CHANNEL_SIZE);
+#endif
             BindChannelNode(&pStrip->aChannels[0], pFork->pTrunk, 0);
             GetLaneCounts(&pStrip->aChannels[1].lane, &nNewLeft, &nNewRight);
             if (!nActive) nAdjust = nNewLeft - nLeft;
@@ -1868,7 +1876,11 @@ BYTE __fastcall AdvanceTileStrip(struct TileStrip *pStrip, int nStep)
                 GetPathCurveAndGrade(&pStrip->aChannels[1].path, &nCurveB, &nUnused);
                 pStrip->nBranchGap += pStrip->nBranchSpread;
                 pStrip->nBranchSpread += nCurveB - nCurveA;
+#if defined(_WIN64)
+                link = (StripLink){pStrip->aChannels[pStrip->nActive].pNode, pStrip->aChannels[pStrip->nActive].nPosition};
+#else
                 link = *(StripLink *)&pStrip->aChannels[pStrip->nActive].pNode;
+#endif
                 pFork = pStrip->pFork;
                 switch (pFork->nType) {
                 case FORK_NODE_SPLIT:
@@ -1886,7 +1898,11 @@ BYTE __fastcall AdvanceTileStrip(struct TileStrip *pStrip, int nStep)
                 }
             } else {
                 pFork = pStrip->pFork;
+#if defined(_WIN64)
+                link = (StripLink){pStrip->aChannels[pStrip->nActive].pNode, pStrip->aChannels[pStrip->nActive].nPosition};
+#else
                 link = *(StripLink *)&pStrip->aChannels[pStrip->nActive].pNode;
+#endif
                 switch (pFork->nType) {
                 case FORK_NODE_SPLIT:
                     ++pStrip->nForkDepth;
@@ -1907,25 +1923,42 @@ BYTE __fastcall AdvanceTileStrip(struct TileStrip *pStrip, int nStep)
     } else if (nCrossed) {
         if (nStep > 0) {
             pFork = pStrip->aChannels[0].pNode->apLink[0];
+#if defined(_WIN64)
+            link = (StripLink){pStrip->aChannels[0].pNode, pStrip->aChannels[0].nPosition};
+#else
             link = *(StripLink *)&pStrip->aChannels[0].pNode;
+#endif
             switch (pFork->nType) {
             case FORK_NODE_SPLIT:
                 if (link.pNode->nLength - (link.nPosition >> 8) == 1) pStrip->bForkEvent = FORK_EVENT_BEFORE_SPLIT;
                 break;
             case FORK_NODE_MERGE:
+#if defined(_WIN64)
+                if (pFork->pSnapshot && link.pNode->nLength - (pFork->nLength >> 8) == link.nPosition >> 8) {
+#else
                 if (link.pNode->nLength - (pFork->nLength >> 8) == link.nPosition >> 8) {
+#endif
                     pSnapshot = pFork->pSnapshot;
                     pStrip->nForkDepth = pSnapshot->nClearTile - link.pNode->nLength + (link.nPosition >> 8);
                     if (pFork->apLink[1] == link.pNode) {
                         pStrip->nActive = 1;
+#if defined(_WIN64)
+                        memcpy(&pStrip->aChannels[1], &pStrip->aChannels[0], sizeof(struct StripChannel));
+                        memcpy(&pStrip->aChannels[0], &pSnapshot->strip.aChannels[0], sizeof(struct StripChannel));
+#else
                         memcpy(&pStrip->aChannels[1], &pStrip->aChannels[0], STRIP_CHANNEL_SIZE);
                         memcpy(&pStrip->aChannels[0], &pSnapshot->strip.aChannels[0], STRIP_CHANNEL_SIZE);
+#endif
                         pStrip->aChannels[0].residency.bForward = pStrip->bForward;
                         AdvanceStripChannel(&pStrip->aChannels[0], nNext & 255);
                         pStrip->aChannels[0].nCenter = pSnapshot->strip.aChannels[0].nCenter - pSnapshot->strip.aChannels[1].nCenter + pStrip->aChannels[1].nCenter;
                     } else {
                         pStrip->nActive = 0;
+#if defined(_WIN64)
+                        memcpy(&pStrip->aChannels[1], &pSnapshot->strip.aChannels[1], sizeof(struct StripChannel));
+#else
                         memcpy(&pStrip->aChannels[1], &pSnapshot->strip.aChannels[1], STRIP_CHANNEL_SIZE);
+#endif
                         pStrip->aChannels[1].residency.bForward = pStrip->bForward;
                         AdvanceStripChannel(&pStrip->aChannels[1], nNext & 255);
                         pStrip->aChannels[1].nCenter = pSnapshot->strip.aChannels[1].nCenter - pSnapshot->strip.aChannels[0].nCenter + pStrip->aChannels[0].nCenter;
@@ -1946,22 +1979,39 @@ BYTE __fastcall AdvanceTileStrip(struct TileStrip *pStrip, int nStep)
             }
         } else {
             pFork = pStrip->aChannels[0].pNode->apLink[1];
+#if defined(_WIN64)
+            link = (StripLink){pStrip->aChannels[0].pNode, pStrip->aChannels[0].nPosition};
+#else
             link = *(StripLink *)&pStrip->aChannels[0].pNode;
+#endif
             switch (pFork->nType) {
             case FORK_NODE_SPLIT:
+#if defined(_WIN64)
+                if (pFork->pSnapshot && !((pFork->nLength ^ link.nPosition) & ~255)) {
+#else
                 if (!((pFork->nLength ^ link.nPosition) & ~255)) {
+#endif
                     pSnapshot = pFork->pSnapshot;
                     pStrip->nForkDepth = pSnapshot->nClearTile - (link.nPosition >> 8);
                     if (pFork->apLink[1] == link.pNode) {
                         pStrip->nActive = 1;
+#if defined(_WIN64)
+                        memcpy(&pStrip->aChannels[1], &pStrip->aChannels[0], sizeof(struct StripChannel));
+                        memcpy(&pStrip->aChannels[0], &pSnapshot->strip.aChannels[0], sizeof(struct StripChannel));
+#else
                         memcpy(&pStrip->aChannels[1], &pStrip->aChannels[0], STRIP_CHANNEL_SIZE);
                         memcpy(&pStrip->aChannels[0], &pSnapshot->strip.aChannels[0], STRIP_CHANNEL_SIZE);
+#endif
                         pStrip->aChannels[0].residency.bForward = pStrip->bForward;
                         AdvanceStripChannel(&pStrip->aChannels[0], nNext & 255);
                         pStrip->aChannels[0].nCenter = pSnapshot->strip.aChannels[0].nCenter - pSnapshot->strip.aChannels[1].nCenter + pStrip->aChannels[1].nCenter;
                     } else {
                         pStrip->nActive = 0;
+#if defined(_WIN64)
+                        memcpy(&pStrip->aChannels[1], &pSnapshot->strip.aChannels[1], sizeof(struct StripChannel));
+#else
                         memcpy(&pStrip->aChannels[1], &pSnapshot->strip.aChannels[1], STRIP_CHANNEL_SIZE);
+#endif
                         pStrip->aChannels[1].residency.bForward = pStrip->bForward;
                         AdvanceStripChannel(&pStrip->aChannels[1], nNext & 255);
                         pStrip->aChannels[1].nCenter = pSnapshot->strip.aChannels[1].nCenter - pSnapshot->strip.aChannels[0].nCenter + pStrip->aChannels[0].nCenter;
@@ -2039,16 +2089,26 @@ BYTE __fastcall BuildForkStripSnapshot(struct TileNode *pNode, int nDirection)
     if (!pStorage) return 0;
     // Unproven, not recovered source: a failure check a pointer can never satisfy, the shape of
     // SERIAL.CPP's hPort test. It emits no code, but its read sets retail's frame slots.
+#if !defined(_WIN64)
     if (pStorage < 0) {
         PoolFree(pStorage);
         return 0;
     }
+#endif
     bFound = 0;
     pStrip = CreateStrip(&pStorage->strip, pNode->pTrunk, 0);
+#if defined(_WIN64)
+    pNode->nLength = RR95_FORK_SPAN_TILES * 256;
+#else
     pNode->nLength = 0x5100;
+#endif
     BindChannelNode(&pStrip->aChannels[0], pNode->pTrunk, (BYTE)(nDirection < 0));
     nTile = 0;
+#if defined(_WIN64)
+    nDirection *= 256;
+#else
     nDirection <<= 8;
+#endif
     do {
         AdvanceTileStrip(pStrip, nDirection);
         if (!bFound && pStrip->nBranchGap >= 256) {
@@ -2081,7 +2141,12 @@ BYTE __fastcall BuildForkStripSnapshot(struct TileNode *pNode, int nDirection)
             }
         }
         ++nTile;
-    } while (nTile < 81);
+    }
+#if defined(_WIN64)
+    while (nTile < RR95_FORK_SPAN_TILES);
+#else
+    while (nTile < 81);
+#endif
     if (!bFound) nFirstTile = nTile - 1;
     pStorage->nClearTile = nFirstTile;
     pNode->nLength = nTile * 256;
@@ -2198,14 +2263,22 @@ BYTE __fastcall WalkTileTrackTree(struct TileNode *pNode)
         if (!WalkTileTrackTree(pNode->apLink[0])) return 0;
         break;
     case FORK_NODE_SPLIT:
+#if defined(_WIN64)
+        pNode->nLength = RR95_FORK_SPAN_TILES * 256;
+#else
         pNode->nLength = 0x5100;
+#endif
         CopyForkGrades(pNode);
         if (!BuildForkStripSnapshot(pNode, 1)) return 0;
         if (!WalkTileTrackTree(pNode->apLink[0])) return 0;
         if (!WalkTileTrackTree(pNode->apLink[1])) return 0;
         break;
     case FORK_NODE_MERGE:
+#if defined(_WIN64)
+        pNode->nLength = RR95_FORK_SPAN_TILES * 256;
+#else
         pNode->nLength = 0x5100;
+#endif
         CopyForkGrades(pNode);
         if (!BuildForkStripSnapshot(pNode, -1)) return 0;
         if (!WalkTileTrackTree(pNode->pTrunk)) return 0;
@@ -2367,13 +2440,22 @@ void __fastcall SetupTileRendering(struct RoadTile *pTile, struct StripChannel *
         nLimit = pState->pNode->pSegment->nFinishOffset;
         if (nLimit) g_nFinishLinePosition = pTile->pSegment->nPosition + nLimit * 256;
     }
+#if defined(_WIN64)
+    pTile->pNode = pState->pNode;
+    pTile->nNodePosition = pState->nPosition & 0xffffff00;
+#else
     *(TileStatePair *)pTile = *(TileStatePair *)&pState->pNode;
     pTile->nNodePosition &= 0xffffff00;
+#endif
     pTile->nCenter = pState->nCenter;
     GetPathCurveAndGrade(&pState->path, &pTile->nCurve, &pTile->nGrade);
     PlaceTileScenery(&pState->scenery, pTile);
     // Retail passes ECX = &pState->residency to this bare RET.
+#if defined(_WIN64)
+    TileResidencyStub();
+#else
     ((void (__fastcall *)(struct ResidencyState *))TileResidencyStub)(&pState->residency);
+#endif
     pTile->nCurveAngle = ComputeArcTanAngle(pTile->nCurve) << 14;
     pTile->nGradeAngle = ComputeArcTanAngle(pTile->nGrade) << 14;
     pTile->nElevation = GetPathElevation(&pState->path);
@@ -2552,322 +2634,7 @@ void __fastcall UpdateTileRenderState(struct RoadTile *pTile)
 // [esp+1Ch] segment, [esp+20h] gap then right merge point, [esp+24h] depth, [esp+28h] 18-dword
 // workspace (merge point, right profile, left profile). EBP holds the left channel.
 // FUNCTION: ROADRASH 0x00454890
-__declspec(naked) void __fastcall ReconcileForkProfiles(struct RingSegment *pSegment, DWORD dwForward)
-{
-    __asm {
-        sub esp, 60h
-        movsx eax, byte ptr [ecx+1Eh]
-        mov [esp+0Ch], ecx
-        push ebx
-        push esi
-        mov edx, [ecx+10h]
-        mov [esp+1Ch], eax
-        push edi
-        mov [esp+0Ch], edx
-        push ebp
-        mov ebp, [ecx+0Ch]
-        mov ecx, [esp+24h]
-        test ecx, ecx
-        nop
-        mov al, [ebp+3Ch]
-        jle Reconcile
-        cmp al, TILE_SHAPE_RHIL
-        je ClearInner
-        cmp ecx, 2
-        jle CheckShape
-    ClearInner:
-        xor eax, eax
-        mov edx, [esp+10h]
-        mov [ebp+144h], eax
-        mov [edx+140h], eax
-    CheckShape:
-        mov al, [ebp+3Ch]
-        cmp al, TILE_SHAPE_RHIL
-        jne PickFork
-        mov ecx, [esp+10h]
-        lea edx, [ebp+0FCh]
-        add ecx, 0F4h
-        mov eax, 3
-    ClearLoop:
-        mov dword ptr [edx], 0
-        add ecx, 10h
-        add edx, 10h
-        dec eax
-        mov dword ptr [ecx-10h], 0
-        jne ClearLoop
-    PickFork:
-        mov eax, [esp+1Ch]
-        mov eax, [eax+2Ch]
-        cmp eax, FORK_EVENT_MERGE_SPAN
-        je MergeFork
-        cmp eax, FORK_EVENT_BEFORE_MERGE
-        je MergeFork
-        mov eax, [ebp]
-        mov eax, [eax+0Ch]
-        jmp ForkPicked
-    MergeFork:
-        mov eax, [ebp]
-        mov eax, [eax+8]
-    ForkPicked:
-        mov eax, [eax+1Ch]
-        mov edx, [esp+24h]
-        mov ecx, [eax+410h]
-        mov eax, ecx
-        sub eax, edx
-        shl eax, 10h
-        cdq
-        idiv ecx
-        mov ecx, eax
-        test ecx, ecx
-        jge ScaleClamped
-        xor ecx, ecx
-    ScaleClamped:
-        mov eax, [esp+1Ch]
-        mov edx, [esp+10h]
-        mov ebx, [ebp+13Ch]
-        nop
-        mov edx, [edx+138h]
-        mov eax, [eax+24h]
-        add edx, ebx
-        cmp edx, eax
-        jle ScaleWidths
-        cdq
-        sub eax, edx
-        mov edx, [esp+10h]
-        sar eax, 1
-        cmp ecx, 8000h
-        mov [edx+138h], eax
-        mov [ebp+13Ch], eax
-        jge ScaleWidths
-        mov ecx, 8000h
-    ScaleWidths:
-        mov eax, [ebp+13Ch]
-        mov edx, [esp+10h]
-        imul eax, ecx
-        sar eax, 10h
-        mov [ebp+13Ch], eax
-        mov eax, [edx+138h]
-        imul eax, ecx
-        sar eax, 10h
-        mov [edx+138h], eax
-        mov eax, [ebp+0E4h]
-        add eax, [ebp+13Ch]
-        mov [ebp+0ECh], eax
-        mov eax, [edx+0E0h]
-        mov ebx, [edx+138h]
-        pop ebp
-        sub eax, ebx
-        pop edi
-        pop esi
-        mov [edx+0E8h], eax
-        pop ebx
-        add esp, 60h
-        ret
-    Reconcile:
-        cmp al, TILE_SHAPE_RHIL
-        jne Done
-        mov eax, [ebp+0ECh]
-        xor ecx, ecx
-        mov edx, [esp+10h]
-        mov ebx, [esp+1Ch]
-        mov [esp+50h], eax
-        mov [esp+54h], ecx
-        mov eax, [edx+0E8h]
-        mov edx, [ebx+24h]
-        mov esi, [esp+10h]
-        mov [esp+30h], eax
-        add eax, edx
-        add esi, 0F0h
-        add ebp, 0F8h
-        mov [esp+34h], ecx
-        mov [esp+20h], edx
-        mov [esp+30h], eax
-        mov edx, ebp
-    CopyIn:
-        mov eax, [edx]
-        mov edi, [edx+4]
-        mov [esp+ecx+58h], eax
-        lea ebx, [esp+ecx+58h]
-        add esi, 10h
-        add ecx, 8
-        add edx, 10h
-        mov [ebx+4], edi
-        lea edi, [esp+ecx+30h]
-        mov eax, [esi-10h]
-        mov ebx, [esi-0Ch]
-        mov [edi], eax
-        mov eax, [esp+20h]
-        mov [edi+4], ebx
-        mov ebx, [edi]
-        add ebx, eax
-        cmp ecx, 18h
-        mov [edi], ebx
-        jl CopyIn
-        mov edi, 1
-        xor bl, bl
-        lea esi, [esp+58h]
-        lea edx, [esp+38h]
-        mov [esp+14h], edi
-        mov [esp+18h], edi
-    Search:
-        test bl, bl
-        jne TestFound
-        mov eax, [edx]
-        mov ecx, [esi]
-        cmp ecx, eax
-        jge SearchTest
-        lea ecx, [esp+68h]
-        cmp esi, ecx
-        jae SearchCompare
-        add esi, 8
-        mov ecx, [esp+14h]
-        inc ecx
-        mov [esp+14h], ecx
-    SearchCompare:
-        cmp [esi], eax
-    SearchTest:
-        setge bl
-        test bl, bl
-        jne SearchNext
-        lea eax, [esp+48h]
-        cmp edx, eax
-        jae SearchNext
-        add edx, 8
-        mov eax, [esp+18h]
-        inc eax
-        mov [esp+18h], eax
-    SearchNext:
-        inc edi
-        cmp edi, 3
-        jle Search
-        test bl, bl
-        jne Interpolate
-        mov ecx, [esp+14h]
-        mov edx, [esp+18h]
-        mov eax, [esp+ecx*8+50h]
-        mov ebx, [esp+edx*8+30h]
-        cmp ebx, eax
-        setle bl
-    TestFound:
-        test bl, bl
-        je NotFound
-    Interpolate:
-        mov ecx, [esp+18h]
-        mov edx, [esp+14h]
-        lea eax, [esp+ecx*8+30h]
-        lea esi, [esp+edx*8+50h]
-        mov edx, [esp+18h]
-        mov [esp+20h], eax
-        lea eax, [esp+28h]
-        mov ecx, [esp+20h]
-        push eax
-        push ecx
-        lea eax, [esp+edx*8+30h]
-        mov ecx, [esp+1Ch]
-        push eax
-        mov edx, esi
-        lea ecx, [esp+ecx*8+54h]
-        call InterpolateTrackPoint
-        test al, al
-        jne Interpolated
-        mov eax, [esp+20h]
-        mov ecx, [esi]
-        mov eax, [eax]
-        add eax, ecx
-        mov ecx, [esp+14h]
-        cdq
-        sub eax, edx
-        mov edi, [esp+ecx*8+54h]
-        sar eax, 1
-        mov edx, [esp+18h]
-        mov [esp+28h], eax
-        mov eax, [esp+edx*8+34h]
-        add eax, edi
-        cdq
-        sub eax, edx
-        sar eax, 1
-        mov [esp+2Ch], eax
-    Interpolated:
-        mov eax, [esp+24h]
-        test eax, eax
-        jne ShiftLeft
-        mov dword ptr [esp+2Ch], 0
-    ShiftLeft:
-        mov eax, [esp+14h]
-        cmp eax, 4
-        jge ShiftRight
-        mov eax, 4
-        mov ecx, [esp+14h]
-        sub eax, ecx
-        mov edi, [esp+28h]
-        mov edx, [esp+2Ch]
-        mov [esi], edi
-        lea ecx, [eax*2-2]
-        lea edi, [esi+8]
-        mov [esi+4], edx
-        rep movsd
-    ShiftRight:
-        mov eax, [esp+18h]
-        cmp eax, 4
-        jge Shifted
-        mov eax, 4
-        mov ecx, [esp+18h]
-        sub eax, ecx
-        mov edi, [esp+28h]
-        mov edx, [esp+2Ch]
-        mov esi, [esp+20h]
-        lea ecx, [eax*2-2]
-        nop
-        mov [esi], edi
-        lea edi, [esi+8]
-        mov [esi+4], edx
-        rep movsd
-    Shifted:
-        test bl, bl
-        jne StoreIndices
-    NotFound:
-        mov eax, 4
-        mov [esp+14h], eax
-        mov [esp+18h], eax
-    StoreIndices:
-        mov eax, [esp+1Ch]
-        mov cl, [esp+14h]
-        mov dl, [esp+18h]
-        mov [eax+20h], dl
-        mov [eax+1Fh], cl
-        xor ecx, ecx
-        mov edx, [esp+10h]
-        add edx, 0F0h
-    CopyOut:
-        mov esi, [esp+ecx+58h]
-        mov ebx, [esp+ecx+5Ch]
-        lea eax, [esp+ecx+58h]
-        mov [ebp], esi
-        lea eax, [esp+ecx+38h]
-        mov [ebp+4], ebx
-        add ecx, 8
-        add edx, 10h
-        mov esi, [eax]
-        mov ebx, [eax+4]
-        mov eax, [esp+1Ch]
-        add ebp, 10h
-        mov [edx-10h], esi
-        mov [edx-0Ch], ebx
-        mov ebx, [eax+24h]
-        mov esi, [edx-10h]
-        sub esi, ebx
-        cmp ecx, 18h
-        mov [edx-10h], esi
-        jl CopyOut
-    Done:
-        pop ebp
-        pop edi
-        pop esi
-        pop ebx
-        add esp, 60h
-        ret
-    }
-}
+void __fastcall ReconcileForkProfiles(struct RingSegment *pSegment, DWORD dwForward);
 
 // InterpolateTrackPoint @ 0x00454c30 -- __fastcall(ECX = edge start, EDX = edge end), stack = other start/end, output.
 // The fourth argument is unused: retail samples the first edge at the mean of the two starting X values.
@@ -3230,11 +2997,11 @@ void __fastcall ResetRingSegment(struct RingSegment *pSegment)
 // FUNCTION: ROADRASH 0x004552b0
 void ShutdownTileRenderer(void)
 {
-    DestroyObjectPool(g_pTilePool);
+    if (g_pTilePool) DestroyObjectPool(g_pTilePool);
     g_pTilePool = 0;
     ReleaseRejoinEdges();
-    ReleaseTreeSnapshots(g_pTileTreeRoot);
-    g_pTileTreeRoot = 0;
+    rr95_track_release_nodes(g_pTileTreeRoot);
+    rr95_track_reset_traversal();
 }
 
 // InitializeTileRendering @ 0x004552e0 -- __fastcall(ECX = course tree root, EDX = track origin).
@@ -3249,16 +3016,18 @@ void __fastcall InitializeTileRendering(struct TileNode *pCourseTree, int nBase)
     struct RoadTile *pTile;
     struct RingSegment **pSlot;
 
-    g_nFinishLinePosition = 0;
-    g_pTileTreeRoot = pCourseTree;
+    if (!rr95_track_validate_forks(pCourseTree)) { ReleaseGameResources(ERROR_INVALID_DATA); return; }
+    g_nFinishLinePosition = 0; g_pTileTreeRoot = pCourseTree;
+#if defined(_WIN64)
+    g_pTilePool = CreateObjectPool(FIELD_OFFSET(struct Entity, nSpeed), 20, 0);
+#else
     g_pTilePool = CreateObjectPool(0xec, 20, 0);
-    g_bTrackWalkCompleted = 0;
-    WalkTileTrackTree(pCourseTree);
-    g_bTrackWalkCompleted = 1;
-    CalculateSegmentFinishDistances(pCourseTree, -1);
-    MarkTileNode(pCourseTree, 0, 0);
+#endif
+    g_bTrackWalkCompleted = g_bTileRenderingReady = g_bTileRenderingInitialized = 0;
+    DWORD status = g_pTilePool ? rr95_track_setup_walks(pCourseTree) : ERROR_NOT_ENOUGH_MEMORY;
+    if (status) { rr95_track_setup_failed(status); return; }
     g_bTileRenderingInitialized = 0;
-    InitializeRejoinEdges();
+    InitializeRejoinEdges(); if (!g_pRejoinEdgeNodePool || !g_apRejoinEdges[0] || !g_apRejoinEdges[1]) { rr95_track_setup_failed(ERROR_NOT_ENOUGH_MEMORY); return; }
     CreateStrip(&g_TileStripForwardTraversal, pCourseTree, 1);
     CreateStrip(&g_TileStripReverseTraversal, pCourseTree, 0);
     g_nTrackPosition = nBase;
@@ -3307,8 +3076,13 @@ void __fastcall InitializeTileRendering(struct TileNode *pCourseTree, int nBase)
     AllocateRejoinEdgeNode(pTile, g_nTrackScrollBase, 1);
     AllocateRejoinEdgeNode(pTile, g_nTrackScrollBase, 0);
     // Both edges start on this tile: its road node's TILE_NODE_REJOIN_EDGE slots 0 and 1.
+#if defined(_WIN64)
+    TILE_NODE_REJOIN_EDGE((struct TileNode *)pTile->pNode, 0) = pTile;
+    TILE_NODE_REJOIN_EDGE((struct TileNode *)pTile->pNode, 1) = pTile;
+#else
     ((DWORD *)pTile->pNode)[6] = (DWORD)pTile;
     ((DWORD *)pTile->pNode)[7] = (DWORD)pTile;
+#endif
     for (nIndex = 0; nIndex < 91; ++nIndex) AdvanceRejoinEdge(1, 256);
     for (nIndex = 0; nIndex < 14; ++nIndex) AdvanceRejoinEdge(0, 256);
     g_bTileRenderingReady = 1;

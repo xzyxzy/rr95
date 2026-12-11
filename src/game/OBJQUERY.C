@@ -23,7 +23,11 @@ void __fastcall ApplyTrafficHeadingFromOffset(struct Entity *pEntity, const int 
 // FUNCTION: ROADRASH 0x004498c0
 void __fastcall ApplyEntityHeadingAndSpeed(struct Entity *pEntity, int nHeading, int nMaxSpeed, int nAcceleration)
 {
+#if defined(_WIN64)
+    struct Entity *dwEntity = pEntity;
+#else
     DWORD dwEntity = (DWORD)pEntity;
+#endif
 
     if (nHeading >= ANGLE_HALF_TURN) nHeading -= ANGLE_FULL_TURN;
     pEntity->nTravelHeading = nHeading;

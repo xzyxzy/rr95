@@ -1,3 +1,5 @@
+#include "../compat/ps1_controls_bridge.h"
+#include "../compat/draw_distance_bridge.h"
 // PeekMessageA declared ahead of winuser.h and g_bHasJoinedNetwork ahead of g_bIsNetworkHost give
 // StepRaceFrame retail's ESI message pump and network-flag OR order; see the note in GAMEFREE.C.
 #if defined(_M_IX86) && !defined(_X86_)
@@ -219,9 +221,11 @@ void ShutdownRace(void)
         Sleep(SHUTDOWN_FLIP_POLL_MS);
     }
 
+#if !defined(_WIN64)
     WaitForSingleObject(g_hMafLoaderThread, INFINITE);
     CloseHandle(g_hMafLoaderThread);
-    FreeCourseData();
+#endif
+    rr95_draw_distance_end(); FreeCourseData();
     ShutdownGlobalAssets();
     if (g_bIsNetworkHost | g_bHasJoinedNetwork) {
         DeleteObject(g_pFontNewCourier);
@@ -240,7 +244,7 @@ void InitializeGameTimer(void)
     g_bRaceOver = 0;
     g_nRaceEndDelay = 0;
     g_nCountdownStart = (g_bIsNetworkHost | g_bHasJoinedNetwork) ? 360 : 180;
-    g_dwInputMask = 0;
+    g_dwInputMask = 0; rr95_ps1_controls_reset();
     g_nCountdownRemaining = g_nCountdownStart;
     DetectJoystick();
 }

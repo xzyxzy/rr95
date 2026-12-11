@@ -1,3 +1,6 @@
+#if defined(_WIN64)
+#include "../compat/entity_template_native.h"
+#endif
 #include "LIGHTBUILD.H"
 #include "TRAFFICVIEW.H"
 #include "ACTORNET.H"
@@ -24,8 +27,13 @@ extern int g_nTrackScrollBase, g_nRenderFarClip;
 void AllocateTrafficLightPools(void)
 {
     if (!g_pTrafficLightPool && !g_pTrafficLightSetPool) {
+#if defined(_WIN64)
+        g_pTrafficLightPool = CreateObjectPool(sizeof(struct TrafficLight), 40, 0);
+        g_pTrafficLightSetPool = CreateObjectPool(sizeof(struct TrafficLightSet), 10, 0);
+#else
         g_pTrafficLightPool = CreateObjectPool(0x108, 40, 0);
         g_pTrafficLightSetPool = CreateObjectPool(0x114, 10, 0);
+#endif
     }
 }
 
@@ -144,7 +152,11 @@ struct TrafficLight *__fastcall AllocateTrafficLight(DWORD dwKind, int nSide, in
     nEnd -= nStart;
     nEnd *= nOffset;
     nEnd /= 256;
+#if defined(_WIN64)
+    g_adwTrafficLightTemplate[0].dwKind = g_aTrafficLightKindFlags[dwKind];
+#else
     g_adwTrafficLightTemplate[LIGHT_TEMPLATE_KIND] = g_aTrafficLightKindFlags[dwKind];
+#endif
     nEnd += nStart;
     pLight = (struct TrafficLight *)AllocateEntity(g_pTrafficLightPool, (struct EntityTemplate *)g_adwTrafficLightTemplate, nEnd, nOffset, pTile);
     if (!pLight) return 0;
@@ -238,7 +250,11 @@ void __fastcall DrawTrafficLight(void *pEntity, struct TileView *pView)
     int nSize;
 
     if (!g_pTrafficLightPoleShape) return;
+#if defined(_WIN64)
+    struct RenderNode *pole = g_pTrafficLightPoleShape; if (pole->pPalette && pole->dwPaletteCount > LIGHT_POLE_CLEARED_ENTRY) pole->pPalette[LIGHT_POLE_CLEARED_ENTRY] = 0;
+#else
     ((WORD *)((struct RenderNode *)g_pTrafficLightPoleShape)->dwPlut)[LIGHT_POLE_CLEARED_ENTRY] = 0;
+#endif
     pSprite = (struct SpriteState *)&pLight->pSpriteShape;
     pSprite->pShape = g_pTrafficLightPoleShape;
     nSize = pSprite->pShape->nWidth;
@@ -320,11 +336,21 @@ DWORD g_aTrafficLightKindFlags[4] = {0x40, 0x80, 0x100, 0x200};
 // CreateTrafficLightSet @ 0x0041eca0 passes this template to AllocateEntity.
 // The light template below follows it at 0x00468f30.
 // GLOBAL: ROADRASH 0x00468f10
+#if defined(_WIN64)
+EntityTemplate g_adwTrafficLightSetTemplate[1] = {
+    0, 0x400, 30, 0, (RR95EntityUpdate)UpdateTrafficLightPhase, 0, (RR95EntityLeave)RetireTrafficLightSet
+#else
 DWORD g_adwTrafficLightSetTemplate[7] = {
     0, 0x400, 30, 0, (DWORD)UpdateTrafficLightPhase, 0, (DWORD)RetireTrafficLightSet
+#endif
 };
 
 // GLOBAL: ROADRASH 0x00468f30
+#if defined(_WIN64)
+EntityTemplate g_adwTrafficLightTemplate[1] = {
+    0, 0x40, 30, (RR95EntityDraw)DrawTrafficLight, 0, 0, (RR95EntityLeave)HandleTrafficLightDespawnNull
+#else
 DWORD g_adwTrafficLightTemplate[7] = {
     0, 0x40, 30, (DWORD)DrawTrafficLight, 0, 0, (DWORD)HandleTrafficLightDespawnNull
+#endif
 };

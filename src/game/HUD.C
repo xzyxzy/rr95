@@ -1,3 +1,10 @@
+#include "../compat/fixed_math.h"
+#include "../compat/widescreen_bridge.h"
+#include "../compat/race_pause_bridge.h"
+#include "../compat/race_resolution_bridge.h"
+#include "../compat/odometer_bridge.h"
+#include "../compat/opponents_bridge.h"
+#include "../compat/native_120hz_bridge.h"
 #include <windows.h>
 // Declared ahead of HUDDRAW.H so cl 10 keeps retail's register order for the inset sums.
 extern HPEN g_ahNeedlePenByRes[2];
@@ -77,7 +84,11 @@ typedef struct HudStanding {
     int nGap; // 0x04
     char *pszName; // 0x08
 } HudStanding;
+#if defined(_WIN64)
+STATIC_ASSERT(sizeof(HudStanding) == 0x10 && offsetof(HudStanding, pszName) == 0x08, HudStandingSize);
+#else
 STATIC_ASSERT(sizeof(HudStanding) == 0x0c, HudStandingSize);
+#endif
 
 // ReadVideoSettings @ 0x00448b90 clamps this signed byte to 0..2; RenderHUD sizes the chat panel by it.
 // GLOBAL: ROADRASH 0x00474f48
@@ -166,7 +177,7 @@ void UpdateSpeedoReading(void)
 // FUNCTION: ROADRASH 0x004469d0
 void UpdateNitroGauge(void)
 {
-    if (g_anNitroParams[4] > 0) {
+    if (rr95_native120_drawing()) return; if (g_anNitroParams[4] > 0) {
         if (g_nNitroCharge / 256 < g_anNitroParams[2] && !(g_pPlayerRacer->bFlags & HUD_NITRO_ACTIVE)) {
             ++g_HudGaugeState.bNitroGauge;
             if (g_anNitroParams[3] < (int)g_HudGaugeState.bNitroGauge) g_HudGaugeState.bNitroGauge = 0;
@@ -179,7 +190,7 @@ void UpdateNitroGauge(void)
 void UpdateOdometerReading(void)
 {
     if (IsMetricUnits()) g_HudGaugeState.bOdometer = (BYTE)(((g_pPlayerRacer->nDrawZ >> 5) - 400) / 165);
-    else g_HudGaugeState.bOdometer = (BYTE)(((g_pPlayerRacer->nDrawZ >> 8) - 50) / 33);
+    else g_HudGaugeState.bOdometer = (BYTE)(((g_pPlayerRacer->nDrawZ >> 8) - 50) / 33); rr95_distance_record(g_pPlayerRacer->nDrawZ, IsMetricUnits());
 }
 
 // UpdatePlayerStatus @ 0x00446a80 -- __cdecl; both health bars and the name, then the finish-position tail jump.
@@ -260,19 +271,11 @@ char *__fastcall LookupRacerName(struct Rider *pRider)
     struct Racer *pBike = pRider->pBike;
 
     if (RACER_IS_REMOTE(pBike)) return GetRacerName(pBike->bSlot);
-    return g_pLocaleStrings[g_anRacerNameLocaleIds[pRider->pSpec->bBikerId]];
+    return rr95_opponents_dash_name(pRider, g_pLocaleStrings[g_anRacerNameLocaleIds[pRider->pSpec->bBikerId]]);
 }
 
 // Retail inlines this assembly at both needle sites: the high dword of a signed 32 by 32 product.
 #pragma warning(disable:4035)
-__inline int MulHigh(int nValue, int nScale)
-{
-    __asm {
-        mov eax, nValue
-        imul nScale
-        mov eax, edx
-    }
-}
 #pragma warning(default:4035)
 
 // RenderHUD @ 0x00446c30 -- __cdecl, AL = 1; dashboard gauges by BltFast, then text and needles by GDI.
@@ -311,13 +314,13 @@ BYTE RenderHUD(void)
                 DrawHudBar(g_HudGaugeState.bNitroGauge, pLayout->nitro.rect.left, pLayout->nitro.rect.top);
         }
         if (!IDirectDrawSurface_GetDC(g_pBackBufferDDSurface, &hDc)) {
-            g_nShadowOffset = g_bHiRes + 1;
+            rr95_race_hud_dc(hDc); g_nShadowOffset = g_bHiRes + 1;
             SetBkColor(hDc, 0);
             SetTextColor(hDc, HUD_WHITE);
             hOldFont = SelectObject(hDc, g_pFontBadlocSmall);
             SetBkMode(hDc, TRANSPARENT);
             if (g_bMiniDash != HUD_DASH_HIDDEN) {
-                pszFraction = FormatFraction("%02d%c%d", g_HudGaugeState.bOdometer, 10);
+                pszFraction = FormatFraction("%02d%c%d", rr95_distance_shown(rr95_distance_ridden(), g_pPlayerRacer->pRider->nFinishDistance, IsMetricUnits()), 10);
                 OffsetRect(&pLayout->odometer.rect, g_dwInsetX + g_nShadowOffset,
                            g_dwInsetY + g_nShadowOffset);
                 DrawTextShadow(hDc, pszFraction, &pLayout->odometer.rect,
@@ -396,16 +399,16 @@ BYTE RenderHUD(void)
             }
             if (g_bGamePaused || g_nCountdownRemaining || g_bRaceMessageIsPinned) {
                 messageRect.top = g_dwInsetY;
-                messageRect.right = g_dwScreenWidth;
+                messageRect.right = rr95_race_native_px(g_dwScreenWidth);
                 messageRect.left = 0;
-                messageRect.bottom = g_dwInsetY + g_dwScreenHeight;
+                messageRect.bottom = g_dwInsetY + rr95_race_native_px(g_dwScreenHeight);
                 if (!g_bGamePaused && !g_bRaceMessageIsPinned) {
                     SelectObject(hDc, g_pFontBadlocMedium);
                     sprintf(g_szHudRaceMessage, g_szIntFormat, g_nCountdownRemaining / 60 + 1);
                 }
-                if (g_dwInsetX) messageRect.right = 640;
+                if (g_dwInsetX && !rr95_wide_active()) messageRect.right = 640;
                 messageRect.top += 0x78 >> (1 - g_bHiRes);
-                DrawTextShadow(hDc, g_szHudRaceMessage, &messageRect, HUD_MESSAGE_FORMAT, HUD_WHITE);
+                if (!rr95_race_pause_draw(hDc, &messageRect, HUD_MESSAGE_FORMAT, HUD_WHITE)) DrawTextShadow(hDc, g_szHudRaceMessage, &messageRect, HUD_MESSAGE_FORMAT, HUD_WHITE);
             }
             if (g_bHasJoinedNetwork | g_bIsNetworkHost) {
                 bChat = g_bChatState;
@@ -511,14 +514,14 @@ BYTE RenderHUD(void)
                         FillRect(hDc, &textRect, GetStockObject(BLACK_BRUSH));
                         textRect.bottom -= 15;
                     } else if (g_bHiRes) {
-                        textRect.left = g_dwScreenWidth / 2;
+                        textRect.left = rr95_race_native_px(g_dwScreenWidth) / 2;
                         textRect.top = g_bHiRes - 1;
-                        textRect.right = g_dwScreenWidth;
+                        textRect.right = rr95_race_native_px(g_dwScreenWidth);
                         textRect.bottom = g_bChatState == 2 ? 92 : 47;
                     } else {
                         textRect.left = 0;
                         textRect.top = 0;
-                        textRect.right = g_dwScreenWidth;
+                        textRect.right = rr95_race_native_px(g_dwScreenWidth);
                         textRect.bottom = g_bChatState == 2 ? 41 : 21;
                     }
                     SetBkMode(hDc, OPAQUE);
@@ -545,14 +548,14 @@ BYTE RenderHUD(void)
                     } else if (g_bHiRes) {
                         if (g_bChatState == 2) textRect.top = 90;
                         else textRect.top = g_bChatState == 1 ? 45 : 0;
-                        textRect.left = 320;
-                        textRect.right = 640;
+                        textRect.left = rr95_race_native_px(g_dwScreenWidth) / 2;
+                        textRect.right = rr95_race_native_px(g_dwScreenWidth);
                         textRect.bottom = textRect.top + 15;
                     } else {
                         if (g_bChatState == 2) textRect.top = 40;
                         else textRect.top = g_bChatState == 1 ? 20 : 0;
                         textRect.left = 0;
-                        textRect.right = g_dwScreenWidth;
+                        textRect.right = rr95_race_native_px(g_dwScreenWidth);
                         textRect.bottom = textRect.top + 11;
                     }
                     FillRect(hDc, &textRect, GetStockObject(DKGRAY_BRUSH));

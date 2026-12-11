@@ -1,3 +1,11 @@
+#if defined(_WIN64)
+#include "../compat/entity_template_native.h"
+#include "../compat/racer_data_native.h"
+#endif
+#include "../compat/fork_cop_fix_bridge.h"
+#include "../compat/opponents_bridge.h"
+#include "../compat/rider_colors_bridge.h"
+#include "../compat/achievements_bridge.h"
 #include <windows.h>
 #include "RECORDS.H"
 #include <stdlib.h>
@@ -13,10 +21,17 @@
 #include "MENUINPUT.H"
 
 // Racer bike and rider templates handed to CreateBikeRiderPair; definitions follow the functions.
+#if defined(_WIN64)
+extern EntityTemplate g_adwAiBikeTemplate[1];
+extern EntityTemplate g_adwAiRiderTemplate[1];
+extern EntityTemplate g_adwHumanBikeTemplate[1];
+extern EntityTemplate g_adwHumanRiderTemplate[1];
+#else
 extern DWORD g_adwAiBikeTemplate[26];
 extern DWORD g_adwAiRiderTemplate[26];
 extern DWORD g_adwHumanBikeTemplate[26];
 extern DWORD g_adwHumanRiderTemplate[26];
+#endif
 
 // Start grids, the pace frame, bike types and AI power, in the race data owners.
 extern RacerStart g_aAiStartGrid[RACER_SLOT_COUNT];
@@ -78,14 +93,14 @@ void __fastcall PlaceNodeAtNativeScale(struct RenderNode *pNode, int nX, int nY)
 // FUNCTION: ROADRASH 0x00405470
 void AllocateBikePool(void)
 {
-    g_pBikePool = CreateObjectPool(sizeof(struct Racer), g_nMaxRacerCount, 0);
+    g_pBikePool = CreateObjectPool(sizeof(struct Racer), rr95_opponents_count(g_nMaxRacerCount), 0);
 }
 
 // AllocateRiderPool @ 0x00405490 -- no arguments; the rider pool, one 0x208-byte node per racer.
 // FUNCTION: ROADRASH 0x00405490
 void AllocateRiderPool(void)
 {
-    g_pRiderPool = CreateObjectPool(sizeof(struct Rider), g_nMaxRacerCount, 0);
+    g_pRiderPool = CreateObjectPool(sizeof(struct Rider), rr95_opponents_count(g_nMaxRacerCount), 0);
 }
 
 // ReleaseNetworkRiderBuffers @ 0x004054b0 -- no arguments, declared __cdecl.
@@ -133,8 +148,8 @@ void DestroyRacers(void)
     g_pBikePool = 0;
     g_pRiderPool = 0;
     FreeBikeSpec();
-    memset(g_apRacers.apRiders, 0, sizeof(g_apRacers.apRiders));
-    memset(g_apRacers.apBikes, 0, sizeof(g_apRacers.apBikes));
+    memset(rr95_field.apRiders, 0, RR95_FIELD_BYTES);
+    memset(rr95_field.apBikes, 0, RR95_FIELD_BYTES); rr95_opponents_end(); rr95_rider_colors_race_end();
     if (g_bHasJoinedNetwork | g_bIsNetworkHost) {
         LeaveCriticalSection(&g_RaceStateCritSec);
     }
@@ -184,11 +199,11 @@ void InitializeRace(void)
     } else {
         g_nMaxRacerCount = RACER_SLOT_COUNT;
     }
-    AllocateBikePool();
+    rr95_opponents_prepare(); AllocateBikePool();
     AllocateRiderPool();
     g_pCopRacer = 0;
-    memset(g_apRacers.apRiders, 0, sizeof(g_apRacers.apRiders));
-    memset(g_apRacers.apBikes, 0, sizeof(g_apRacers.apBikes));
+    memset(rr95_field.apRiders, 0, RR95_FIELD_BYTES);
+    memset(rr95_field.apBikes, 0, RR95_FIELD_BYTES);
     g_bCopNameIndex = 0;
     g_nNextPaceFrame = 0;
     memset(aRoster, 0, sizeof(aRoster));
@@ -196,20 +211,20 @@ void InitializeRace(void)
     if ((g_bHasJoinedNetwork | g_bIsNetworkHost) && CountRiderDataEntries() > 4) g_pHumanStartGrid = g_aHumanStartGridOver4;
     else g_pHumanStartGrid = g_aHumanStartGrid;
 
-    pStart = &g_pHumanStartGrid[g_abLocalPlayer[PLAYER_CLIENT]];
+    pStart = rr95_opponents_player_start(&g_pHumanStartGrid[g_abLocalPlayer[PLAYER_CLIENT]]);
     g_pPlayerRacer = (struct Racer *)CreateBikeRiderPair((BYTE *)g_adwHumanBikeTemplate, (BYTE *)g_adwHumanRiderTemplate,
         (BYTE *)g_pSegmentTable[TILE_RING_INDEX(pStart->dwRoadPos)]->apTiles[2],
         pStart->nRoadX, 0, g_bSelectedRacerIndex, g_abLocalPlayer[PLAYER_CLIENT]);
     g_pPlayerRacer->bSlot = g_abLocalPlayer[PLAYER_CLIENT];
-    g_apRacers.apBikes[0] = g_pPlayerRacer;
-    g_apRacers.apRiders[0] = g_pPlayerRacer->pRider;
+    rr95_field.apBikes[0] = g_pPlayerRacer;
+    rr95_field.apRiders[0] = g_pPlayerRacer->pRider;
     PublishNitroParamsToGlobals(g_apBikeTypeSpecChunks[g_pPlayerRacer->pRider->pStats->bBikeType]->adwNitro);
 
     for (i = 1; i < RACERS_BELOW_COP; i++) {
         nSlotOffset = i * sizeof(struct Racer *);
-        if (g_dwGameMode == GAME_MODE_BIG_GAME && g_bSelectedRacerIndex == i) {
-            *(struct Racer **)((BYTE *)g_apRacers.apBikes + nSlotOffset) = 0;
-            *(struct Rider **)((BYTE *)g_apRacers.apRiders + nSlotOffset) = 0;
+        if ((g_dwGameMode == GAME_MODE_BIG_GAME && g_bSelectedRacerIndex == i) || rr95_opponents_skip(i)) {
+            *(struct Racer **)((BYTE *)rr95_field.apBikes + nSlotOffset) = 0;
+            *(struct Rider **)((BYTE *)rr95_field.apRiders + nSlotOffset) = 0;
             continue;
         }
         if (aRoster[i].nKind == -1) {
@@ -221,22 +236,22 @@ void InitializeRace(void)
         } else {
             if (g_abLocalPlayer[PLAYER_LEVEL] > 3) {
                 pRacer = (struct Racer *)CreateBikeRiderPair((BYTE *)g_adwAiBikeTemplate, (BYTE *)g_adwAiRiderTemplate,
-                    (BYTE *)g_pSegmentTable[TILE_RING_INDEX(g_aAiStartGridLevel5[i].dwRoadPos)]->apTiles[2],
-                    g_aAiStartGridLevel5[i].nRoadX, 1, (char)i, aRoster[i].bClient);
+                    (BYTE *)g_pSegmentTable[TILE_RING_INDEX(RR95_START(g_aAiStartGridLevel5, i).dwRoadPos)]->apTiles[2],
+                    RR95_START(g_aAiStartGridLevel5, i).nRoadX, 1, (char)i, aRoster[i].bClient);
             } else {
                 pRacer = (struct Racer *)CreateBikeRiderPair((BYTE *)g_adwAiBikeTemplate, (BYTE *)g_adwAiRiderTemplate,
-                    (BYTE *)g_pSegmentTable[TILE_RING_INDEX(g_aAiStartGrid[i].dwRoadPos)]->apTiles[2],
-                    g_aAiStartGrid[i].nRoadX, 1, (char)i, aRoster[i].bClient);
+                    (BYTE *)g_pSegmentTable[TILE_RING_INDEX(RR95_START(g_aAiStartGrid, i).dwRoadPos)]->apTiles[2],
+                    RR95_START(g_aAiStartGrid, i).nRoadX, 1, (char)i, aRoster[i].bClient);
             }
         }
         if (pRacer) {
-            *(struct Racer **)((BYTE *)g_apRacers.apBikes + nSlotOffset) = pRacer;
-            *(struct Rider **)((BYTE *)g_apRacers.apRiders + nSlotOffset) = pRacer->pRider;
+            *(struct Racer **)((BYTE *)rr95_field.apBikes + nSlotOffset) = pRacer;
+            *(struct Rider **)((BYTE *)rr95_field.apRiders + nSlotOffset) = pRacer->pRider;
         }
     }
 
     for (i = 1; i < RACERS_BELOW_COP; i++) {
-        pRacer = g_apRacers.apBikes[i];
+        pRacer = rr95_field.apBikes[i];
         if (pRacer) {
             if (RACER_IS_REMOTE(pRacer)
                 || ((pRacer->nRacerKind == 1 || (g_pCopRacer && g_pCopRacer == pRacer))
@@ -248,13 +263,13 @@ void InitializeRace(void)
         }
     }
 
-    MarkRacerTableReady();
-    ResetForkCommandIndex();
+    rr95_opponents_spawn(); MarkRacerTableReady();
+    rr95_rider_colors_race_begin(); rr95_achievements_race_begin(); ResetForkCommandIndex();
     SelectPackRiderNameSet(rand() % 100);
     if (g_bHasJoinedNetwork | g_bIsNetworkHost) {
         for (i = 1; i < GetNetworkClientCount(); i++) {
-            if (g_apRacers.apBikes[i] && !GetRiderDataByte(g_apRacers.apBikes[i]->bSlot)) {
-                DeactivateNetworkRacer(g_apRacers.apBikes[i]->bSlot);
+            if (rr95_field.apBikes[i] && !GetRiderDataByte(rr95_field.apBikes[i]->bSlot)) {
+                DeactivateNetworkRacer(rr95_field.apBikes[i]->bSlot);
             }
         }
         LeaveCriticalSection(&g_RaceStateCritSec);
@@ -271,8 +286,8 @@ void __fastcall LoadRacerSpecs(struct Racer *pBike, int nWeight, int nType);    
 struct Racer *__fastcall CreateBikeRiderPair(BYTE *pBikeTemplate, BYTE *pRiderTemplate, BYTE *pOwner, int nRoadX, int nKind, char bRacer, BYTE bSlot)
 {
     struct RoadTile *pTile = (struct RoadTile *)pOwner;
-    struct Racer *pBike = (struct Racer *)CreateEntity(g_pBikePool, (struct EntityTemplate *)pBikeTemplate, pTile->nCenter + nRoadX, 0, pTile);
-    struct Rider *pRider = (struct Rider *)CreateEntity(g_pRiderPool, (struct EntityTemplate *)pRiderTemplate, pTile->nCenter + nRoadX, 0, pTile);
+    struct Racer *pBike = (struct Racer *)CreateEntity(g_pBikePool, (struct EntityTemplate *)pBikeTemplate, rr95_fork_cop_fix_x(pTile->nCenter, nRoadX), 0, pTile);
+    struct Rider *pRider = (struct Rider *)CreateEntity(g_pRiderPool, (struct EntityTemplate *)pRiderTemplate, rr95_fork_cop_fix_x(pTile->nCenter, nRoadX), 0, pTile);
 
     if (!pBike || !pRider) return 0;
     pBike->bSlot = bSlot;
@@ -282,7 +297,11 @@ struct Racer *__fastcall CreateBikeRiderPair(BYTE *pBikeTemplate, BYTE *pRiderTe
     pBike->pPartner = (struct Entity *)pRider;
     pBike->nMountState = 0;
     pBike->bInWorld = 1;
+#if defined(_WIN64)
+    pBike->pCourseNode = pTile->pNode; pBike->nCourseOffset = pTile->nNodePosition;
+#else
     *(struct TrackCursor *)&pBike->pCourseNode = *(struct TrackCursor *)pBike->pTile;
+#endif
     pBike->nPaceTicks = 0;
     pBike->nPaceDistance = 0;
     pBike->nHiddenSpeed = 0;
@@ -291,18 +310,26 @@ struct Racer *__fastcall CreateBikeRiderPair(BYTE *pBikeTemplate, BYTE *pRiderTe
     if (g_bHasJoinedNetwork | g_bIsNetworkHost) {
         SetupOpponentAI(pRider, 0, nRoadX, bRacer);
     } else {
-        SetupOpponentAI(pRider, GetRandomInt() % 3, nRoadX, bRacer);
+        SetupOpponentAI(pRider, rr95_opponents_lane_style(pOwner, GetRandomInt() % 3), nRoadX, bRacer);
     }
     if (g_bHasJoinedNetwork | g_bIsNetworkHost) {
         pRider->pOwnedStats = (struct RiderStats *)PoolAlloc(sizeof(struct RiderStats));
         if (pRider->pOwnedStats) {
+#if defined(_WIN64)
+            memcpy(pRider->pOwnedStats, &rr95_rider_stats[(unsigned char)bRacer], sizeof(struct RiderStats));
+#else
             memcpy(pRider->pOwnedStats, (struct RiderStats *)g_abRiderStatsTable + bRacer, sizeof(struct RiderStats));
+#endif
             pRider->pStats = pRider->pOwnedStats;
         } else {
             ReleaseGameResources(-1);
         }
     } else {
+#if defined(_WIN64)
+        pRider->pStats = &rr95_rider_stats[(unsigned char)bRacer];
+#else
         pRider->pStats = (struct RiderStats *)g_abRiderStatsTable + bRacer;
+#endif
     }
     // Retail clears the sprite node and then tests it, so the placement never runs.
     pRider->pStats->pSprite = 0;
@@ -332,17 +359,32 @@ struct Racer *__fastcall CreateBikeRiderPair(BYTE *pBikeTemplate, BYTE *pRiderTe
     // Retail stores the same two zeros on all three paths, after comparing with the player's bike type.
     if (nKind != 2) {
         if (nKind == 0) {
+#if defined(_WIN64)
+            pRider->pShapePalette = 0;
+            pBike->pShapePalette = 0;
+#else
             pRider->dwShapePlut = 0;
             pBike->dwShapePlut = 0;
+#endif
             return pBike;
         }
         if (g_pPlayerRacer->pRider->pStats->bBikeType != DAT_00464078[bRacer]) {
+#if defined(_WIN64)
+            pRider->pShapePalette = 0;
+            pBike->pShapePalette = 0;
+#else
             pRider->dwShapePlut = 0;
             pBike->dwShapePlut = 0;
+#endif
             return pBike;
         }
+#if defined(_WIN64)
+        pRider->pShapePalette = 0;
+        pBike->pShapePalette = 0;
+#else
         pRider->dwShapePlut = 0;
         pBike->dwShapePlut = 0;
+#endif
     }
     return pBike;
 }
@@ -485,51 +527,111 @@ void __fastcall HandlePlayerRacerInput(struct Rider *pRider);
 // computer racers then humans. The computer pair matches the cop templates in NETCOP.C;
 // the human pair has update interval 1 and the rider updates from the input mask.
 // GLOBAL: ROADRASH 0x00463ad8
+#if defined(_WIN64)
+EntityTemplate g_adwAiBikeTemplate[1] = {
+#else
 DWORD g_adwAiBikeTemplate[26] = {
+#endif
     3, 4, 4,                                // 0x00: flags, entity kind, update interval
+#if defined(_WIN64)
+    (RR95EntityDraw)DrawBikeSpritePasses,             // 0x0c
+    (RR95EntityUpdate)UpdateBikeAnimation,              // 0x10
+    (RR95EntityUpdate)UpdateRacerMovement,              // 0x14
+    (RR95EntityLeave)HandleRacerBikeLeaveWorld,        // 0x18
+#else
     (DWORD)DrawBikeSpritePasses,             // 0x0c
     (DWORD)UpdateBikeAnimation,              // 0x10
     (DWORD)UpdateRacerMovement,              // 0x14
     (DWORD)HandleRacerBikeLeaveWorld,        // 0x18
+#endif
     300, 256, 130, 8, 37, (DWORD)-2560, 256, 74,   // 0x1c..0x3b
     4, 24, 7680, 64, 8960, 192, 256,        // 0x3c..0x57
+#if defined(_WIN64)
+    (RR95EntityUpdate)HandleBikeCollisionResponse,      // 0x58
+#else
     (DWORD)HandleBikeCollisionResponse,      // 0x58
+#endif
     1, 1, 0                                // 0x5c..0x67
 };
 // GLOBAL: ROADRASH 0x00463b40
+#if defined(_WIN64)
+EntityTemplate g_adwAiRiderTemplate[1] = {
+#else
 DWORD g_adwAiRiderTemplate[26] = {
+#endif
     0, 8, 4,                                // 0x00
+#if defined(_WIN64)
+    (RR95EntityDraw)DrawRiderSpriteAndHazardEffect,    // 0x0c
+    (RR95EntityUpdate)UpdateRacerStateMachine,           // 0x10
+    (RR95EntityUpdate)UpdateRacerPhysicsFrame,           // 0x14
+    (RR95EntityLeave)ClampRiderToWorldEdge,             // 0x18
+#else
     (DWORD)DrawRiderSpriteAndHazardEffect,    // 0x0c
     (DWORD)UpdateRacerStateMachine,           // 0x10
     (DWORD)UpdateRacerPhysicsFrame,           // 0x14
     (DWORD)ClampRiderToWorldEdge,             // 0x18
+#endif
     300, 256, 130, 70, 37, (DWORD)-2560, 256, 74,   // 0x1c..0x3b
     0, 24, 6400, 16, 7680, 192, 25,          // 0x3c..0x57
+#if defined(_WIN64)
+    (RR95EntityUpdate)HandleRiderCollisionResponse,      // 0x58
+#else
     (DWORD)HandleRiderCollisionResponse,      // 0x58
+#endif
     1, 1, 0                                // 0x5c..0x67
 };
 // GLOBAL: ROADRASH 0x00463ba8
+#if defined(_WIN64)
+EntityTemplate g_adwHumanBikeTemplate[1] = {
+#else
 DWORD g_adwHumanBikeTemplate[26] = {
+#endif
     3, 4, 1,                                // 0x00: flags, entity kind, update interval
+#if defined(_WIN64)
+    (RR95EntityDraw)DrawBikeSpritePasses,             // 0x0c
+    (RR95EntityUpdate)UpdateBikeAnimation,              // 0x10
+    (RR95EntityUpdate)UpdateRacerMovement,              // 0x14
+    (RR95EntityLeave)HandleRacerBikeLeaveWorld,        // 0x18
+#else
     (DWORD)DrawBikeSpritePasses,             // 0x0c
     (DWORD)UpdateBikeAnimation,              // 0x10
     (DWORD)UpdateRacerMovement,              // 0x14
     (DWORD)HandleRacerBikeLeaveWorld,        // 0x18
+#endif
     300, 256, 130, 8, 37, (DWORD)-2560, 256, 74,   // 0x1c..0x3b
     4, 24, 7680, 64, 8960, 192, 256,        // 0x3c..0x57
+#if defined(_WIN64)
+    (RR95EntityUpdate)HandleBikeCollisionResponse,      // 0x58
+#else
     (DWORD)HandleBikeCollisionResponse,      // 0x58
+#endif
     1, 1, 0                                // 0x5c..0x67
 };
 // GLOBAL: ROADRASH 0x00463c10
+#if defined(_WIN64)
+EntityTemplate g_adwHumanRiderTemplate[1] = {
+#else
 DWORD g_adwHumanRiderTemplate[26] = {
+#endif
     0, 8, 1,                                // 0x00
+#if defined(_WIN64)
+    (RR95EntityDraw)DrawRiderSpriteAndHazardEffect,    // 0x0c
+    (RR95EntityUpdate)HandlePlayerRacerInput,            // 0x10
+    (RR95EntityUpdate)UpdateRacerPhysicsFrame,           // 0x14
+    (RR95EntityLeave)ClampRiderToWorldEdge,             // 0x18
+#else
     (DWORD)DrawRiderSpriteAndHazardEffect,    // 0x0c
     (DWORD)HandlePlayerRacerInput,            // 0x10
     (DWORD)UpdateRacerPhysicsFrame,           // 0x14
     (DWORD)ClampRiderToWorldEdge,             // 0x18
+#endif
     300, 256, 130, 70, 37, (DWORD)-2560, 256, 74,   // 0x1c..0x3b
     0, 24, 6400, 16, 7680, 192, 25,          // 0x3c..0x57
+#if defined(_WIN64)
+    (RR95EntityUpdate)HandleRiderCollisionResponse,      // 0x58
+#else
     (DWORD)HandleRiderCollisionResponse,      // 0x58
+#endif
     1, 1, 0                                // 0x5c..0x67
 };
 

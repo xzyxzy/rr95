@@ -43,8 +43,13 @@ void __fastcall GetShoulderData(struct ShoulderState *, int *, int *, BYTE *);
 #endif
 int __fastcall ProcessTileType(struct TileTypeState *pState, struct RoadTile *pTile);
 #else
+#if defined(_WIN64)
+extern struct TileStrip g_TileStripReverseTraversal;
+extern struct TileStrip g_TileStripForwardTraversal;
+#else
 extern int g_TileStripReverseTraversal[STRIP_BUFFER_SIZE / 4];
 extern int g_TileStripForwardTraversal[STRIP_BUFFER_SIZE / 4];
+#endif
 
 void __fastcall CollapseStripFork(int *pStrip);
 void __fastcall SetForkBranchLatched(int *pStrip, BYTE bSet);

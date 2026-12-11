@@ -95,7 +95,11 @@ BYTE *__fastcall GetArchiveBlockAddress(const void *pBase, DWORD dwOffset);
 void __fastcall PreloadRequestTableChunks(struct ResourceDirectory *pDirectory);
 void *__fastcall OpenMappedFile(const char *pszPath, HANDLE *phFile, HANDLE *phMapping);
 void __fastcall CloseMappedFile(const void *pView, HANDLE hFile, HANDLE hMapping);
+#if defined(_WIN64)
+DWORD *__fastcall ReadArchiveFile(const char *pszPath, struct ArchiveImage *pImage, char bPreferVxd);
+#else
 DWORD *__fastcall ReadArchiveFile(const char *pszPath, DWORD dwImage, char bPreferVxd);
+#endif
 void __fastcall ReleaseArchiveFile(struct ArchiveImage *pImage);
 DWORD __fastcall FreeAssetCache(void *pArchiveNode);
 int __fastcall SeekResource(DWORD dwTag, int nId);

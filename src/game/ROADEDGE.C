@@ -1,3 +1,9 @@
+#if defined(_WIN64)
+#include "../compat/pglc_native.h"
+#endif
+#include "../compat/draw_distance_bridge.h"
+#include "../compat/building_end_faces_bridge.h"
+#include "../compat/upstream_declarations.h"
 #include "RENDERVIEW.H"
 #include "RENDERNODE.H"
 #include "CAMERAFRAME.H"
@@ -38,7 +44,7 @@ struct RenderNode *__fastcall ResolveEventShapeForQuad(void **ppResource, struct
     int nWidth, nHeight;
 
     if (!*ppResource) {
-        *ppResource = GetMafLeaf(pView->pTile->bEventParam, BANK_TABLE_EVENT_ART, nLeaf);
+        *ppResource = rr95_draw_art(pView->pTile, pView->pTile->bEventParam, BANK_TABLE_EVENT_ART, -1, nLeaf);
         if (!*ppResource) return 0;
     }
     nWidth = pQuad[1].x - pQuad[0].x;
@@ -68,8 +74,8 @@ void __fastcall EmitRoadEdgeTileRun(struct TileView *pView, int nSide)
     if (nOffset < 0) nOffset = -nOffset;
     if (pTile->bEventFlags & TILE_EVENT_START) {
         nDepth = pNext->nDepth;
-        nNearStep = g_anPerspectiveScale[PERSPECTIVE_INDEX(nDepth)] << 8;
-        nFarStep = g_anPerspectiveScale[PERSPECTIVE_INDEX(nDepth - nOffset)] << 8;
+        nNearStep = rr95_draw_scale(nDepth) << 8;
+        nFarStep = rr95_draw_scale(nDepth - nOffset) << 8;
         aQuad[0].x = pNext->aptOuterEdge[nSide].x;
         if (!nSide) aQuad[0].x -= nNearStep;
         aQuad[0].y = pNext->aptRoadEdge[nSide].y;
@@ -114,8 +120,8 @@ void __fastcall EmitRoadEdgeTileRun(struct TileView *pView, int nSide)
         } while (++nRun < EDGE_TILE_RUN);
     } else {
         nDepth = pView->nDepth;
-        nFarStep = g_anPerspectiveScale[PERSPECTIVE_INDEX(nOffset + nDepth)] << 8;
-        nNearStep = g_anPerspectiveScale[PERSPECTIVE_INDEX(nDepth)] << 8;
+        nFarStep = rr95_draw_scale(nOffset + nDepth) << 8;
+        nNearStep = rr95_draw_scale(nDepth) << 8;
         aSpan[1] = pView->aptOuterEdge[nSide].x;
         if (!nSide) aSpan[1] -= nNearStep;
         aSpan[3] = aSpan[1] + nNearStep;
@@ -169,7 +175,7 @@ struct RenderNode *__fastcall ResolveShapeLodForQuad(void **ppSlots, BYTE *pSpri
     int nWidth, nHeight;
 
     if (!ppSlots[nIndex]) {
-        ppSlots[nIndex] = GetMafLeaf(pSprites[nIndex], BANK_TABLE_EDGE_SPRITES, nLeaf);
+        ppSlots[nIndex] = rr95_draw_art(CONTAINING_RECORD(pSprites, struct RoadTile, abEdgeSprite), pSprites[nIndex], BANK_TABLE_EDGE_SPRITES, -1, nLeaf);
         if (!ppSlots[nIndex]) return 0;
     }
     nWidth = pQuad[1].x - pQuad[0].x;
@@ -361,7 +367,11 @@ void __fastcall EmitSplitRoadGeometry(struct RenderSlot *pSlot, int nMode, int n
             pNode = PrepareSideRowShape(pNear, 1, aQuad);
             pNode->dwPixc = EDGE_SHADE_FULL;
             RebindFirstSpriteCell(pNode, EDGE_SHADE_FULL);
+#if defined(_WIN64)
+            if (pNode->pSource && ((struct DynamicFrame *)pNode->pSource)->dwMagic == EDGE_DYNAMIC_FRAME) ((struct DynamicFrame *)pNode->pSource)->dwFlags |= EDGE_FRAME_REDECODE;
+#else
             if (((struct DynamicFrame *)pNode->pSource)->dwMagic == EDGE_DYNAMIC_FRAME) ((struct DynamicFrame *)pNode->pSource)->dwFlags |= EDGE_FRAME_REDECODE;
+#endif
             MapNodeToVerticalQuad(ReserveRenderPoolSlot(pNode), aQuad);
         }
     case 2:
@@ -376,7 +386,11 @@ void __fastcall EmitSplitRoadGeometry(struct RenderSlot *pSlot, int nMode, int n
 // FUNCTION: ROADRASH 0x0040c3f0
 void __fastcall RebindFirstSpriteCell(struct RenderNode *pNode, int nPixc)
 {
+#if defined(_WIN64)
+    if (pNode && pNode != g_pDefaultRenderTemplate && nPixc != EDGE_SHADE_FULL) BindFirstSpriteCell(pNode->pResource);
+#else
     if (pNode != g_pDefaultRenderTemplate && nPixc != EDGE_SHADE_FULL) BindFirstSpriteCell((struct PglcResource *)pNode->dwFrameOrResource);
+#endif
 }
 
 // PrepareSideRowShape @ 0x0040c410 -- __fastcall(ECX = view, EDX = side), stack = quad, RET 4.
@@ -426,7 +440,7 @@ void __fastcall EmitCrossStreetSpriteRun(struct TileView *pView, int nSide)
     nMask = (1 << (g_abFloorLog2[nBase] + 1)) - 1;
     nScale = pTile->anShoulderWidth[nSide];
     if (nScale < 0) nScale = -nScale;
-    nScale = g_anPerspectiveScale[PERSPECTIVE_INDEX(pView->nDepth + nScale)];
+    nScale = rr95_draw_scale(pView->nDepth + nScale);
     nStep = nScale << 8;
     if (!nSide) nStep = -nStep;
     pSlotTile = &pView->pOwner->nTile;
@@ -450,12 +464,20 @@ void __fastcall EmitCrossStreetSpriteRun(struct TileView *pView, int nSide)
                 while (nIndex > nBase) nIndex -= nBase;
                 if (nPrevious == nIndex && --nIndex < 0) nIndex = nBase;
             } else nIndex = nBase;
-            pResource = GetMafEntry(nIndex | nFamily, BANK_TABLE_SIDE_SPRITES);
+            pResource = rr95_draw_art(pTile, nIndex | nFamily, BANK_TABLE_SIDE_SPRITES, -1, -1);
+#if defined(_WIN64)
+            if (!rr95_pglc_is_resource(pResource)) return;
+#else
             if (!pResource) return;
+#endif
             if (pResource->layout.bSizeIndex <= 1) {
                 if (--nIndex < 0) nIndex = nBase;
-                pResource = GetMafEntry(nIndex | nFamily, BANK_TABLE_SIDE_SPRITES);
+                pResource = rr95_draw_art(pTile, nIndex | nFamily, BANK_TABLE_SIDE_SPRITES, -1, -1);
+#if defined(_WIN64)
+                if (!rr95_pglc_is_resource(pResource)) return;
+#else
                 if (!pResource) return;
+#endif
             }
         }
         nPrevious = nIndex;
@@ -480,7 +502,11 @@ void __fastcall EmitCrossStreetSpriteRun(struct TileView *pView, int nSide)
                 if (!pNode) pNode = g_pDefaultRenderTemplate;
                 pNode->dwPixc = EDGE_SHADE_CROSS_STREET;
                 RebindFirstSpriteCell(pNode, EDGE_SHADE_CROSS_STREET);
+#if defined(_WIN64)
+                if (pNode->pSource && ((struct DynamicFrame *)pNode->pSource)->dwMagic == EDGE_DYNAMIC_FRAME) ((struct DynamicFrame *)pNode->pSource)->dwFlags |= EDGE_FRAME_REDECODE;
+#else
                 if (((struct DynamicFrame *)pNode->pSource)->dwMagic == EDGE_DYNAMIC_FRAME) ((struct DynamicFrame *)pNode->pSource)->dwFlags |= EDGE_FRAME_REDECODE;
+#endif
                 FillNodeRectFromSpan(pNode, aSpan);
             }
         }
@@ -509,7 +535,7 @@ void __fastcall EmitBuildingFront(struct TileView *pView, int nSide)
     struct TileView *pNext;
     int nTop, nBottom;
     POINT *pNextEdge;
-    int *pGround;
+    LONG *pGround;
     POINT aQuad[4];
     struct RenderNode *pNode;
 
@@ -564,7 +590,11 @@ void __fastcall EmitBuildingFront(struct TileView *pView, int nSide)
     pNode = PrepareSideRowShape(pView, nSide, aQuad);
     pNode->dwPixc = EDGE_SHADE_FULL;
     RebindFirstSpriteCell(pNode, EDGE_SHADE_FULL);
+#if defined(_WIN64)
+    if (pNode->pSource && ((struct DynamicFrame *)pNode->pSource)->dwMagic == EDGE_DYNAMIC_FRAME) ((struct DynamicFrame *)pNode->pSource)->dwFlags |= EDGE_FRAME_REDECODE;
+#else
     if (((struct DynamicFrame *)pNode->pSource)->dwMagic == EDGE_DYNAMIC_FRAME) ((struct DynamicFrame *)pNode->pSource)->dwFlags |= EDGE_FRAME_REDECODE;
+#endif
     pNode = ReserveRenderPoolSlot(pNode);
     MapNodeToVerticalQuad(pNode, aQuad);
 }
@@ -687,8 +717,12 @@ void __fastcall EmitBuildingEndFace(struct TileView *pView, int nSide)
     aSpan[2] = dwHeight;
     pNode->dwPixc = EDGE_SHADE_END_FACE;
     RebindFirstSpriteCell(pNode, EDGE_SHADE_END_FACE);
+#if defined(_WIN64)
+    if (pNode->pSource && ((struct DynamicFrame *)pNode->pSource)->dwMagic == EDGE_DYNAMIC_FRAME) ((struct DynamicFrame *)pNode->pSource)->dwFlags |= EDGE_FRAME_REDECODE;
+#else
     if (((struct DynamicFrame *)pNode->pSource)->dwMagic == EDGE_DYNAMIC_FRAME) ((struct DynamicFrame *)pNode->pSource)->dwFlags |= EDGE_FRAME_REDECODE;
-    PushAxisAlignedNode(pNode, aSpan);
+#endif
+    rr95_building_end_face(pNode, aSpan, pNext->pTile->aptProfile[nSide].y);
 }
 
 // BindRoadsideWallShapes @ 0x0040ccb0 -- __fastcall(ECX = tile view).
@@ -704,7 +738,7 @@ void __fastcall BindRoadsideWallShapes(struct TileView *pView)
     for (nGroup = 0; nGroup <= 1; ++nGroup) {
         ppRow = &pView->pBucket->apRowShape[nGroup * 2];
         for (nSide = 0; nSide <= 1; ++nSide)
-            ppRow[nSide] = GetMafLeaf(pView->pTile->abSideSprite[nSide], BANK_TABLE_SIDE_SPRITES, nGroup);
+            ppRow[nSide] = rr95_draw_art(pView->pTile, pView->pTile->abSideSprite[nSide], BANK_TABLE_SIDE_SPRITES, -1, nGroup);
     }
 }
 
@@ -724,9 +758,13 @@ void __fastcall BindTunnelArchShapes(struct TileView *pView)
     for (nGroup = 0; nGroup < ARCH_SHAPE_GROUPS; ++nGroup) {
         ppTarget = &pView->pBucket->apArchShape[nGroup * ARCH_SHAPE_COLUMNS];
         for (nColumn = 0; nColumn < ARCH_SHAPE_COLUMNS; ++nColumn) {
-            pLeaf = GetMafGroupLeaf(dwEntry, BANK_TABLE_EVENT_ART, nGroup, nColumn);
+            pLeaf = rr95_draw_art(pView->pTile, dwEntry, BANK_TABLE_EVENT_ART, nGroup, nColumn);
             ppTarget[nColumn] = pLeaf;
+#if defined(_WIN64)
+            if (nGroup == 1 && !rr95_pglc_has_arch_prefix(pLeaf))
+#else
             if (nGroup == 1 && (!pLeaf || *(DWORD *)(pLeaf - 8) != RESOURCE_MAGIC))
+#endif
                 ppTarget[nColumn] = ppFallback[nColumn];
         }
     }
@@ -836,7 +874,11 @@ int __fastcall FillTerrainBands(struct RenderSlot *pSlot, int nSide)
     int nLeft, nTop;
 
     aSpan[2] = pView->aptProfile[nSide + 2].y;
+#if defined(_WIN64)
+    if (g_pTerrainStripCel && (aSpan[2] > g_nMinRenderSlotClipY || aSpan[2] > TERRAIN_HORIZON_Y)) {
+#else
     if (aSpan[2] > g_nMinRenderSlotClipY || aSpan[2] > TERRAIN_HORIZON_Y) {
+#endif
         nLeft = -(g_nRenderSkyPan & (TERRAIN_TILE_WIDTH - 1));
         if (nLeft > 0) nLeft -= TERRAIN_TILE_WIDTH;
         g_pTerrainStripCel->dwPixc = TERRAIN_BAND_SHADE(1);
@@ -940,7 +982,11 @@ void __fastcall EmitRoadsideFlatQuad(struct TileView *pView, int nSide)
             }
         } else bEmit = 0;
     } else bEmit = 0;
+#if defined(_WIN64)
+    if (bEmit && g_pRoadsideFillCel) {
+#else
     if (bEmit) {
+#endif
         aQuad[0].y = aQuad[2].y;
         g_pRoadsideFillCel->dwPixc = ROADSIDE_FILL_SHADE;
         pNode = ReserveRenderPoolSlot(g_pRoadsideFillCel);
@@ -1148,7 +1194,7 @@ void __fastcall EmitTunnelArchQuads(struct TileView *pView)
     if (pView->nDepth < 0x40) return;
     pNext = pView->apNext[0];
     if (pView->pOwner->nTile ==
-        g_aRenderSlots[FAR_RENDER_SLOT].nTile &&
+        rr95_draw_slots[rr95_draw_tiles - 1].nTile &&
         pNext->pTile->bShape == TILE_SHAPE_TUNNEL) {
         aRect[0] = pNext->aptArch[0].x >> 16;
         aRect[2] = pNext->aptArch[5].x >> 16;

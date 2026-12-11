@@ -1,3 +1,4 @@
+#include "../compat/upstream_declarations.h"
 // Archive directory, slot I/O and mapping helpers, 0x00414ca0..0x00415ad0, and the
 // archive list they link. Keep -Zd: -Zi folds LoadIndexedArchive's separate
 // load/OR/store. The joined code preserves all 24 functions' bytes and relocation

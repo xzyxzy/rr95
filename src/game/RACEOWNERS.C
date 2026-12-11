@@ -78,12 +78,12 @@ void __fastcall UpdateRacerReadyState(struct Racer *pBike, char bReady)
     if (!(g_bHasJoinedNetwork | g_bIsNetworkHost)) return;
     if (bReady) {
         wMask = 1;
-        pLocalId = ((BYTE *)g_pPlayerRacer) + 0x328;
+        pLocalId = (BYTE *)&g_pPlayerRacer->bSlot;
         wMask <<= (BYTE)pBike->bSlot;
         g_awClientInWorldMasks[(signed char)*pLocalId] |= wMask;
         if (g_bIsNetworkHost && g_abNetworkRacerOwner[pBike->bSlot] == -1 &&
             IsNetworkClientRacing((signed char)*pLocalId)) {
-            pLocalId = ((BYTE *)g_pPlayerRacer) + 0x328;
+            pLocalId = (BYTE *)&g_pPlayerRacer->bSlot;
             g_abNetworkRacerOwner[pBike->bSlot] = *pLocalId;
             BuildOwnerAssignPacket((signed char)*pLocalId, pBike->bSlot);
             MarkNetworkDirtyPerRider(NETWORK_OWNER_TAG, NETWORK_OWNER_ASSIGN, (BYTE)pBike->bSlot);
@@ -91,7 +91,7 @@ void __fastcall UpdateRacerReadyState(struct Racer *pBike, char bReady)
     } else {
         wMask = 1;
         bStarted = 0;
-        pLocalId = ((BYTE *)g_pPlayerRacer) + 0x328;
+        pLocalId = (BYTE *)&g_pPlayerRacer->bSlot;
         wMask <<= (BYTE)pBike->bSlot;
         g_awClientInWorldMasks[(signed char)*pLocalId] &= ~wMask;
         if ((pBike->nRacerKind == RACER_KIND_OPPONENT || (g_pCopRacer && pBike == g_pCopRacer)) &&
@@ -258,7 +258,7 @@ void __fastcall ReassignRacerOwner(int nRacer)
             MarkNetworkDirtyExtended(nOwner, NETWORK_OWNER_TAG, NETWORK_OWNER_REQUEST, (BYTE)nRacer);
             return;
         }
-        pLocalId = ((BYTE *)g_pPlayerRacer) + 0x328;
+        pLocalId = (BYTE *)&g_pPlayerRacer->bSlot;
         if ((signed char)*pLocalId == nOwner) {
             g_abNetworkRacerOwner[nRacer] = *pLocalId;
             BuildOwnerAssignPacket((signed char)*pLocalId, nRacer);

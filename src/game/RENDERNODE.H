@@ -24,10 +24,17 @@ struct PglcLayout {
 struct PglcResource {
     DWORD dwMagic;             /* 0x00, RESOURCE_MAGIC */
     DWORD dwSize;              /* 0x04, the chunk's byte size: the CCB chunk that holds the node starts there; nothing reads it */
+#if defined(_WIN64)
+    struct RenderNode *pNode;              /* 0x08, its RenderNode, an offset from +0x0c until relocated */
+    WORD *pPalette;              /* 0x0c, the node's dwPlut, an offset from +0x0c until relocated */
+    const DWORD *pPreamble;          /* 0x10, an offset from +0x08 until relocated, to the PRE chunk's PRE0 and PRE1 words, a pair per column; nothing reads it */
+    struct PglcLayout layout; struct RR95PglcCell *pCells; BYTE bArchPrefix;  /* 0x14 */
+#else
     DWORD dwNode;              /* 0x08, its RenderNode, an offset from +0x0c until relocated */
     DWORD dwPlut;              /* 0x0c, the node's dwPlut, an offset from +0x0c until relocated */
     DWORD dwPreamble;          /* 0x10, an offset from +0x08 until relocated, to the PRE chunk's PRE0 and PRE1 words, a pair per column; nothing reads it */
     struct PglcLayout layout;  /* 0x14 */
+#endif
 };
 
 // A unit that defines RR_PGLC_RECORDS_ONLY before including this header gets only the two records above.

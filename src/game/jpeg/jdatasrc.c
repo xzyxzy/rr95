@@ -1,3 +1,4 @@
+#include "../../compat/jpeg_source_callback.h"
 /*
  * jdatasrc.c
  *
@@ -204,7 +205,7 @@ jpeg_stdio_src (j_decompress_ptr cinfo, FILE * infile)
   src->pub.init_source = init_source;
   src->pub.fill_input_buffer = fill_input_buffer;
   src->pub.skip_input_data = skip_input_data;
-  src->pub.resync_to_restart = jpeg_resync_to_restart; /* use default method */
+  src->pub.resync_to_restart = rr95_jpeg_resync_to_restart; /* use default method */
   src->pub.term_source = term_source;
   src->infile = infile;
   src->pub.bytes_in_buffer = 0; /* forces fill_input_buffer on first read */

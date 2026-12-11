@@ -6,7 +6,11 @@
 // Function and local declaration order are load-bearing with unmodified VC2. There
 // are no dummy declarations, inline-assembly replacements, or post-compile patches.
 
+#if defined(_WIN64)
+#include "../compat/codec_workspace.h"
+#else
 #include <windows.h>
+#endif
 #include <stddef.h>
 
 typedef DWORD (__fastcall *EncodeReadFn)(void *pBuffer, DWORD *pnSize, DWORD *pContext);
@@ -609,5 +613,10 @@ WORD g_awImplodeLiteralCodes[256] = {
 char g_szDclImplodeCopyright[] = "PKWARE Data Compression Library for Win32\r\nCopyright 1989-1995 PKWARE Inc.  All Rights Reserved\r\nPatent No. 5,051,745\r\nPKWARE Data Compression Library Reg. U.S. Pat. and Tm. Off.\r\nVersion 1.11";
 
 // Workspace allocation at anniversary 0x0041fef0; field use in the codec bodies.
+#if defined(_WIN64)
+typedef char ImplodeStateSize[(sizeof(ImplodeState) == RR95_IMPLODE_WORKSPACE_SIZE) ? 1 : -1];
+typedef char ImplodeWindowOffset[(offsetof(ImplodeState, abWindow) == 0x27d8) ? 1 : -1];
+#else
 typedef char ImplodeStateSize[(sizeof(ImplodeState) == 0x8dd8) ? 1 : -1];
 typedef char ImplodeWindowOffset[(offsetof(ImplodeState, abWindow) == 0x27cc) ? 1 : -1];
+#endif

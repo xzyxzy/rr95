@@ -52,13 +52,20 @@ struct TileNode {
     int nLength;                         /* 0x014, tiles on a road node, 8.8 on a split or merge */
     signed char abBranch[2];             /* 0x018 */
     BYTE abUnused1A[2];                  /* 0x01a, 1 and 0 on every stock split and merge; never read */
+#if defined(_WIN64)
+    struct RoadTile *apRejoinEdge[2];                  /* 0x01a, 1 and 0 on every stock split and merge; never read */
+#endif
 #ifdef RR_TRACK_RECORDS
     struct ForkSnapshot *pSnapshot;      /* 0x01c, a split's or merge's strip snapshot */
 #else
     DWORD *pSnapshot;                    /* 0x01c */
 #endif
 };
+#if defined(_WIN64)
+#define TILE_NODE_REJOIN_EDGE(pNode, n) ((pNode)->apRejoinEdge[n])
+#else
 #define TILE_NODE_REJOIN_EDGE(pNode, n) (((struct RoadTile **)(pNode)->abBranch)[n])
+#endif
 // The dwFlags bit the shutdown walk (ReleaseTreeSnapshots) sets on each node it has released.
 #define TILE_NODE_VISITED 0x10
 

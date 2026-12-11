@@ -1,3 +1,11 @@
+#include "../compat/race_music_bridge.h"
+#include "../compat/widescreen_bridge.h"
+#include "../compat/native_120hz_bridge.h"
+#include "../compat/vibration_bridge.h"
+#include "../compat/course_map_bridge.h"
+#include "../compat/achievements_bridge.h"
+#include "../compat/cd_player_bridge.h"
+#include "../compat/opponents_bridge.h"
 #include "BIKEIMPACT.H"
 #include <string.h>
 #include "INPUT.H"
@@ -97,7 +105,7 @@ void __fastcall EndRaceWithOutcome(int nState, int nDelay)
 {
     if (!g_nRaceEndDelay && !g_bRaceOver) {
         if (nState == RACE_OUTCOME_FROM_PLACE) {
-            g_nGameRaceState = ((g_bHasJoinedNetwork | g_bIsNetworkHost) ? 1 : 3) <= (signed char)g_bPlayerFinishOrder;
+            g_nGameRaceState = ((g_bHasJoinedNetwork | g_bIsNetworkHost) ? 1 : 3) <= rr95_opponents_place(g_bPlayerFinishOrder);
             g_nGameRaceState += RACE_OUTCOME_PODIUM;
         } else g_nGameRaceState = nState;
         if (nDelay > 0) g_nRaceEndDelay = nDelay;
@@ -133,7 +141,7 @@ int HandleRaceTransition(void)
 {
     HKEY hKey;
 
-    ShutdownAudioOutput(1);
+    rr95_vibration_stop(); rr95_race_music_stop(); ShutdownAudioOutput(1); rr95_cd_player_end_race();
     ShutdownRace();
     CaptureJoystick(g_dwMainWindow, 0);
     if (!RegOpenKeyEx(HKEY_LOCAL_MACHINE, "SOFTWARE\\Electronic Arts\\RoadRash 95",
@@ -159,7 +167,7 @@ int HandleRaceTransition(void)
     }
     if (!g_dwGameMode) return MENU_SCREEN_MAIN;
 
-    switch (g_nGameRaceState) {
+    rr95_achievements_race_end(); switch (g_nGameRaceState) {
     case RACE_END_STATE_2:
         return MENU_SCREEN_WIN;
     case RACE_END_STATE_3:
@@ -277,8 +285,8 @@ void RunGameLoop(void)
     }
     SetNetworkTimeout(g_dwSavedNetworkTimeout);
     nFrameTime = g_liPerfFrequency.QuadPart / RACE_TICK_RATE;
-    StartPerformanceTimer();
-    while (!StepRaceFrame(g_bSuppressFramesCatchUp ? 1 : nTicks)) {
+    StartPerformanceTimer(); if (rr95_native120_loop()) goto native120_done;
+    while (!StepRaceFrame(g_bSuppressFramesCatchUp ? 1 : nTicks)) { rr95_wide_race_frame();
         RenderGameScreen();
         g_nRaceTickCount += nTicks;
         if (g_bHasJoinedNetwork) {
@@ -292,12 +300,12 @@ void RunGameLoop(void)
         } while (nTicks <= 0);
         if (!g_bSuppressFramesCatchUp && nTicks > RACE_MAX_CATCH_UP) nTicks = RACE_MAX_CATCH_UP;
     }
-    if (g_bHasJoinedNetwork | g_bIsNetworkHost) {
+    native120_done: if (g_bHasJoinedNetwork | g_bIsNetworkHost) {
         AnnounceRaceExit();
         if (g_nNetworkTransport == NETWORK_TRANSPORT_TAPI) g_bSkipRaceFades = 1;
     }
-    if (g_bSkipRaceFades)
+    rr95_race_music_fade(); if (g_bSkipRaceFades)
         IDirectDrawPalette_SetEntries(g_pScreenPalette, 0, 0, RACE_PALETTE_ENTRIES, g_aBlackPalette);
     else RunPaletteFade(AnimatePaletteFadeOut);
-    g_dwRaceLoopActive = 0;
+    g_dwRaceLoopActive = 0; rr95_vibration_stop(); rr95_wide_race_end(); rr95_course_map_race_end();
 }

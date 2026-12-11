@@ -2,12 +2,32 @@
 
 from pathlib import Path
 import re
+import subprocess
 import unittest
 
-from scripts.prepare_game_sources import definitions, manifest_sources
+from scripts.game_functions import definitions
 
 ROOT = Path(__file__).resolve().parent.parent
 BRANCHES = {"jmp", "je", "jne", "jle", "jl", "jge", "jg", "jae"}
+
+
+def git(*arguments):
+    return subprocess.run(["git", "-C", str(ROOT), *arguments], capture_output=True, check=True).stdout
+
+
+def imported_bodies(name):
+    """The bodies of a function as src/game was first imported; None without git history."""
+    try:
+        commits = git("log", "--diff-filter=A", "--format=%H", "--", "src/game").split()
+        if not commits:
+            return None
+        commit = commits[-1].decode()
+        paths = [line.decode().split(":", 1)[1] for line in git("grep", "-l", name, commit, "--", "src/game").split()]
+        texts = [git("show", f"{commit}:{path}").decode("latin-1") for path in paths
+                 if path.upper().endswith((".C", ".CPP"))]
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    return [text[found["body"]:found["end"]] for text in texts for found in definitions(text, {name})]
 
 
 def instructions(text, constants):
@@ -47,12 +67,10 @@ def instructions(text, constants):
 
 class ForkAssemblyTests(unittest.TestCase):
     def test_instruction_and_branch_identity_across_owner_joins(self):
-        bodies = []
-        for relative in manifest_sources(ROOT):
-            text = (ROOT / "src/game" / relative).read_bytes().decode("latin-1")
-            for definition in definitions(text, {"ReconcileForkProfiles"}):
-                bodies.append(text[definition["body"]:definition["end"]])
-        self.assertEqual(len(bodies), 1, "the function must have exactly one active upstream owner")
+        bodies = imported_bodies("ReconcileForkProfiles")
+        if bodies is None:
+            self.skipTest("needs the git history: the upstream assembly is in the commit that imported src/game")
+        self.assertEqual(len(bodies), 1, "the function must have exactly one upstream owner")
         original = re.search(r"__asm\s*\{(.*?)\}\s*\}", bodies[0], re.S)
         self.assertIsNotNone(original, "upstream changed the body; review the retained override")
         constants = {"TILE_SHAPE_RHIL": 4, "FORK_EVENT_BEFORE_MERGE": 4, "FORK_EVENT_MERGE_SPAN": 6}

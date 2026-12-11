@@ -44,7 +44,11 @@ STATIC_ASSERT(sizeof(MixerDialogControl) == 0x10, MixerDialogControlSize);
 
 extern DWORD g_aMixerRows[MIXER_ROW_COUNT][6];
 extern MixerDialogControl g_aMixerDialogLayout[48];
+#if defined(_WIN64)
+INT_PTR CALLBACK MixerDialogProc(HWND hWnd, UINT uMessage, WPARAM wParam, LPARAM lParam);
+#else
 BOOL CALLBACK MixerDialogProc(HWND hWnd, UINT uMessage, WPARAM wParam, LPARAM lParam);
+#endif
 BOOL __fastcall SetupMixerDialog(HWND hWnd, WPARAM wParam, LPARAM lParam);
 void __fastcall UpdateMixerSlider(HWND hSlider, int nRow, LPARAM nPosition);
 BOOL __fastcall ProcessMixerDialog(HWND hWnd, int nControlId, HWND hControl, int nNotification);

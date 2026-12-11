@@ -1,3 +1,7 @@
+#if defined(_WIN64)
+#include "../compat/racer_data_native.h"
+#endif
+#include "../compat/rider_colors_bridge.h"
 #include "SAVEGAME.H"
 #include <string.h>
 #include "SOUNDLOAD.H"
@@ -41,12 +45,17 @@ void SaveGameData(void)
                               OPEN_ALWAYS, FILE_FLAG_SEQUENTIAL_SCAN, 0);
 
     if (hFile != INVALID_HANDLE_VALUE) {
+#if !defined(_WIN64)
         DWORD *pSource;
         int nBikes;
         DWORD *pDestination;
+#endif
 
         memset(g_aSaveFileImage, 0, sizeof(g_aSaveFileImage));
         memcpy(g_aSaveFileImage + 2, g_abLocalPlayer, SAVE_STATE_BYTES);
+#if defined(_WIN64)
+        rr95_save_racer_attitudes(g_aSaveFileImage + 10, g_bSelectedRacerIndex);
+#else
         pDestination = g_aSaveFileImage + 10;
         nBikes = RACER_SPEC_COUNT;
         pSource = (DWORD *)(g_abBikeSpecDataTable + g_bSelectedRacerIndex * 12);
@@ -59,12 +68,13 @@ void SaveGameData(void)
             } while (--nFields);
             pSource += RACER_SPEC_DWORDS;
         } while (--nBikes);
+#endif
         g_aSaveFileImage[1] = 0xcafedead;
         g_aSaveFileImage[0] = CalculateChecksum((BYTE *)(g_aSaveFileImage + 1), sizeof(g_aSaveFileImage) - sizeof(DWORD));
         if (!WriteFile(hFile, g_aSaveFileImage, sizeof(g_aSaveFileImage), &dwWritten, 0)) {
             ShowErrorMessage(0, g_pLocaleStrings[SAVE_WRITE_ERROR_TEXT], g_szSaveFilePath, strerror(GetLastError()));
         } else {
-            g_bUnsavedChanges = 0;
+            g_bUnsavedChanges = 0; rr95_rider_colors_saved(g_szSaveFilePath);
         }
         CloseHandle(hFile);
     }
@@ -94,18 +104,23 @@ void LoadUserSaveData(void)
     if (hFile != INVALID_HANDLE_VALUE) {
         if (!ReadFile(hFile, g_aSaveFileImage, sizeof(g_aSaveFileImage), &nRead, 0)) {
             ShowErrorMessage(0, g_pLocaleStrings[368], g_szSaveFilePath, strerror(GetLastError()));
-        } else if (g_aSaveFileImage[1] != 0xcafedead) {
+        } else if (nRead != sizeof(g_aSaveFileImage) || g_aSaveFileImage[1] != 0xcafedead) {
             ShowErrorMessage(0, g_pLocaleStrings[369], g_szSaveFilePath);
         } else if (CalculateChecksum((BYTE *)(g_aSaveFileImage + 1), sizeof(g_aSaveFileImage) - sizeof(DWORD)) !=
                    g_aSaveFileImage[0]) {
             ShowErrorMessage(0, g_pLocaleStrings[370], g_szSaveFilePath);
         } else {
+#if !defined(_WIN64)
             DWORD *pSource;
             int nBikes;
             DWORD *pDestination;
+#endif
             InitializeRacerSpecs();
             memcpy(g_abLocalPlayer, g_aSaveFileImage + 2, SAVE_STATE_BYTES);
             g_bSelectedRacerIndex = CharacterToRacerIndex(g_abLocalPlayer[PLAYER_CHARACTER]);
+#if defined(_WIN64)
+            rr95_load_racer_attitudes(g_aSaveFileImage + 10, g_bSelectedRacerIndex);
+#else
             pSource = g_aSaveFileImage + 10;
             nBikes = RACER_SPEC_COUNT;
             pDestination = (DWORD *)(g_abBikeSpecDataTable + g_bSelectedRacerIndex * 12);
@@ -118,8 +133,9 @@ void LoadUserSaveData(void)
                 } while (--nFields);
                 pDestination += RACER_SPEC_DWORDS;
             } while (--nBikes);
+#endif
             SetGameMode(2);
-            g_bUnsavedChanges = 0;
+            g_bUnsavedChanges = 0; rr95_rider_colors_loaded(g_szSaveFilePath);
         }
         CloseHandle(hFile);
     }

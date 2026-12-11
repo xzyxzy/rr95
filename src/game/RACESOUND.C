@@ -1,3 +1,8 @@
+#include "../compat/ps1_engines_bridge.h"
+#include "../compat/siren_3do_bridge.h"
+#include "../compat/sound_mix_bridge.h"
+#include "../compat/rev_at_start_bridge.h"
+#include "../compat/upstream_declarations.h"
 // Race audio service, playback and event queue; initialized state is at the end of the file.
 #include "STREAMCTL.H"
 #include "CAMERAFRAME.H"
@@ -84,7 +89,7 @@ extern int g_nLastPlayerMountState;
 // FUNCTION: ROADRASH 0x00434980
 void ServiceRaceAudio(void)
 {
-    if (!(BYTE)g_aMixerRows[MIXER_ROW_MASTER][MIXER_MUTED] && g_bRaceSfxReady) {
+    rr95_ps1_engines_gate(!(BYTE)g_aMixerRows[MIXER_ROW_MASTER][MIXER_MUTED] && g_bRaceSfxReady); rr95_siren_3do_gate(!(BYTE)g_aMixerRows[MIXER_ROW_MASTER][MIXER_MUTED] && g_bRaceSfxReady); if (!(BYTE)g_aMixerRows[MIXER_ROW_MASTER][MIXER_MUTED] && g_bRaceSfxReady) {
         ProcessAudioStreams();
         if (!g_adwRaceMixLevels[RACE_MIX_EFFECTS_MUTED]) UpdatePlayerAudioEvents();
         ProcessAudioEvents();
@@ -106,7 +111,7 @@ void __fastcall UpdateEngineRpm(struct Racer *pRacer)
     int *pRpm;
     int nRpm;
 
-    if (pRacer->nRpmSpeed == nSpeed && nSpeed) return;
+    if (rr95_rev_at_start_engine(pRacer)) return; if (pRacer->nRpmSpeed == nSpeed && nSpeed) return;
     if (pRacer->nRise > 100 && nSpeed) {
         pRpm = (int *)&pRacer->nRpm;
         nTarget = *pRpm + 0x1000;
@@ -121,7 +126,7 @@ void __fastcall UpdateEngineRpm(struct Racer *pRacer)
         else if (nTarget < nRpm - 0x2000) nTarget = nRpm - 0x2000;
     }
     pRacer->nEngineLevel = 0x9ffe;
-    *pRpm = nTarget;
+    *pRpm = rr95_rev_at_start_carry(pRacer, nTarget);
 }
 
 void __fastcall LogSkidEvent(struct Racer *pRacer);
@@ -138,7 +143,11 @@ void UpdatePlayerAudioEvents(void)
     IUnknown *pBuffer;
 
     LogSkidEvent(g_pPlayerRacer);
+#if defined(_WIN64)
+    g_bPlayerInTunnel = g_pPlayerRacer->pStepToTile && ((const struct RoadTile *)g_pPlayerRacer->pStepToTile)->bShape == 3;
+#else
     g_bPlayerInTunnel = *(BYTE *)(g_pPlayerRacer->pStepToTile + 0x3c) == 3;
+#endif
     switch (g_pPlayerRacer->nMountState) {
     case 0:
     case 3:
@@ -204,7 +213,7 @@ void ProcessAudioStreams(void)
     struct Entity *pNearest;
     struct Entity *pSecond;
 
-    if (!g_adwRaceMixLevels[RACE_MIX_ENGINE_MUTED]) ApplyEngineAudio(g_pPlayerRacer);
+    if (rr95_ps1_engines_service()) return; if (!g_adwRaceMixLevels[RACE_MIX_ENGINE_MUTED]) ApplyEngineAudio(g_pPlayerRacer);
     else UpdateEngineRpm(g_pPlayerRacer);
     if (!g_adwRaceMixLevels[RACE_MIX_OPPONENT_MUTED]) {
         FindClosestAudioRacer(&pNearest, &pSecond);
@@ -280,8 +289,13 @@ void __fastcall CalculateRacerAudio(struct Entity *pRacer)
         if (nDist < 0) nDist = -nDist;
         if (nDist < 0x1e00) {
             nDx = pRacer->nLane / 256 - g_nCameraX;
+#if defined(_WIN64)
+            if (!(((const struct RoadTile *)pRacer->pTile)->bLaneFlags &
+                  ((const struct RoadTile *)g_pPlayerRacer->pTile)->bLaneFlags & 3))
+#else
             if (!(*(BYTE *)(pRacer->pTile + 0x36) &
                   *(BYTE *)(g_pPlayerRacer->pTile + 0x36) & 3))
+#endif
                 nDx += GetMeanBranchGap(pRacer);
             nAbsDx = nDx;
             if (nDx < 0) nAbsDx = -nAbsDx;
@@ -324,7 +338,11 @@ int __fastcall GetMeanBranchGap(struct Entity *pEntity)
 
     if (pEntity && pEntity->pTile) {
         pCamera = g_pSegmentTable[TILE_RING_INDEX(g_nCameraZ)];
+#if defined(_WIN64)
+        pSegment = ((const struct RoadTile *)pEntity->pTile)->pSegment;
+#else
         pSegment = *(struct RingSegment **)(pEntity->pTile + 0x28);
+#endif
         nEntity = pSegment->nBranchGap;
         nEntity += (pSegment->pNext->nBranchGap - nEntity) * (pEntity->nZ & 0xff) / 256;
         nCamera = pCamera->nBranchGap;
@@ -389,8 +407,8 @@ void __fastcall FindClosestAudioRacer(struct Entity **ppNearest, struct Entity *
 {
     struct Entity *pForward;
     struct Entity *pBackward;
-    int nBest = 0x1e00;
-    int nSecond = 0x1e00;
+    int nBest = rr95_ps1_engines_range();
+    int nSecond = rr95_ps1_engines_range();
     int bForwardDone = 0;
     int bBackwardDone = 0;
     int nDist;
@@ -475,7 +493,7 @@ void ProcessAudioEvents(void)
     while ((pEvent = DequeueAudioEvent()) != 0) {
         if (pEvent->nType == AUDIO_EVENT_COP_SIREN) {
             ProcessCopSiren(pEvent);
-        } else if (!g_adwRaceMixLevels[RACE_MIX_EFFECTS_MUTED]) {
+        } else if (!g_adwRaceMixLevels[RACE_MIX_EFFECTS_MUTED] || pEvent->nType == 22) {
             switch (pEvent->nType) {
             case 0:
                 PlayAudioStream(g_SoundEffectTable.apTracks[SFX_CRASH_LIGHT],
@@ -571,7 +589,7 @@ void ProcessAudioEvents(void)
                 break;
             case 22:
                 CalculateAudioProperties(0, pEvent, &nFrequency, &nVolume, &nPan);
-                PlayAudioStream(g_SoundEffectTable.apTracks[pEvent->nZ - SFX_VOICE_ID_BIAS], g_adwRaceMixLevels[RACE_MIX_EFFECTS_VOLUME] * 150, 0,
+                if (rr95_pedestrian_stream_volume()) PlayAudioStream(g_SoundEffectTable.apTracks[pEvent->nZ - SFX_VOICE_ID_BIAS], rr95_pedestrian_stream_volume(), 0,
                                 0x2b11, 0);
                 break;
             }
@@ -602,8 +620,13 @@ void __fastcall CalculateAudioProperties(struct Racer *pRacer, struct AudioEvent
         nDx = pEvent->nLane / 256 - g_nCameraX;
         if (pRacer) {
             if (!pRacer->pTile) goto silent;
+#if defined(_WIN64)
+            if (!(((const struct RoadTile *)g_pPlayerRacer->pTile)->bLaneFlags &
+                  ((const struct RoadTile *)pRacer->pTile)->bLaneFlags & 3))
+#else
             if (!(*(BYTE *)(g_pPlayerRacer->pTile + 0x36) &
                   *(BYTE *)(pRacer->pTile + 0x36) & 3))
+#endif
                 nDx += GetMeanBranchGap((struct Entity *)pRacer);
         }
         nAbsDx = nDx;
@@ -680,7 +703,7 @@ void __fastcall ProcessCopSiren(struct AudioEvent *pEvent)
     int nFrequency;
     IUnknown *pBuffer;
 
-    if (!g_adwRaceMixLevels[RACE_MIX_SIREN_MUTED]) {
+    if (rr95_siren_3do_service(pEvent)) return; if (!g_adwRaceMixLevels[RACE_MIX_SIREN_MUTED]) {
         CalculateAudioProperties(g_pCopRacer, pEvent, &nFrequency, &nVolume, &nPan);
         nVolume = g_adwRaceMixLevels[RACE_MIX_SIREN_VOLUME] * nVolume / 100;
         if (nVolume > 0x4000) nVolume = 0x4000;
@@ -829,7 +852,7 @@ int LoadAudioSamples(void)
             if (!g_SoundEffectTable.apTracks[nSlot]) nFailed = 1;
         }
     }
-    return nFailed;
+    if (!nFailed) rr95_ps1_engines_begin(); if (!nFailed) rr95_siren_3do_begin(); return nFailed;
 }
 
 // ShutdownAudioOutput @ 0x004361f0 -- __fastcall(ECX = release stream records).
@@ -837,8 +860,8 @@ int LoadAudioSamples(void)
 // FUNCTION: ROADRASH 0x004361f0
 void __fastcall ShutdownAudioOutput(int nReleaseStreams)
 {
-    if (g_pDirectSound && !(BYTE)g_aMixerRows[MIXER_ROW_MASTER][MIXER_MUTED]) {
-        if (nReleaseStreams) ReleaseSoundEffectStreams();
+    rr95_ps1_engines_stop(); rr95_siren_3do_stop(); if (g_pDirectSound && !(BYTE)g_aMixerRows[MIXER_ROW_MASTER][MIXER_MUTED]) {
+        if (nReleaseStreams) { ReleaseSoundEffectStreams(); g_bRaceSfxReady = 0; }
         if (g_pRacePrimaryBuffer) {
             g_pRacePrimaryBuffer->lpVtbl->Release(g_pRacePrimaryBuffer);
             g_pRacePrimaryBuffer = 0;
@@ -861,10 +884,14 @@ void PauseAudioStreams(void)
     SoundEffect **ppTrack;
     IUnknown *pBuffer;
 
-    if (g_bRaceSfxReady) {
+    rr95_ps1_engines_pause(true); rr95_siren_3do_pause(true); if (g_bRaceSfxReady) {
         ppTrack = g_SoundEffectTable.apTracks;
         do {
+#if defined(_WIN64)
+            if (*ppTrack && (*ppTrack)->dwLooping) {
+#else
             if ((*ppTrack)->dwLooping) {
+#endif
                 pBuffer = (*ppTrack)->pSoundBuffer;
                 ((StreamStopFn *)pBuffer->lpVtbl)[18](pBuffer);
                 (*ppTrack)->dwPaused = 1;
@@ -882,11 +909,15 @@ void ResumeAudioStreams(void)
     SoundEffect **ppTrack;
     SoundEffect *pTrack;
 
-    if (g_bRaceSfxReady) {
+    rr95_ps1_engines_pause(false); rr95_siren_3do_pause(false); if (g_bRaceSfxReady) {
         ppTrack = g_SoundEffectTable.apTracks;
         do {
             pTrack = *ppTrack;
+#if defined(_WIN64)
+            if (pTrack && pTrack->dwPaused) {
+#else
             if (pTrack->dwPaused) {
+#endif
                 ((StreamPlayFn *)pTrack->pSoundBuffer->lpVtbl)[12](pTrack->pSoundBuffer, 0, 0,
                                                                  pTrack->dwPlayFlags);
                 (*ppTrack)->dwPaused = 0;

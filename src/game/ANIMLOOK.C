@@ -1,3 +1,6 @@
+#if defined(_WIN64)
+#include "../compat/cans_native.h"
+#endif
 #define RR_ANIMLOOK_RECORDS
 #include "ANIMLOOK.H"
 
@@ -25,15 +28,25 @@ char __fastcall ResolveAnimVariantSet(AnimChunkPair *pChunks, const int *pId, An
 {
     struct AnimGroup *pGroup;
     DWORD dwFlags;
+#if defined(_WIN64)
+    int anStart[ANIM_VARIANT_COUNT] = {-1, -1, -1};
+    int anEnd[ANIM_VARIANT_COUNT] = {-1, -1, -1};
+#else
     int anStart[ANIM_VARIANT_COUNT];
     int anEnd[ANIM_VARIANT_COUNT];
+#endif
     int nNext;
     signed char bVariant;
     struct AnimEntry *pEntries;
     int nId = *pId;
 
+#if defined(_WIN64)
+    if (nId == INT_MIN) return 0; if (nId < 0) nId = -nId;
+    if (!pChunks || !(pEntries = GetAnimEntryTableBase(pChunks, 0))) return 0; int nGroups = rr95_cans_group_count(pChunks->pCans);
+#else
     if (nId < 0) nId = -nId;
     pEntries = GetAnimEntryTableBase(pChunks, 0);
+#endif
     nNext = 0;
     bVariant = 0;
     do {
@@ -43,7 +56,11 @@ char __fastcall ResolveAnimVariantSet(AnimChunkPair *pChunks, const int *pId, An
         anEnd[bVariant] = anStart[bVariant];
         do {
             anEnd[bVariant]++;
+#if defined(_WIN64)
+            if (anEnd[bVariant] >= nGroups || pEntries[anEnd[bVariant]].nId != nId) break;
+#else
             if (pEntries[anEnd[bVariant]].nId != nId) break;
+#endif
         } while ((GetAnimFrameFlags(pChunks, anEnd[bVariant], 0) & 6) == dwFlags);
         nNext = anEnd[bVariant];
         bVariant++;
@@ -96,6 +113,9 @@ char __fastcall ResolveAnimVariantSet(AnimChunkPair *pChunks, const int *pId, An
     }
 
     pGroup = FindAnimGroupByIndex(pChunks, anStart[1]);
+#if defined(_WIN64)
+    if (!pGroup) return 0;
+#endif
     dwFlags = GetAnimFrameFlags(pChunks, anStart[1], 0);
     pFrame->nGroup = anStart[1];
     pFrame->bFirstFrame = (BYTE)pId[1];
@@ -131,6 +151,7 @@ char __fastcall ResolveAnimVariantSet(AnimChunkPair *pChunks, const int *pId, An
 // The CANS version selects the first group. Group ids are one-based; each
 // variable-length group contains a 16-byte header and 28-byte frame records.
 // FUNCTION: ROADRASH 0x0040b5a0
+#if !defined(_WIN64)
 struct AnimGroup *__fastcall FindAnimGroupByIndex(AnimChunkPair *pChunks, int nIndex)
 {
     struct AnimChunk *pCans = pChunks->pCans;
@@ -210,6 +231,7 @@ int __fastcall FindAnimEntryById(AnimChunkPair *pChunks, int nId, int nStart)
     }
     return nStart < nCount ? nStart : -1;
 }
+#endif
 
 // BuildAnimTableFromIdList @ 0x0040b6a0 -- __fastcall(ECX = chunk pair, EDX = id pairs).
 // Output and count are stack arguments. AL is the result; stops at the first missing id.
@@ -232,12 +254,16 @@ struct ShapeFrame *__fastcall ResolveAnimFrameCel(AnimChunkPair *pChunks, int nI
 {
     struct AnimCel *pRecord = GetAnimFrameRecord(pChunks, nIndex, nFrame);
 
+#if defined(_WIN64)
+    if (!pRecord) return 0;
+#endif
     *pFlags = GetAnimFrameFlags(pChunks, nIndex, nFrame);
     return SelectShapeFrameRecord(pChunks->pAnim, pRecord->nShapeFrame - 1);
 }
 
 // GetAnimFrameRecord @ 0x0040b730 -- __fastcall(ECX = chunk pair, EDX = group), frame on stack.
 // FUNCTION: ROADRASH 0x0040b730
+#if !defined(_WIN64)
 struct AnimCel *__fastcall GetAnimFrameRecord(AnimChunkPair *pChunks, int nIndex, int nFrame)
 {
     return &FindAnimGroupByIndex(pChunks, nIndex)->aCels[nFrame];
@@ -347,3 +373,4 @@ struct AnimHeadRecord *__fastcall GetAnimHeadRecord(AnimChunkPair *pChunks, int 
     if (nIndex < pChunk->nVersion) return (struct AnimHeadRecord *)pChunk->anBody + nIndex;
     return 0;
 }
+#endif

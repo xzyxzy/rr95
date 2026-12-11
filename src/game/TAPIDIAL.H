@@ -3,7 +3,11 @@
 
 #include "TAPICALL.H"
 
+#if defined(_WIN64)
+#pragma pack(push, 8)
+#else
 #pragma pack(push, 1)
+#endif
 typedef struct DialToken {
     LONG nError;                        // 0x00
     DWORD dwCapability;                 // 0x04
@@ -11,7 +15,11 @@ typedef struct DialToken {
     int nPrompt;                        // 0x0c
 } DialToken;
 #pragma pack(pop)
+#if defined(_WIN64)
+STATIC_ASSERT(sizeof(DialToken) == 0x18 && offsetof(DialToken, pszToken) == 0x08, DialTokenSize);
+#else
 STATIC_ASSERT(sizeof(DialToken) == 0x10, DialTokenSize);
+#endif
 
 extern DialToken g_aDialTokens[5];
 extern char g_szEmpty[];

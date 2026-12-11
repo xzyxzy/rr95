@@ -1,3 +1,6 @@
+#include "../compat/upstream_declarations.h"
+#include "../compat/cop_aggression_bridge.h"
+#include "../compat/rider_aggression_bridge.h"
 #include <windows.h>
 #include <stdlib.h>
 
@@ -55,7 +58,7 @@ void __fastcall UpdateOpponentBehavior(struct Racer *pRacer)
         nRange = 0xa00;
     }
     while (pAI->nBehaviorTicks >= 60) {
-        if (IS_COP(pRacer) && --pAI->nMaxSpeed < 50) {
+        if (IS_COP(pRacer) && rr95_cop_aggression_sag(pAI)) {
             pAI->nMaxSpeed = pAI->anMaxSpeedByLevel[g_abLocalPlayer[PLAYER_LEVEL]];
         }
         for (i = 0; i < ATTITUDE_BIKERS; i++) {
@@ -97,8 +100,8 @@ void __fastcall UpdateOpponentBehavior(struct Racer *pRacer)
 
     if (pAhead) {
         c = AI_STATE(pAhead)->bBikerId;
-        if (ATTITUDE_GAP(pRacer, c) >= (16 - PODIUM_BONUS) * 1000 - g_abLocalPlayer[PLAYER_LEVEL] * 1500) {
-            pAI->nAheadGrade = (ATTITUDE_GAP(pRacer, c) >= (16 - PODIUM_BONUS) * 2000 - g_abLocalPlayer[PLAYER_LEVEL] * 3000) + 2;
+        if (ATTITUDE_GAP(pRacer, c) >= rr95_rider_aggression_threshold(pRacer, (16 - PODIUM_BONUS) * 1000 - g_abLocalPlayer[PLAYER_LEVEL] * 1500)) {
+            pAI->nAheadGrade = (ATTITUDE_GAP(pRacer, c) >= rr95_rider_aggression_threshold(pRacer, (16 - PODIUM_BONUS) * 2000 - g_abLocalPlayer[PLAYER_LEVEL] * 3000)) + 2;
         } else {
             pAI->nAheadGrade = 1;
         }
@@ -108,8 +111,8 @@ void __fastcall UpdateOpponentBehavior(struct Racer *pRacer)
     nClassAhead = pAI->nAheadGrade;
     if (pBehind) {
         cBehind = AI_STATE(pBehind)->bBikerId;
-        if (ATTITUDE_GAP(pRacer, cBehind) >= (16 - PODIUM_BONUS) * 1000 - g_abLocalPlayer[PLAYER_LEVEL] * 1500) {
-            pAI->nBehindGrade = (ATTITUDE_GAP(pRacer, cBehind) >= (16 - PODIUM_BONUS) * 2000 - g_abLocalPlayer[PLAYER_LEVEL] * 3000) + 2;
+        if (ATTITUDE_GAP(pRacer, cBehind) >= rr95_rider_aggression_threshold(pRacer, (16 - PODIUM_BONUS) * 1000 - g_abLocalPlayer[PLAYER_LEVEL] * 1500)) {
+            pAI->nBehindGrade = (ATTITUDE_GAP(pRacer, cBehind) >= rr95_rider_aggression_threshold(pRacer, (16 - PODIUM_BONUS) * 2000 - g_abLocalPlayer[PLAYER_LEVEL] * 3000)) + 2;
         } else {
             pAI->nBehindGrade = 1;
         }

@@ -1,3 +1,5 @@
+#include "../compat/video_bridge.h"
+#include "../compat/upstream_declarations.h"
 #include <windows.h>
 #include "VIDEO.H"
 #include "RENDERDD.H"
@@ -22,12 +24,12 @@ DWORD __fastcall PlayVideoClip(const char *pszVideo, int nVariants, DWORD dwFlag
     char szPath[MAX_PATH];
     char *pszPath;
 
-    if (!g_dwVideoMode) {
+    if (!g_dwVideoMode && !rr95_showroom_play(pszVideo)) {
         pszPath = 0;
     } else {
         if (nVariants) sprintf(szPath, "%s%d", pszVideo, rand() % nVariants + 1);
         else strcpy(szPath, pszVideo);
-        pszPath = BuildAssetPath("Video/", szPath, ".AVI");
+        pszPath = rr95_videos_asset(BuildAssetPath, "Video/", szPath, ".AVI");
     }
     if (!(dwFlags & VIDEO_KEEP_AUDIO)) {
         if (!(dwFlags & VIDEO_FULLSCREEN)) StopMusicThread(1);
@@ -37,7 +39,7 @@ DWORD __fastcall PlayVideoClip(const char *pszVideo, int nVariants, DWORD dwFlag
         strcpy(szPath, pszPath);
         ShowCursor(0);
         g_hVideoInstance = GetModuleHandle(0);
-        if (!(dwFlags & VIDEO_FULLSCREEN) && g_dwVideoMode != VIDEO_MODE_FULLSCREEN) {
+        if (!(dwFlags & VIDEO_FULLSCREEN) && !rr95_videos_large(g_dwVideoMode)) {
             RestoreBackBuffer("Matte", g_pBackBuffer);
         } else {
             scratch.blt.dwSize = sizeof(scratch.blt);
@@ -81,19 +83,36 @@ extern DWORD g_aMixerRows[MIXER_ROW_COUNT][6];
 // FUNCTION: ROADRASH 0x00402650
 DWORD __fastcall PlayVideoSequence(const char *pszPath, DWORD dwFlags)
 {
+#if defined(_WIN64)
+    MCI_DGV_CUE_PARMS cue = {0};
+#else
     DWORD aCue[2];
+#endif
     MCI_PLAY_PARMS play;
 
     if (!InitVideoPlayback() && !OpenVideoDevice(g_hVideoWindow, pszPath) &&
         !ConfigureVideoWindow(g_hVideoWindow, dwFlags)) {
+#if defined(_WIN64)
+        cue.dwCallback = (DWORD_PTR)g_hVideoWindow & 0xffff;
+        play.dwCallback = cue.dwCallback;
+#else
         aCue[0] = (DWORD)g_hVideoWindow & 0xffff;
         play.dwCallback = aCue[0];
+#endif
         play.dwFrom = 0;
         play.dwTo = 0;
+#if defined(_WIN64)
+        mciSendCommand(g_dwAviDeviceId, MCI_CUE, MCI_DGV_CUE_OUTPUT | MCI_WAIT, (DWORD_PTR)&cue);
+#else
         mciSendCommand(g_dwAviDeviceId, MCI_CUE, MCI_DGV_CUE_OUTPUT | MCI_WAIT, (DWORD)aCue);
+#endif
         if (!(BYTE)g_aMixerRows[0][5] && !(BYTE)g_aMixerRows[1][5]) ProcessVideoFrame();
         else IsVideoPlaying();
+#if defined(_WIN64)
+        if (!mciSendCommand(g_dwAviDeviceId, MCI_PLAY, MCI_NOTIFY, (DWORD_PTR)&play)) {
+#else
         if (!mciSendCommand(g_dwAviDeviceId, MCI_PLAY, MCI_NOTIFY, (DWORD)&play)) {
+#endif
             g_nVideoPlayStarted = 1;
             return 0;
         }
@@ -125,7 +144,11 @@ DWORD InitVideoPlayback(void)
     open.dwStyle = 0;
     open.hWndParent = 0;
     open.lpstrDeviceType = "avivideo";
+#if defined(_WIN64)
+    if (!mciSendCommand(0, MCI_OPEN, MCI_OPEN_TYPE, (DWORD_PTR)&open)) {
+#else
     if (!mciSendCommand(0, MCI_OPEN, MCI_OPEN_TYPE, (DWORD)&open)) {
+#endif
         g_nVideoDriverOpen = 1;
         return 0;
     }
@@ -138,7 +161,11 @@ DWORD InitVideoPlayback(void)
 DWORD __fastcall OpenVideoDevice(HWND hWnd, const char *pszPath)
 {
     MCI_DGV_OPEN_PARMS open = {0, 0, 0, (LPSTR)pszPath, 0, WS_CHILD, hWnd};
+#if defined(_WIN64)
+    if (!mciSendCommand(0, MCI_OPEN, MCI_OPEN_ELEMENT | MCI_DGV_OPEN_WS | MCI_DGV_OPEN_PARENT, (DWORD_PTR)&open)) {
+#else
     if (!mciSendCommand(0, MCI_OPEN, MCI_OPEN_ELEMENT | MCI_DGV_OPEN_WS | MCI_DGV_OPEN_PARENT, (DWORD)&open)) {
+#endif
         g_dwAviDeviceId = open.wDeviceID;
         return 0;
     }
@@ -158,10 +185,19 @@ DWORD __fastcall ConfigureVideoWindow(HWND hWnd, DWORD dwFlags)
     window.hWnd = hWnd;
     window.nCmdShow = SW_SHOWNORMAL;
     window.lpstrText = 0;
+#if defined(_WIN64)
+    if (!mciSendCommand(g_dwAviDeviceId, MCI_WINDOW, MCI_DGV_WINDOW_HWND | MCI_DGV_WINDOW_STATE, (DWORD_PTR)&window)) {
+#else
     if (!mciSendCommand(g_dwAviDeviceId, MCI_WINDOW, MCI_DGV_WINDOW_HWND | MCI_DGV_WINDOW_STATE, (DWORD)&window)) {
+#endif
         status.dwItem = MCI_DGV_STATUS_HWND;
+#if defined(_WIN64)
+        if (!mciSendCommand(g_dwAviDeviceId, MCI_STATUS, MCI_STATUS_ITEM, (DWORD_PTR)&status) &&
+            !mciSendCommand(g_dwAviDeviceId, MCI_WHERE, MCI_DGV_WHERE_SOURCE, (DWORD_PTR)&g_VideoNaturalRect)) {
+#else
         if (!mciSendCommand(g_dwAviDeviceId, MCI_STATUS, MCI_STATUS_ITEM, (DWORD)&status) &&
             !mciSendCommand(g_dwAviDeviceId, MCI_WHERE, MCI_DGV_WHERE_SOURCE, (DWORD)&g_VideoNaturalRect)) {
+#endif
             g_nVideoDestTopOffset = (dwFlags & VIDEO_FULLSCREEN) ? 20 : 240 - g_VideoNaturalRect.rc.bottom;
             if (!(dwFlags & VIDEO_FULLSCREEN) && g_dwVideoMode != VIDEO_MODE_FULLSCREEN) {
                 destination.rc.left = 160;
@@ -174,7 +210,12 @@ DWORD __fastcall ConfigureVideoWindow(HWND hWnd, DWORD dwFlags)
                 destination.rc.right = g_VideoNaturalRect.rc.right * 2;
                 destination.rc.bottom = g_VideoNaturalRect.rc.bottom * 2;
             }
+            if (rr95_videos_destination(g_dwAviDeviceId, &destination.rc)) g_nVideoDestTopOffset = destination.rc.top;
+#if defined(_WIN64)
+            if (!mciSendCommand(g_dwAviDeviceId, MCI_PUT, MCI_DGV_PUT_DESTINATION | MCI_DGV_RECT | MCI_WAIT, (DWORD_PTR)&destination)) return 0;
+#else
             if (!mciSendCommand(g_dwAviDeviceId, MCI_PUT, MCI_DGV_PUT_DESTINATION | MCI_DGV_RECT | MCI_WAIT, (DWORD)&destination)) return 0;
+#endif
         }
     }
     return 1;
@@ -186,7 +227,11 @@ int IsVideoPlaying(void)
 {
     MCI_SET_PARMS set;
     set.dwAudio = 0;
+#if defined(_WIN64)
+    return mciSendCommand(g_dwAviDeviceId, MCI_SET, MCI_SET_AUDIO | MCI_SET_OFF, (DWORD_PTR)&set) != 0;
+#else
     return mciSendCommand(g_dwAviDeviceId, MCI_SET, MCI_SET_AUDIO | MCI_SET_OFF, (DWORD)&set) != 0;
+#endif
 }
 
 // ProcessVideoFrame @ 0x004029a0 -- __cdecl; the retail body itself is a zero-return no-op.
@@ -215,8 +260,13 @@ void ShutdownVideoSystem(void)
 DWORD StopVideoPlayback(void)
 {
     MCI_GENERIC_PARMS close;
+#if defined(_WIN64)
+    if (!mciSendCommand(g_dwAviDeviceId, MCI_CLOSE, 0, (DWORD_PTR)&close)) {
+        if (!mciSendCommand(mciGetDeviceID("avivideo"), MCI_CLOSE, 0, (DWORD_PTR)&close)) {
+#else
     if (!mciSendCommand(g_dwAviDeviceId, MCI_CLOSE, 0, (DWORD)&close)) {
         if (!mciSendCommand(mciGetDeviceID("avivideo"), MCI_CLOSE, 0, (DWORD)&close)) {
+#endif
             g_nVideoDriverOpen = 0;
             return 0;
         }
@@ -229,7 +279,11 @@ DWORD StopVideoPlayback(void)
 int PauseVideoPlayback(void)
 {
     MCI_GENERIC_PARMS stop;
+#if defined(_WIN64)
+    return mciSendCommand(g_dwAviDeviceId, MCI_STOP, MCI_WAIT, (DWORD_PTR)&stop) != 0;
+#else
     return mciSendCommand(g_dwAviDeviceId, MCI_STOP, MCI_WAIT, (DWORD)&stop) != 0;
+#endif
 }
 
 // GLOBAL: ROADRASH 0x0046341c
@@ -282,8 +336,13 @@ void __stdcall CaptureScreen(void);
 // FUNCTION: ROADRASH 0x00402b30
 char __fastcall ProcessVideoInput(MSG *pMessage, DWORD dwFlags)
 {
+#if defined(_WIN64)
+    MCI_GENERIC_PARMS resume = {(DWORD_PTR)g_hVideoWindow & 0xffff};
+    MCI_GENERIC_PARMS pause = {0};
+#else
     MCI_GENERIC_PARMS resume;
     MCI_GENERIC_PARMS pause;
+#endif
     JOYINFOEX joystick;
     (void)dwFlags;
 
@@ -295,9 +354,17 @@ char __fastcall ProcessVideoInput(MSG *pMessage, DWORD dwFlags)
     switch (pMessage->message) {
     case WM_KEYUP:
         if (pMessage->wParam == VK_SNAPSHOT) {
+#if defined(_WIN64)
+            mciSendCommand(g_dwAviDeviceId, MCI_PAUSE, MCI_WAIT, (DWORD_PTR)&pause);
+#else
             mciSendCommand(g_dwAviDeviceId, MCI_PAUSE, MCI_WAIT, (DWORD)&pause);
+#endif
             CaptureScreen();
+#if defined(_WIN64)
+            mciSendCommand(g_dwAviDeviceId, MCI_RESUME, MCI_NOTIFY, (DWORD_PTR)&resume);
+#else
             mciSendCommand(g_dwAviDeviceId, MCI_RESUME, MCI_NOTIFY, (DWORD)&resume);
+#endif
             g_bSkipVideoNotify = 1;
             return 0;
         }

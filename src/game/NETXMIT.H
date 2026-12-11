@@ -1,3 +1,6 @@
+#if defined(_WIN64)
+#include "../compat/xmit_queue_native.h"
+#endif
 #ifndef RR_NETXMIT_H
 #define RR_NETXMIT_H
 
@@ -67,9 +70,16 @@ extern DWORD g_adwSendSeqNumBase[NETWORK_CLIENT_COUNT], g_adwSendNextFragment[NE
 extern DWORD g_adwRecvSeqNumBase[NETWORK_CLIENT_COUNT], g_adwRecvWindowBase[NETWORK_CLIENT_COUNT];
 extern DWORD g_adwSendMsgActive[NETWORK_CLIENT_COUNT], g_adwSendQueueTail[NETWORK_CLIENT_COUNT];
 #ifdef __cplusplus
+#if defined(_WIN64)
+extern DWORD g_adwSendQueueRings[RR95_XMIT_QUEUE_DWORDS(NETWORK_CLIENT_COUNT * XMIT_RING_SIZE)];
+#else
 extern DWORD g_adwSendQueueRings[];
+#endif
 #else
 extern struct XmitQueueEntry g_adwSendQueueRings[NETWORK_CLIENT_COUNT * XMIT_RING_SIZE];
+#if defined(_WIN64)
+STATIC_ASSERT(sizeof(struct XmitQueueEntry) * NETWORK_CLIENT_COUNT * XMIT_RING_SIZE == sizeof(DWORD) * RR95_XMIT_QUEUE_DWORDS(NETWORK_CLIENT_COUNT * XMIT_RING_SIZE), XmitQueueRingStorage);
+#endif
 #endif
 extern BYTE g_abAckQueueTick[NETWORK_CLIENT_COUNT * XMIT_PRIORITY_COUNT];
 extern WORD g_abAckQueueSeq[NETWORK_CLIENT_COUNT * XMIT_PRIORITY_COUNT];

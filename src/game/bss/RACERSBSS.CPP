@@ -8,7 +8,11 @@ extern "C" {
 #include "../DYNFRAME.H"
 #include <signal.h>
 #include "../CAMERAFRAME.H"
+#if defined(_WIN64)
+#include "../../compat/codec_workspace.h"
+#else
 #include <windows.h>
+#endif
 
 // Cached SPEC chunk per bike type.
 // GLOBAL: ROADRASH 0x0047ea40
@@ -24,7 +28,11 @@ int g_nTunnelInsetSlopeY;
 // InitializeDecompressor @ 0x0040e4d0 passes this 0x3134-byte buffer to explode
 // and resets the following progress counter.
 // GLOBAL: ROADRASH 0x0047ea88
+#if defined(_WIN64)
+BYTE g_abHuffmanWorkspace[RR95_HUFFMAN_WORKSPACE_SIZE];
+#else
 BYTE g_abHuffmanWorkspace[0x3134];
+#endif
 // GLOBAL: ROADRASH 0x00481bbc
 DWORD g_dwDecompressReadCount;
 }

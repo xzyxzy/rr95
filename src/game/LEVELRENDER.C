@@ -1,3 +1,13 @@
+#if defined(_WIN64)
+#include "../compat/maf_runtime_native.h"
+#include "../compat/render_bucket_native.h"
+#endif
+#include "../compat/draw_distance_bridge.h"
+#include "../compat/render_coordinates.h"
+#include "../compat/distance_haze_bridge.h"
+#include "../compat/clouds_bridge.h"
+#include "../compat/native_120hz_bridge.h"
+#include "../compat/upstream_declarations.h"
 // Rail paint orders are declared here and defined with the perspective/depth
 // tables after the functions. Their native image follows those tables.
 extern char g_abRailedPaintOrderRight[8];
@@ -14,17 +24,33 @@ typedef void (__fastcall *EntityDrawFn)(BYTE *, struct TileView *);
 // The moving entity header (struct Entity in RECORDS.H, 0x1c0 bytes) with the draw fields this
 // unit reads. RECORDS.H brings more declarations than this unit can balance.
 struct EntityDraw {
+#if defined(_WIN64)
+    BYTE abUnk00[0x58];          // 0x00
+#else
     BYTE abUnk00[0x44];          // 0x00
+#endif
     int nDrawZ;                  // 0x44
     int nDrawRise;               // 0x48
     int nDrawHeight;             // 0x4c
     int nDrawLane;               // 0x50
     struct RoadTile *pDrawTile;  // 0x54
+#if defined(_WIN64)
+    BYTE abUnk70[0xb8];          // 0x58
+#else
     BYTE abUnk58[0x84];          // 0x58
+#endif
     EntityDrawFn pfnDraw;        // 0xdc
+#if defined(_WIN64)
+    BYTE abUnk130[0x108];          // 0xe0
+#else
     BYTE abUnkE0[0xe0];          // 0xe0
+#endif
 };
+#if defined(_WIN64)
+STATIC_ASSERT(sizeof(struct EntityDraw) == 0x238 && offsetof(struct EntityDraw, pDrawTile) == 0x68 && offsetof(struct EntityDraw, pfnDraw) == 0x128, EntityDrawSize);
+#else
 STATIC_ASSERT(sizeof(struct EntityDraw) == 0x1c0, EntityDrawSize);
+#endif
 typedef struct RenderSlot RenderSlot;
 
 // TILEGEOM.H's bShape values and bEventFlags bits; including that header moves SetupTileView. Nothing
@@ -98,10 +124,10 @@ void InitializeRenderSlots(void);
 // FUNCTION: ROADRASH 0x00443940
 void __fastcall WorldToScreenCoord(int nX, int nY, DWORD dwDepth, int *pPoint)
 {
-    int *pFactor = &g_anPerspectiveScale[(dwDepth & ~1UL) >> 1];
+    int factor = rr95_draw_scale((int)dwDepth);
 
-    pPoint[0] = (nX - g_nRenderCameraX) * *pFactor + VIEW_CENTER_X;
-    pPoint[1] = (g_nRenderCameraY - nY) * *pFactor + VIEW_HORIZON_Y;
+    pPoint[0] = (nX - g_nRenderCameraX) * factor + VIEW_CENTER_X;
+    pPoint[1] = (g_nRenderCameraY - nY) * factor + VIEW_HORIZON_Y;
 }
 
 // IsQuadOnScreenX @ 0x00443990 -- __fastcall(ECX = unused, EDX = quad), reversed flag on stack, RET 4.
@@ -126,9 +152,15 @@ char __fastcall IsQuadOnScreenX(struct TileView *pView, POINT *pQuad, char bReve
 // FUNCTION: ROADRASH 0x004439f0
 void RenderGameScreen(void)
 {
+    rr95_native120_draw_begin();
+#if defined(_WIN64)
+    rr95_maf_render_begin(); UpdateLevelRender();
+    FlushRenderPool(); rr95_maf_render_end();
+#else
     UpdateLevelRender();
     FlushRenderPool();
-    PresentFrameWithHUD();
+#endif
+    PresentFrameWithHUD(); rr95_native120_draw_end();
 }
 
 // UpdateLevelRender @ 0x00443a00 -- __cdecl; builds and paints the world, then updates the HUD state.
@@ -145,7 +177,7 @@ void UpdateLevelRender(void)
         if (pTile->bLaneFlags & 1) g_bNearForkBranch = 0;
         else g_bNearForkBranch = 1;
     }
-    BuildWorldRenderList(g_nRenderCameraZ, g_aRenderSlots, RENDER_SLOT_COUNT - 1, &g_nRenderCameraX, g_bNearForkBranch);
+    BuildWorldRenderList(g_nRenderCameraZ, rr95_draw_slots, rr95_draw_tiles + 1, &g_nRenderCameraX, g_bNearForkBranch);
     DrawHorizon();
     RenderAllSlots();
     UpdateRaceHUD();
@@ -155,15 +187,15 @@ void UpdateLevelRender(void)
 // FUNCTION: ROADRASH 0x00443a80
 void DrawHorizon(void)
 {
-    struct RoadTile *pTile = g_aRenderSlots[HORIZON_SLOT].apViews[0]->pTile;
+    struct RoadTile *pTile = rr95_draw_slots[rr95_draw_tiles].apViews[0]->pTile;
     int nSide = -1;
 
     if (pTile->bShape == TILE_SHAPE_RMTN_RDWD || pTile->bShape == TILE_SHAPE_TUNNEL) {
         if (pTile->anBank[0][2] <= 0) nSide = 0;
         else if (pTile->anBank[1][2] <= 0) nSide = 1;
     }
-    DrawHorizonBitmap(-(g_bHiRes ? g_nRenderSkyPan >> 15 : g_nRenderSkyPan >> 16), 0);
-    if (nSide >= 0) FillTerrainBands(&g_aRenderSlots[HORIZON_SLOT], nSide);
+    DrawHorizonBitmap(-(g_bHiRes ? g_nRenderSkyPan >> 15 : g_nRenderSkyPan >> 16), 0); rr95_clouds_after_sky(-(g_bHiRes ? g_nRenderSkyPan >> 15 : g_nRenderSkyPan >> 16));
+    if (nSide >= 0) { rr95_distance_haze_depth(g_pRenderPoolFirstEmptySlot, 0); FillTerrainBands(&rr95_draw_slots[rr95_draw_tiles], nSide); rr95_distance_haze_depth(g_pRenderPoolFirstEmptySlot, -1); }
 }
 
 // RenderAllSlots @ 0x00443af0 -- __cdecl; paints the render slots from the far end toward the camera.
@@ -171,18 +203,18 @@ void DrawHorizon(void)
 // FUNCTION: ROADRASH 0x00443af0
 void RenderAllSlots(void)
 {
-    struct RenderSlot *pSlot = &g_aRenderSlots[FAR_RENDER_SLOT];
+    struct RenderSlot *pSlot = &rr95_draw_slots[rr95_draw_tiles - 1];
     int nCount;
 
-    ResetEntityScan();
+    ResetEntityScan(); rr95_distance_haze_depth(g_pRenderPoolFirstEmptySlot, 0);
     DrawSlotRoad(pSlot);
-    for (nCount = FAR_RENDER_SLOT; nCount; --nCount) {
-        --pSlot;
+    for (nCount = rr95_draw_tiles - 1; nCount; --nCount) {
+        --pSlot; rr95_distance_haze_depth(g_pRenderPoolFirstEmptySlot, rr95_draw_tiles - nCount);
         DrawSlotRoad(pSlot);
         DrawSlotEntities(pSlot + 1);
         ResumeEntityScan();
     }
-    DrawSlotEntities(pSlot);
+    DrawSlotEntities(pSlot); rr95_distance_haze_depth(g_pRenderPoolFirstEmptySlot, -1);
 }
 
 // DrawSlotEntities @ 0x00443b40 -- __fastcall(ECX = render slot); draws the entities of a slot's one or two views.
@@ -333,7 +365,7 @@ void __fastcall BuildWorldRenderList(DWORD dwPosition, struct RenderSlot *pSlots
             pSlot->nTile = pSegment->nPosition >> 8;
             pSlot->apViews[0]->apNext[1] = pSlot[1].apViews[0];
             pSlot->apViews[0]->apNext[0] = pSlot->apViews[0]->apNext[1];
-            pSlot->apViews[0]->pBucket = &g_aRenderBuckets[pSlot->nTile % nCount];
+            pSlot->apViews[0]->pBucket = rr95_draw_bucket(pSlot->nTile, nCount, 0);
             SetupTileView(pTile, pSlot->apViews[0], &aContext[0]);
             pSlot->nClipY = aContext[0].nMaxY;
             pSegment = pSegment->pNext;
@@ -346,7 +378,7 @@ void __fastcall BuildWorldRenderList(DWORD dwPosition, struct RenderSlot *pSlots
             ++pSlot;
         }
         if (nRemaining >= 0) {
-            if (pSegment->nForkEvent == FORK_EVENT_AFTER_SPLIT) {
+            rr95_split: if (pSegment->nForkEvent == FORK_EVENT_AFTER_SPLIT) {
                 memcpy(&aContext[1], &aContext[0], sizeof(aContext[0]));
                 aContext[0].pPrevRight = 0;
                 aContext[1].pPrevLeft = 0;
@@ -367,7 +399,7 @@ void __fastcall BuildWorldRenderList(DWORD dwPosition, struct RenderSlot *pSlots
                 pSlot[-1].apViews[0]->apNext[0] = *ppForkView;
                 pSlot[-1].apViews[0]->apNext[1] = *ppForkView;
             }
-            while (nRemaining >= 0) {
+            while (nRemaining >= 0) { if (nCount > RR95_DRAW_NORMAL_TILES + 1 && pSegment->bBranchCount == 1) { pTile = pSegment->apTiles[0]; nBranch = pSegment->pPrev->bChannel; rr95_draw_step_to_merge(aContext, pSegment); goto rr95_merge; }
                 pTile = pSegment->apTiles[0];
                 pOther = pSegment->apTiles[1];
                 aContext[0].nStepX += pTile->nCurve;
@@ -381,8 +413,8 @@ void __fastcall BuildWorldRenderList(DWORD dwPosition, struct RenderSlot *pSlots
                 pSlot->apViews[0]->apNext[0] = pSlot->apViews[0]->apNext[1];
                 pSlot->apViews[1]->apNext[1] = pSlot[1].apViews[1];
                 pSlot->apViews[1]->apNext[0] = pSlot->apViews[1]->apNext[1];
-                pSlot->apViews[0]->pBucket = &g_aRenderBuckets[pSlot->nTile % nCount];
-                pSlot->apViews[1]->pBucket = &g_aRenderBuckets[pSlot->nTile % nCount + WORLD_BANK_BUCKETS];
+                pSlot->apViews[0]->pBucket = rr95_draw_bucket(pSlot->nTile, nCount, 0);
+                pSlot->apViews[1]->pBucket = rr95_draw_bucket(pSlot->nTile, nCount, 1);
                 SetupTileView(pSegment->apTiles[0], pSlot->apViews[0], &aContext[0]);
                 SetupTileView(pSegment->apTiles[1], pSlot->apViews[1], &aContext[1]);
                 // Assigned in the condition: a plain ?: or a separate nValue = drops retail's reload.
@@ -427,8 +459,8 @@ void __fastcall BuildWorldRenderList(DWORD dwPosition, struct RenderSlot *pSlots
             pSlot->apViews[0]->apNext[0] = pSlot->apViews[0]->apNext[1];
             pSlot->apViews[1]->apNext[1] = pSlot[1].apViews[1];
             pSlot->apViews[1]->apNext[0] = pSlot->apViews[1]->apNext[1];
-            pSlot->apViews[0]->pBucket = &g_aRenderBuckets[pSlot->nTile % nCount];
-            pSlot->apViews[1]->pBucket = &g_aRenderBuckets[pSlot->nTile % nCount + WORLD_BANK_BUCKETS];
+            pSlot->apViews[0]->pBucket = rr95_draw_bucket(pSlot->nTile, nCount, 0);
+            pSlot->apViews[1]->pBucket = rr95_draw_bucket(pSlot->nTile, nCount, 1);
             SetupTileView(pSegment->apTiles[0], pSlot->apViews[0], &aContext[0]);
             SetupTileView(pSegment->apTiles[1], pSlot->apViews[1], &aContext[1]);
             if (aContext[0].nMaxY > aContext[1].nMaxY) pSlot->nClipY = aContext[0].nMaxY;
@@ -444,7 +476,7 @@ void __fastcall BuildWorldRenderList(DWORD dwPosition, struct RenderSlot *pSlots
             ++pSlot;
         }
         if (nRemaining >= 0) {
-            if (pSegment->nForkEvent == FORK_EVENT_AFTER_MERGE) {
+            rr95_merge: if (pSegment->nForkEvent == FORK_EVENT_AFTER_MERGE) {
                 aContext[0].pPrevLeft = pSlot[-1].apViews[0];
                 aContext[0].pPrevRight = pSlot[-1].apViews[1];
                 pSlot[-1].apViews[0]->apNext[1] = pSlot->apViews[0];
@@ -454,9 +486,9 @@ void __fastcall BuildWorldRenderList(DWORD dwPosition, struct RenderSlot *pSlots
                 pPrevious = pSlot[-1].apViews[0];
                 pSecond = pSlot[-1].apViews[1];
                 pPrevious->nFarRightX = (pPrevious->pTile->nSeamLaneRight - pCamera[0] + aContext[0].nWorldX) *
-                    g_anPerspectiveScale[PERSPECTIVE_INDEX(aContext[0].nDepth)] + VIEW_CENTER_X;
+                    rr95_draw_scale(aContext[0].nDepth) + VIEW_CENTER_X;
                 pSecond->nFarLeftX = (pSecond->pTile->nSeamLaneLeft - pCamera[0] + aContext[0].nWorldX) *
-                    g_anPerspectiveScale[PERSPECTIVE_INDEX(aContext[0].nDepth)] + VIEW_CENTER_X;
+                    rr95_draw_scale(aContext[0].nDepth) + VIEW_CENTER_X;
             } else {
                 if (nBranch == 1) memcpy(&aContext[0], &aContext[1], sizeof(aContext[0]));
                 aContext[0].pPrevLeft = aContext[0].pPrevRight = pSlot[-1].apViews[nBranch];
@@ -470,14 +502,14 @@ void __fastcall BuildWorldRenderList(DWORD dwPosition, struct RenderSlot *pSlots
                 pPrevious->nFarRightX = pPrevious->nNearRightX;
                 pPrevious->nFarUnused = pPrevious->nNearUnused;
             }
-            while (nRemaining >= 0 && pSegment->bBranchCount == 1) {
+            while (nRemaining >= 0) { if (pSegment->bBranchCount != 1) { if (nCount <= RR95_DRAW_NORMAL_TILES + 1) break; nOther = 1 - nBranch; goto rr95_split; }
                 pSlot->pSegment = pSegment;
                 pSlot->nBranchCount = 1;
                 pSlot->nTile = pSegment->nPosition >> 8;
                 pSlot->apViews[0]->apNext[1] = pSlot[1].apViews[0];
                 pSlot->apViews[0]->apNext[0] = pSlot->apViews[0]->apNext[1];
-                pSlot->apViews[0]->pBucket = &g_aRenderBuckets[pSlot->nTile % nCount];
-                pSlot->apViews[1]->pBucket = &g_aRenderBuckets[pSlot->nTile % nCount + WORLD_BANK_BUCKETS];
+                pSlot->apViews[0]->pBucket = rr95_draw_bucket(pSlot->nTile, nCount, 0);
+                pSlot->apViews[1]->pBucket = rr95_draw_bucket(pSlot->nTile, nCount, 1);
                 SetupTileView(pTile, pSlot->apViews[0], &aContext[0]);
                 pSlot->nClipY = aContext[0].nMaxY;
                 pSegment = pSegment->pNext;
@@ -506,7 +538,7 @@ void __fastcall BuildWorldRenderList(DWORD dwPosition, struct RenderSlot *pSlots
         if (pSlot->nBranchCount == 2) {
             bMask = 1;
             bBuildings = pSlots->pSegment->apTiles[0]->bShape == TILE_SHAPE_RBLD;
-            bBehind = g_anDepthRamp[nIndex] < pSlot->pSegment->nBranchGap;
+            bBehind = rr95_draw_ramp[nIndex] < pSlot->pSegment->nBranchGap;
             bMask <<= pSlot->pSegment->nForkEvent;
             if (bMask & (1 << FORK_EVENT_BEFORE_MERGE | 1 << FORK_EVENT_MERGE_SPAN)) {
                 bAbove = pSlot->pSegment->bForkDepth >= 0;
@@ -540,20 +572,25 @@ void __fastcall SetupTileView(struct RoadTile *pTile, struct TileView *pView, st
     int nSide;
     int nXOffset;
     int nSecondY;
-    int *pTarget;
+    LONG *pTarget;
     int nSecondWidth;
     int nX;
     int *pEdge;
     int nFirstWidth;
-    int *pSource;
+    LONG *pSource;
     int nFirstY;
     int nY;
 
     pView->bVisible = 1;
     pView->pTile = pTile;
+#if defined(_WIN64)
+    if (rr95_rebind_art_bucket(pView->pBucket, &g_RenderBucketTemplate,
+                               pView->pOwner->nTile, rr95_maf_render_epoch())) {
+#else
     if (pView->pOwner->nTile != pView->pBucket->nKey && pView->pBucket->nKey >= 0) {
         memcpy(pView->pBucket, &g_RenderBucketTemplate, sizeof(struct RenderBucket));
         pView->pBucket->nKey = pView->pOwner->nTile;
+#endif
         switch (pTile->bShape) {
         case TILE_SHAPE_RBLD:
             BindRoadsideSprites(pTile, pView);
@@ -571,7 +608,7 @@ void __fastcall SetupTileView(struct RoadTile *pTile, struct TileView *pView, st
     nY = pContext->nWorldY;
     pView->nWorldY = nY;
     pView->nDepth = pContext->nDepth;
-    nScale = g_anPerspectiveScale[PERSPECTIVE_INDEX(pContext->nDepth)];
+    nScale = rr95_draw_scale(pContext->nDepth);
     pView->nScale = nScale;
     nY = (pContext->nCameraY - nY) * nScale + VIEW_HORIZON_Y;
     pView->nScreenY = nY;
@@ -606,18 +643,18 @@ void __fastcall SetupTileView(struct RoadTile *pTile, struct TileView *pView, st
             pView->aptProfile[1].y = nValue;
             pView->aptProfile[0].x = -(nXOffset / 2);
             pView->aptProfile[1].x = nValue / 2;
-            nValue = nSecondWidth * g_anPerspectiveScale[PERSPECTIVE_INDEX(pView->nDepth + 256)];
-            nXOffset = nFirstWidth * g_anPerspectiveScale[PERSPECTIVE_INDEX(pView->nDepth + 256)];
+            nValue = nSecondWidth * rr95_draw_scale(pView->nDepth + 256);
+            nXOffset = nFirstWidth * rr95_draw_scale(pView->nDepth + 256);
         } else if (pTile->bEventFlags & TILE_EVENT_BEFORE_END) {
             if (!g_nFullDetailCutoffSegment) g_nFullDetailCutoffSegment = pView->pOwner->nTile;
-            nXOffset = g_anPerspectiveScale[PERSPECTIVE_INDEX(pTile->anShoulderWidth[0] + pView->nDepth)] * nFirstWidth;
-            nValue = g_anPerspectiveScale[PERSPECTIVE_INDEX(pTile->anShoulderWidth[1] + pView->nDepth)] * nSecondWidth;
+            nXOffset = rr95_draw_scale(pTile->anShoulderWidth[0] + pView->nDepth) * nFirstWidth;
+            nValue = rr95_draw_scale(pTile->anShoulderWidth[1] + pView->nDepth) * nSecondWidth;
             pView->aptProfile[0].y = nXOffset;
             pView->aptProfile[1].y = nValue;
             pView->aptProfile[0].x = -(nXOffset / 2);
             pView->aptProfile[1].x = nValue / 2;
-            nValue = nSecondWidth * g_anPerspectiveScale[PERSPECTIVE_INDEX(pView->nDepth + 256)];
-            nXOffset = nFirstWidth * g_anPerspectiveScale[PERSPECTIVE_INDEX(pView->nDepth + 256)];
+            nValue = nSecondWidth * rr95_draw_scale(pView->nDepth + 256);
+            nXOffset = nFirstWidth * rr95_draw_scale(pView->nDepth + 256);
         } else if (pTile->bEventFlags & TILE_EVENT_START) {
             nXOffset = nFirstWidth * nScale;
             nValue = nSecondWidth * nScale;
@@ -625,8 +662,8 @@ void __fastcall SetupTileView(struct RoadTile *pTile, struct TileView *pView, st
             pView->aptProfile[1].y = nValue;
             pView->aptProfile[0].x = -(nXOffset / 2);
             pView->aptProfile[1].x = nValue / 2;
-            nXOffset = g_anPerspectiveScale[PERSPECTIVE_INDEX(pView->nDepth - pTile->anShoulderWidth[0] + 256)] * nFirstWidth;
-            nValue = g_anPerspectiveScale[PERSPECTIVE_INDEX(pView->nDepth - pTile->anShoulderWidth[1] + 256)] * nSecondWidth;
+            nXOffset = rr95_draw_scale(pView->nDepth - pTile->anShoulderWidth[0] + 256) * nFirstWidth;
+            nValue = rr95_draw_scale(pView->nDepth - pTile->anShoulderWidth[1] + 256) * nSecondWidth;
         }
         pView->aptProfile[3].y = nValue;
         pView->aptProfile[2].y = nXOffset;
@@ -721,9 +758,9 @@ void __fastcall SetupTileView(struct RoadTile *pTile, struct TileView *pView, st
             if (pContext->pPrevLeft->pTile->bEventFlags & TILE_EVENT_START) nFirstWidth = 256 - nFirstWidth;
             nXOffset = pContext->pPrevLeft->pTile->anOuterEdge[0] + pContext->pPrevLeft->nWorldX;
             nY = pContext->pPrevLeft->nWorldY + pContext->pPrevLeft->pTile->anShoulderHeight[0];
-            WorldToScreenCoord(((pTile->anOuterEdge[0] - nXOffset + pView->nWorldX) * nFirstWidth >> 8) + nXOffset,
+            rr95_world_to_screen_point(((pTile->anOuterEdge[0] - nXOffset + pView->nWorldX) * nFirstWidth >> 8) + nXOffset,
                                nY + ((pTile->anShoulderHeight[0] - nY + pView->nWorldY) * nFirstWidth >> 8),
-                               pContext->pPrevLeft->nDepth + nFirstWidth, &pContext->pPrevLeft->aptCrossCorner[0].x);
+                               pContext->pPrevLeft->nDepth + nFirstWidth, &pContext->pPrevLeft->aptCrossCorner[0]);
         }
     }
     if (pContext->pPrevRight) {
@@ -739,9 +776,9 @@ void __fastcall SetupTileView(struct RoadTile *pTile, struct TileView *pView, st
             nY = pContext->pPrevRight->nWorldY + pContext->pPrevRight->pTile->anShoulderHeight[1];
             // The separate edge load keeps retail's world-X-first interpolation order.
             nXOffset = pTile->anOuterEdge[1];
-            WorldToScreenCoord(((pView->nWorldX - nX + nXOffset) * nFirstWidth >> 8) + nX,
+            rr95_world_to_screen_point(((pView->nWorldX - nX + nXOffset) * nFirstWidth >> 8) + nX,
                                ((pTile->anShoulderHeight[1] - nY + pView->nWorldY) * nFirstWidth >> 8) + nY,
-                               pContext->pPrevRight->nDepth + nFirstWidth, &pContext->pPrevRight->aptCrossCorner[1].x);
+                               pContext->pPrevRight->nDepth + nFirstWidth, &pContext->pPrevRight->aptCrossCorner[1]);
         }
     }
     pContext->pPrevLeft = pView;
@@ -754,14 +791,14 @@ void __fastcall SetupTileView(struct RoadTile *pTile, struct TileView *pView, st
 // FUNCTION: ROADRASH 0x00444e30
 void ResetRenderBuckets(void)
 {
-    struct RenderBucket *pBucket = g_aRenderBuckets;
+    struct RenderBucket *pBucket = rr95_draw_buckets;
     int i;
 
     g_apCrossStreetRoadShapes[1] = g_apCrossStreetRoadShapes[0];
-    for (i = RENDER_BUCKET_PAIRS; i; i--) {
-        pBucket->nKey = 0;
+    rr95_draw_distance_begin(); for (i = rr95_draw_tiles + 2; i; i--) {
+        *pBucket = (struct RenderBucket){0};
         pBucket++;
-        pBucket->nKey = 0;
+        *pBucket = (struct RenderBucket){0};
         pBucket++;
     }
     InitializeRenderSlots();
@@ -777,13 +814,13 @@ void InitializeRenderSlots(void)
     int i;
     RenderSlot *pSlot;
 
-    for (i = 0; i < DEPTH_RAMP_COUNT; i++) {
-        g_anDepthRamp[i] = (g_anDepthRampBase[i] << 16) / g_anPerspectiveScale[0x100 + i * 0x80];
+    for (i = 0; i < rr95_draw_tiles; i++) {
+        rr95_draw_ramp[i] = (g_anDepthRampBase[i < DEPTH_RAMP_COUNT ? i : DEPTH_RAMP_COUNT - 1] << 16) / rr95_draw_scale((i + 2) * 256);
     }
-    g_anDepthRamp[i] = g_anDepthRamp[i - 1];
+    rr95_draw_ramp[i] = rr95_draw_ramp[i - 1];
     g_bDepthRampReady = 1;
-    g_nDepthRampLast = g_anDepthRamp[i - 1];
-    for (i = RENDER_SLOT_COUNT, pSlot = g_aRenderSlots; i; i--) {
+    g_nDepthRampLast = rr95_draw_ramp[i - 1];
+    for (i = rr95_draw_tiles + 2, pSlot = rr95_draw_slots; i; i--) {
         pSlot->apViews[0] = &pSlot->aViews[0];
         pSlot->apViews[1] = &pSlot->aViews[1];
         pSlot->aViews[1].pOwner = pSlot;

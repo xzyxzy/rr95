@@ -1,3 +1,4 @@
+#include "../compat/achievements_bridge.h"
 // Cheat action callbacks, pack-rider name selection and key-command dispatch.
 #include "RACEWIRE.H"
 
@@ -141,7 +142,7 @@ void UnlockKeyCommands(void)
 {
     g_aOfflineKeyCommands[1].pSequence = g_szRelockKeySequence;
     g_aOfflineKeyCommands[1].nOffset = 0;
-    g_bKeyCommandsUnlocked = 1;
+    g_bKeyCommandsUnlocked = 1; rr_ach_race_cheated();
 }
 
 // LockKeyCommands @ 0x00402e60 -- __cdecl; restores the early sequence terminator.

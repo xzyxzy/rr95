@@ -1,3 +1,8 @@
+#if defined(_WIN64)
+#include "../compat/mids_native.h"
+#endif
+#include "../compat/race_music_bridge.h"
+#include "../compat/cd_player_bridge.h"
 // MIDI selection, stream lifetime, MIDS parsing, AWE banks and native song tables.
 #include "MIDI.H"
 #include "MIDIPLAY.H"
@@ -43,7 +48,7 @@ int __fastcall HandleMusicPlayback(HWND hWindow, int nCourse)
 
     if (!_strnicmp((char *)g_abLocalPlayer + PLAYER_NAME, "krusty", 6) ||
         !_strnicmp((char *)g_abLocalPlayer + PLAYER_NAME, "bozo", 4)) nCourse = CLOWN_SONG;
-    if (*(BYTE *)&g_aMixerRows[0][5] | *(BYTE *)&g_aMixerRows[4][5]) {
+    if (rr95_cd_player_race_music(&nCourse)) return 0; if (*(BYTE *)&g_aMixerRows[0][5] | *(BYTE *)&g_aMixerRows[4][5]) {
         g_SoundEffectTable.bMidiLoaded = 0;
         return 0;
     }
@@ -81,9 +86,16 @@ enum { AWE_CLOSE_DEVICE = 0x66 };
 // FUNCTION: ROADRASH 0x00433cf0
 void ShutdownMidiMusic(void)
 {
+    rr95_race_music_stop();
+#if defined(_WIN64)
+    if (g_pMidiSong) {
+        if (FreeMidiState(g_pMidiSong->pState)) return;
+        g_SoundEffectTable.bMidiLoaded = 0;
+#else
     if (g_SoundEffectTable.bMidiLoaded && g_pMidiSong) {
         StopMidiStream(g_pMidiSong->pState);
         FreeMidiState(g_pMidiSong->pState);
+#endif
         free(g_pMidiSong);
         g_pMidiSong = 0;
     }
@@ -117,7 +129,11 @@ void ResumeMidiStream(void)
 DWORD __fastcall FreeMidiState(MidiState *pState)
 {
     if (pState->dwSignature != MIDI_STATE_SIGNATURE) return MIDI_BAD_SIGNATURE;
+#if defined(_WIN64)
+    if (pState->hStream && StopMidiStream(pState)) return MIDI_WINMM_FAILED;
+#else
     if (pState->hStream) StopMidiStream(pState);
+#endif
     if (pState->pHeaders) {
         GlobalUnlock(GlobalHandle(pState->pHeaders));
         GlobalFree(GlobalHandle(pState->pHeaders));
@@ -152,7 +168,11 @@ int __fastcall StartMidiStream(MidiState *pState, DWORD dwFlags)
         bOpened = 1;
         nDevice = MIDI_MAPPER;
         if (midiStreamOpen((HMIDISTRM *)&pState->hStream, &nDevice, 1,
+#if defined(_WIN64)
+                           (DWORD_PTR)MidiStreamProc, 0, CALLBACK_FUNCTION)) goto failed;
+#else
                            (DWORD)MidiStreamProc, 0, CALLBACK_FUNCTION)) goto failed;
+#endif
         pDivision = &division;
         pDivision->cbStruct = sizeof(division);
         pDivision->dwTimeDiv = pState->dwTimeDiv;
@@ -163,7 +183,11 @@ int __fastcall StartMidiStream(MidiState *pState, DWORD dwFlags)
             if (midiOutPrepareHeader((HMIDIOUT)pState->hStream, pHeader, sizeof(MIDIHDR))) goto failed;
             if (midiStreamOut(pState->hStream, pHeader, sizeof(MIDIHDR))) goto failed;
             ++pState->nQueuedHeaders;
+#if defined(_WIN64)
+            pHeader = rr95_midi_next_header(pHeader);
+#else
             pHeader = (MIDIHDR *)((BYTE *)pHeader + sizeof(MIDIHDR) + pHeader->dwBufferLength);
+#endif
         }
     }
     *(DWORD *)&pState->dwFlags &= ~MIDI_LOOPING;
@@ -191,12 +215,25 @@ DWORD __fastcall StopMidiStream(MidiState *pState)
         if (!midiOutReset((HMIDIOUT)pState->hStream)) {
             pHeader = pState->pHeaders;
             for (nHeaders = pState->nHeaders; nHeaders; --nHeaders) {
+#if defined(_WIN64)
+                if ((pHeader->dwFlags & MHDR_PREPARED) && midiOutUnprepareHeader((HMIDIOUT)pState->hStream, pHeader, sizeof(*pHeader))) return MIDI_WINMM_FAILED;
+                pHeader = rr95_midi_next_header(pHeader);
+#else
                 midiOutUnprepareHeader((HMIDIOUT)pState->hStream, pHeader, 0x40);
                 pHeader = (MIDIHDR *)((BYTE *)pHeader + pHeader->dwBufferLength + 0x40);
+#endif
             }
+#if defined(_WIN64)
+            if (midiStreamClose(pState->hStream)) return MIDI_WINMM_FAILED;
+#else
             midiStreamClose(pState->hStream);
+#endif
             pState->hStream = 0;
+#if defined(_WIN64)
+            pState->dwFlags = pState->nQueuedHeaders = 0;
+#else
             pState->dwFlags = 0;
+#endif
             return 0;
         }
         pState->dwFlags &= ~MIDI_STOPPING;
@@ -231,7 +268,11 @@ DWORD __fastcall HandleStreamPause(MidiState *pState)
 // MIDIHDR.dwUser owns the state. A successful loop resubmission preserves the
 // queued-header count; stopping, nonlooping and failed output each decrement it.
 // FUNCTION: ROADRASH 0x00434060
+#if defined(_WIN64)
+void CALLBACK MidiStreamProc(HMIDIOUT hOut, UINT nMessage, DWORD_PTR dwInstance, DWORD_PTR dwParam1, DWORD_PTR dwParam2)
+#else
 void CALLBACK MidiStreamProc(HMIDIOUT hOut, UINT nMessage, DWORD dwInstance, DWORD dwParam1, DWORD dwParam2)
+#endif
 {
     MIDIHDR *pHeader = (MIDIHDR *)dwParam1;
     MidiState *pState;
@@ -253,9 +294,17 @@ void CALLBACK MidiStreamProc(HMIDIOUT hOut, UINT nMessage, DWORD dwInstance, DWO
 // FUNCTION: ROADRASH 0x004340a0
 int __fastcall LoadAndPlayMidiSong(const char *pszPath)
 {
+#if defined(_WIN64)
+    int nResult = MIDI_SONG_LOAD_FAILED;
+#else
     int nResult;
+#endif
 
+#if defined(_WIN64)
+    if (g_pMidiSong) { ShutdownMidiMusic(); if (g_pMidiSong) return nResult; }
+#else
     if (g_pMidiSong) ShutdownMidiMusic();
+#endif
     g_pMidiSong = (struct MidiSong *)malloc(sizeof(struct MidiSong));
     if (g_pMidiSong) {
         if (!LoadMidiAsset(&g_pMidiSong->pState, pszPath, MIDI_LOAD_FILE)) {
@@ -264,6 +313,9 @@ int __fastcall LoadAndPlayMidiSong(const char *pszPath)
                 g_pMidiSong->bPlaying = 1;
                 nResult = 0;
             }
+#if defined(_WIN64)
+            else ShutdownMidiMusic();
+#endif
         } else {
             free(g_pMidiSong);
             nResult = MIDI_SONG_LOAD_FAILED;
@@ -320,7 +372,11 @@ int __fastcall LoadMidiAsset(MidiState **ppState, const void *pSource, DWORD dwF
 }
 
 
+#if defined(_WIN64)
+STATIC_ASSERT(sizeof(MIDIHDR) == 0x70 && offsetof(MIDIHDR, dwUser) == 0x10, MidiHeaderSize);
+#else
 STATIC_ASSERT(sizeof(MIDIHDR) == 0x40, MidiHeaderSize);
+#endif
 
 // ParseMidiFile @ 0x00434230 -- __fastcall(ECX = state, EDX = RIFF bytes), byte count on stack, RET 4.
 // The format chunk contains division, output block size and flags. Retail checks
@@ -329,6 +385,7 @@ STATIC_ASSERT(sizeof(MIDIHDR) == 0x40, MidiHeaderSize);
 // frees the header allocation without clearing the state's now-dangling pointer.
 // Blocks are copied with the out-of-line memmove retail calls, not inline memcpy.
 // FUNCTION: ROADRASH 0x00434230
+#if !defined(_WIN64)
 int __fastcall ParseMidiFile(MidiState *pState, const DWORD *pData, DWORD dwBytes)
 {
     int nResult = 0;
@@ -403,6 +460,7 @@ int __fastcall ParseMidiFile(MidiState *pState, const DWORD *pData, DWORD dwByte
     }
     return nResult;
 }
+#endif
 
 // DecompressMidiData @ 0x00434420 -- __fastcall(ECX = source header, EDX = output header).
 // Compact MIDS events omit the stream-id word. Retail updates dwBytesRecorded
@@ -463,6 +521,7 @@ int __fastcall DecompressMidiData(const MIDIHDR *pSource, MIDIHDR *pTarget)
 // failure clears the AWE-active flag; failed drum loading unloads bank 1 again,
 // while missing paths and failed course-bank loading leave the open device live.
 // FUNCTION: ROADRASH 0x00434500
+#if !defined(_WIN64)
 char __fastcall InitializeMusicSystem(int nCourse)
 {
     WORD wCaps;
@@ -514,6 +573,7 @@ int __fastcall LoadAweSoundBank(WORD wBank, const char *pszPath, DWORD dwPathLen
     path.pszPath = pszPath;
     return AweManager(g_dwAweDevice, AWE_LOAD_BANK, wBank, (DWORD)&path) != 0;
 }
+#endif
 
 // LIBRARY: ROADRASH 0x00455d80
 // _AweManager@16

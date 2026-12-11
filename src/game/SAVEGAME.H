@@ -23,7 +23,11 @@ void SaveGameData(void);
 char ConfirmSaveBeforeLeaving(void);
 DWORD __fastcall RestroomLoadGame(MenuControl *pControl);
 void __fastcall InitializeSaveFileDialog(DWORD dwFlags);
+#if defined(_WIN64)
+UINT_PTR CALLBACK SaveFileDialogHookProc(HWND hWnd, UINT uMessage, WPARAM wParam, LPARAM lParam);
+#else
 UINT CALLBACK SaveFileDialogHookProc(HWND hWnd, UINT uMessage, WPARAM wParam, LPARAM lParam);
+#endif
 DWORD __fastcall SaveGameToFile(MenuControl *pControl);
 DWORD __fastcall SaveCurrentGame(MenuControl *pControl);
 DWORD __fastcall RestroomGoHome(MenuControl *pControl);

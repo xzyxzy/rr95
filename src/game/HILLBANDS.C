@@ -1,3 +1,8 @@
+#if defined(_WIN64)
+#include "../compat/pglc_native.h"
+#endif
+#include "../compat/draw_distance_bridge.h"
+#include "../compat/upstream_declarations.h"
 #include "RENDERVIEW.H"
 #include "CAMERAFRAME.H"
 
@@ -51,9 +56,14 @@ void __fastcall EmitRoadsideRailPanel(struct TileView *pView, int nSide)
 
     if (!nSide) nInset = -nInset;
     pNext = pView->apNext[0];
-    pResource = GetMafEntry(dwEntry, BANK_TABLE_RAILS);
+    pResource = rr95_draw_art(pView->pTile, dwEntry, BANK_TABLE_RAILS, -1, -1);
+#if defined(_WIN64)
+    if (!rr95_pglc_is_resource(pResource)) return;
+    if (pResource->layout.bLogHeight + pResource->layout.bLastRow >= 10) return; nHeight = (1 << (pResource->layout.bLogHeight + pResource->layout.bLastRow)) * 4;
+#else
     if (!pResource) return;
     nHeight = ((1 << pResource->layout.bLogHeight) << pResource->layout.bLastRow) * 4;
+#endif
     pRail = &pView->pTile->bRailFlags;
     *pRail = (BYTE)(nHeight / 4 << 2) | *pRail & 3;
     if (pView->pTile->pSegment->nForkEvent == FORK_EVENT_BEFORE_MERGE)
@@ -370,7 +380,7 @@ struct RenderNode *__fastcall ResolveHillBandShape(struct TileView *pView, int n
     int nWidth, nHeight, nDY, nMin;
 
     if (!pRow[nSide]) {
-        if (!(pRow[nSide] = GetMafLeaf(pView->pTile->abSideSprite[nSide], BANK_TABLE_SIDE_SPRITES, nSlot)))
+        if (!(pRow[nSide] = rr95_draw_art(pView->pTile, pView->pTile->abSideSprite[nSide], BANK_TABLE_SIDE_SPRITES, -1, nSlot)))
             return g_pDefaultRenderTemplate;
     }
     nHeight = pCorners[2].x - pCorners[1].x;
@@ -411,7 +421,7 @@ struct RenderNode *__fastcall FindHillBandLodClamped(struct TileView *pView, int
     int nWidth, nHeight, nY, nMin;
 
     if (!pRow[nSide]) {
-        if (!(pRow[nSide] = GetMafLeaf(pView->pTile->abSideSprite[nSide], BANK_TABLE_SIDE_SPRITES, nSlot)))
+        if (!(pRow[nSide] = rr95_draw_art(pView->pTile, pView->pTile->abSideSprite[nSide], BANK_TABLE_SIDE_SPRITES, -1, nSlot)))
             return 0;
     }
     nWidth = pCorners[1].x - pCorners[0].x;
@@ -463,7 +473,7 @@ void __fastcall EmitHillEdgeSpriteRun(struct TileView *pView, int nSide)
     if (nSlot < 0 || nSlot >= 4) return;
     nOtherStep <<= 8;
     if (!pResource) {
-        pResource = GetMafLeaf(pView->pTile->abEdgeSprite[nSide], BANK_TABLE_EDGE_SPRITES, nSlot);
+        pResource = rr95_draw_art(pView->pTile, pView->pTile->abEdgeSprite[nSide], BANK_TABLE_EDGE_SPRITES, -1, nSlot);
         pView->pBucket->apLeafShape[nSlot][nSide] = pResource;
     }
     pNode = PrepareResourceNode(pView->pBucket->apLeafShape[nSlot][nSide], nOtherStep, nBottom - nTop);
@@ -569,7 +579,7 @@ void __fastcall EmitRoadShoulderStrip(struct TileView *pView, int nSide)
     nHeight = aCorners[3].y - aCorners[0].y;
     if (nHeight < 0) nHeight = -nHeight;
     pSlot = &pView->pBucket->apLeafShape[0][nSide];
-    if (!*pSlot) *pSlot = GetMafLeaf(pTile->abEdgeSprite[nSide], BANK_TABLE_EDGE_SPRITES, 0);
+    if (!*pSlot) *pSlot = rr95_draw_art(pTile, pTile->abEdgeSprite[nSide], BANK_TABLE_EDGE_SPRITES, -1, 0);
     pNode = PrepareResourceNode(*pSlot, nWidth, nHeight);
     if (pView->nDepth < EDGE_PROP_NEAR) {
         block.nDepth = pOther->nDepth;

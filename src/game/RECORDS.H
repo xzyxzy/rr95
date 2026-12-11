@@ -1,3 +1,6 @@
+#if defined(_WIN64)
+#include "../compat/entity_records_native.h"
+#endif
 #ifndef RR_RECORDS_H
 #define RR_RECORDS_H
 
@@ -35,9 +38,17 @@
 #define ALL_COURSES_WON ((1 << COURSE_COUNT) - 1)
 
 // What memcpy moves between an entity's position snapshots: nZ through pTile and its nPrev, nDraw and nAnchor copies.
+#if defined(_WIN64)
+#define ENTITY_POSITION_BYTES sizeof(RR95EntityPosition)
+#else
 #define ENTITY_POSITION_BYTES 20
+#endif
 // What memcpy moves from an entity's animation state to its draw copy: dwAnimCans through abAnimPad89.
+#if defined(_WIN64)
+#define ENTITY_ANIM_BYTES sizeof(AnimChannel)
+#else
 #define ENTITY_ANIM_BYTES 28
+#endif
 // What memcpy moves from a TrafficLightSet's zone to a vehicle: nStartZ through bVisible.
 #define LIGHT_ZONE_BYTES 12
 
@@ -49,6 +60,77 @@
 #define ENTITY_ARG struct Entity *
 #endif
 
+#if defined(_WIN64)
+#define ENTITY_BASE_FIELDS \
+    BYTE *pNext;             /* 0x000 */ \
+    BYTE *pPrev;             /* 0x004 */ \
+    void *pPool;             /* 0x008 */ \
+    int nWakeFrame;          /* 0x00c */ \
+    int nLastFrame;          /* 0x010 */ \
+    int nInterval;           /* 0x014 */ \
+    int nElapsed;            /* 0x018 */ \
+    int nZ;                  /* 0x01c */ \
+    int nRise;               /* 0x020 */ \
+    int nHeight;             /* 0x024 */ \
+    int nLane;               /* 0x028 */ \
+    BYTE *pTile;             /* 0x02c */ \
+    int nPrevZ;              /* 0x030 */ \
+    int nPrevRise;           /* 0x034 */ \
+    int nPrevHeight;         /* 0x038 */ \
+    int nPrevLane;           /* 0x03c */ \
+    BYTE *pPrevTile;         /* 0x040 */ \
+    int nDrawZ;              /* 0x044 */ \
+    int nDrawRise;           /* 0x048 */ \
+    int nDrawHeight;         /* 0x04c */ \
+    int nDrawLane;           /* 0x050 */ \
+    BYTE *pDrawTile;         /* 0x054 */ \
+    int nPitch;              /* 0x058, the third angle with nHeading and nLean; always 0 */ \
+    int nHeading;            /* 0x05c */ \
+    int nLean;               /* 0x060 */ \
+    int nDrawPitch;          /* 0x064, UpdateRenderList's copy of nPitch; never read */ \
+    int nDrawHeading;        /* 0x068 */ \
+    int nDrawLean;           /* 0x06c */ \
+    void *dwAnimCans;        /* 0x070 */ \
+    void *dwAnimAnim;        /* 0x074 */ \
+    AnimFrame **ppAnimSequences;   /* 0x078 */ \
+    AnimFrame *pAnimFrame;        /* 0x07c */ \
+    BYTE bAnimSeq;           /* 0x080 */ \
+    signed char bAnimFrame;  /* 0x081 */ \
+    BYTE bAnimNextSeq;       /* 0x082 */ \
+    BYTE bAnimPad83;         /* 0x083 */ \
+    DWORD dwAnimDeadline;    /* 0x084 */ \
+    BYTE bAnimLoops;         /* 0x088 */ \
+    BYTE abAnimPad89[7];     /* 0x089 */ \
+    void *pDrawCans;         /* 0x08c */ \
+    void *pDrawAnim;         /* 0x090 */ \
+    AnimFrame **ppDrawSequences;   /* 0x094 */ \
+    AnimFrame *pDrawFrame;        /* 0x098 */ \
+    BYTE bDrawSeq;           /* 0x09c */ \
+    signed char bDrawFrame;  /* 0x09d */ \
+    BYTE bDrawNextSeq;       /* 0x09e */ \
+    BYTE bDrawPad9F;         /* 0x09f */ \
+    DWORD dwDrawDeadline;    /* 0x0a0 */ \
+    BYTE bDrawLoops;         /* 0x0a4 */ \
+    BYTE abDrawPadA5[7];     /* 0x0a5 */ \
+    void *pSpriteShape;      /* 0x0a8, SPRITESTATE.H's struct SpriteState starts here */ \
+    WORD *pShapePalette;       /* 0x0ac, copied into the sprite shape's dwPlut when nonzero */ \
+    int nAnchorX;            /* 0x0b0 */ \
+    int nAnchorY;            /* 0x0b4 */ \
+    DWORD dwSpriteFlags;     /* 0x0b8 */ \
+    int nSpriteAngle;        /* 0x0bc */ \
+    BYTE bFlags;             /* 0x0c0 */ \
+    BYTE abPadC1[3];         /* 0x0c1 */ \
+    DWORD dwKind;            /* 0x0c4 */ \
+    int nDopplerScale;       /* 0x0c8 */ \
+    int nAudioVolume;        /* 0x0cc */ \
+    int nViewAngle;          /* 0x0d0 */ \
+    int nAudioPan;           /* 0x0d4 */ \
+    int bAudioBehind;        /* 0x0d8 */ \
+    void (__fastcall *pfnDraw)(BYTE *, void *);   /* 0x0dc, the entity and a TileView */ \
+    void (__fastcall *pfnUpdate)(ENTITY_ARG);     /* 0x0e0 */ \
+    void (__fastcall *pfnMove)(ENTITY_ARG);       /* 0x0e4 */ \
+    void (__fastcall *pfnLeave)(ENTITY_ARG, int); /* 0x0e8, the entity and a reason */
+#else
 #define ENTITY_BASE_FIELDS \
     BYTE *pNext;             /* 0x000 */ \
     BYTE *pPrev;             /* 0x004 */ \
@@ -118,6 +200,7 @@
     void (__fastcall *pfnUpdate)(ENTITY_ARG);     /* 0x0e0 */ \
     void (__fastcall *pfnMove)(ENTITY_ARG);       /* 0x0e4 */ \
     void (__fastcall *pfnLeave)(ENTITY_ARG, int); /* 0x0e8, the entity and a reason */
+#endif
 
 #define ENTITY_BODY_FIELDS \
     int nSpeed;             /* 0x0ec */ \
@@ -177,7 +260,11 @@
     BYTE abPad1BD[3];       /* 0x1bd */
 
 // The five words from nZ through pTile, which nPrevZ and nDrawZ repeat.
+#if defined(_WIN64)
+#define ENTITY_POSITION_BYTES sizeof(RR95EntityPosition)
+#else
 #define ENTITY_POSITION_BYTES 20
+#endif
 
 // dwKind of a bike and of its rider.
 #define ENTITY_KIND_BIKE 0x04
@@ -428,8 +515,21 @@ struct HazardActor {
     BYTE bUnusedJustSpawned; /* 0x1fd, 1 from spawn until the first update of a standing actor; never read */
     BYTE abPad1FE[2];         /* 0x1fe */
     DWORD dwVoiceFrame;       /* 0x200 */
+#if defined(_WIN64)
+    DWORD dwAnimArt;        /* 0x204 */
+#else
     DWORD dwUnused204;        /* 0x204 */
+#endif
     void *apSequences[7];     /* 0x208 */
+#if defined(_WIN64)
+    AnimFrame abWalkFrames[6];   /* 0x224 */
+    AnimFrame abStandFrames[1];   /* 0x29c */
+    AnimFrame abShakeFrames[2];   /* 0x2b0 */
+    AnimFrame abFallFrames[6];   /* 0x2d8 */
+    AnimFrame abAttackFrames[2];  /* 0x350 */
+    AnimFrame abRunFrames[6];    /* 0x378 */
+    AnimFrame abFlagFrames[6]; ULONGLONG qwArtVersion;   /* 0x3f0 */
+#else
     BYTE abWalkFrames[120];   /* 0x224 */
     BYTE abStandFrames[20];   /* 0x29c */
     BYTE abShakeFrames[40];   /* 0x2b0 */
@@ -437,6 +537,7 @@ struct HazardActor {
     BYTE abAttackFrames[40];  /* 0x350 */
     BYTE abRunFrames[120];    /* 0x378 */
     BYTE abFlagFrames[120];   /* 0x3f0 */
+#endif
 };
 
 struct TrafficLight {

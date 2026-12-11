@@ -1,3 +1,10 @@
+#if defined(_WIN64)
+#include "../compat/texture_image_native.h"
+#endif
+#include "../compat/fixed_math.h"
+#include "../compat/race_texture_rows.h"
+#include "../compat/race_detail_bridge.h"
+#include "../compat/texture_span_bounds.h"
 #include "TEXTURE.H"
 #include "TEXTAB.H"
 #include <stdlib.h>
@@ -5,21 +12,7 @@
 
 // Retail inlines these 16.16 helpers, which are written in assembly and return in EAX.
 #pragma warning(disable: 4035)
-static __inline int FixedMul(int nA, int nB)
-{
-    __asm mov eax, nA
-    __asm imul nB
-    __asm shrd eax, edx, 16
-}
 
-static __inline int FixedDiv(int nA, int nB)
-{
-    __asm mov eax, nA
-    __asm cdq
-    __asm shld edx, eax, 16
-    __asm shl eax, 16
-    __asm idiv nB
-}
 #pragma warning(default: 4035)
 
 enum TextureEdgeChoice {
@@ -55,7 +48,6 @@ void DrawTexturedQuad(void)
     int nSide, nPrevious, nStartY, nEndY, i;
     DWORD dwDestinationSize, dwSourceSize;
     struct DynamicFrame *pTexture;
-    int nShift;
 
     for (i = 1; i <= TEXTURE_QUAD_VERTICES - 1; ++i) {
         if (g_aTextureQuadVertices[nTop].nY > g_aTextureQuadVertices[i].nY) nTop = i;
@@ -110,22 +102,28 @@ void DrawTexturedQuad(void)
         dwSourceSize >>= 1;
     }
     if (nMipY > nMipX) nMipY = nMipX;
-    if (nMipY) {
+    nMipY = rr95_race_detail_vehicle_mip(g_pQuadQueueNextNode, pTexture->nWidth, pTexture->nFrameCount, nMipY); if ((unsigned)nMipY >= 31) return; if (nMipY) {
         for (i = 0; i <= TEXTURE_QUAD_VERTICES - 1; ++i) {
             g_aTextureQuadVertices[i].wU >>= nMipY;
             g_aTextureQuadVertices[i].wV >>= nMipY;
         }
-        nShift = g_abFloorLog2[pTexture->nWidth >> (nMipY)];
+#if defined(_WIN64)
+        g_pTextureLineSource = rr95_texture_level(pTexture, (unsigned)nMipY); if (!g_pTextureLineSource) return;
+#else
         g_pTextureLineSource = (&pTexture->pPixels)[nMipY * DYNAMIC_FRAME_RECORD_DWORDS];
+#endif
     } else {
-        nShift = g_abFloorLog2[pTexture->nWidth];
+#if defined(_WIN64)
+        g_pTextureLineSource = rr95_texture_level(pTexture, 0); if (!g_pTextureLineSource) return;
+#else
         g_pTextureLineSource = pTexture->pPixels;
+#endif
     }
-    if (pTexture->dwFlags & TEXTURE_ZERO_TRANSPARENT) g_pfnTextureSpan = transparent[nShift];
-    else g_pfnTextureSpan = opaque[nShift];
+    g_pfnTextureSpan = rr95_mip_span((pTexture->dwFlags & TEXTURE_ZERO_TRANSPARENT) ? transparent : opaque, pTexture->nWidth, pTexture->nHeight, nMipY);
+    if (!g_pfnTextureSpan) return;
 
-    InterpolateTextureEdge(g_aTextureLeftEdge, nLeftStart, nLeftEnd, nLeftStartY, nLeftEndY);
-    InterpolateTextureEdge(g_aTextureRightEdge, nRightStart, nRightEnd, nRightStartY, nRightEndY);
+    InterpolateTextureEdge(rr95_left_edge, nLeftStart, nLeftEnd, nLeftStartY, nLeftEndY);
+    InterpolateTextureEdge(rr95_right_edge, nRightStart, nRightEnd, nRightStartY, nRightEndY);
     nSide = nRightEndY == nLeftEndY ? TEXTURE_EDGES_TIED : (nRightEndY <= nLeftEndY) + 1;
     for (;;) {
         if (nLeftEndY == nLastY && nRightEndY == nLastY) {
@@ -141,13 +139,13 @@ void DrawTexturedQuad(void)
             nStartY = g_aTextureQuadVertices[nPrevious].nY;
             if (--nLeftEnd == -1) nLeftEnd = TEXTURE_QUAD_VERTICES - 1;
             nLeftEndY = g_aTextureQuadVertices[nLeftEnd].nY;
-            InterpolateTextureEdge(g_aTextureLeftEdge, nPrevious, nLeftEnd, nStartY, nLeftEndY);
+            InterpolateTextureEdge(rr95_left_edge, nPrevious, nLeftEnd, nStartY, nLeftEndY);
         } else if (nSide == TEXTURE_RIGHT_EDGE || nSide == TEXTURE_EDGES_TIED) {
             nPrevious = nRightEnd;
             nStartY = g_aTextureQuadVertices[nPrevious].nY;
             if (++nRightEnd > TEXTURE_QUAD_VERTICES - 1) nRightEnd = 0;
             nRightEndY = g_aTextureQuadVertices[nRightEnd].nY;
-            InterpolateTextureEdge(g_aTextureRightEdge, nPrevious, nRightEnd, nStartY, nRightEndY);
+            InterpolateTextureEdge(rr95_right_edge, nPrevious, nRightEnd, nStartY, nRightEndY);
         }
         nSide = nRightEndY == nLeftEndY ? TEXTURE_EDGES_TIED : (nRightEndY <= nLeftEndY) + 1;
     }
@@ -182,7 +180,7 @@ void __fastcall InterpolateTextureEdge(TextureRow *pRows, int nFirst, int nLast,
     nStepX = FixedMul((int)(((DWORD)(int)g_aTextureQuadVertices[nLast].nX << 16) - nX), nReciprocal);
     nStepU = FixedMul((int)(((DWORD)g_aTextureQuadVertices[nLast].wU << 16) - nU), nReciprocal);
     nStepV = FixedMul((int)(((DWORD)g_aTextureQuadVertices[nLast].wV << 16) - nV), nReciprocal);
-    if ((DWORD)nEndY > TEXTURE_ROW_COUNT - 1) nEndY = TEXTURE_ROW_COUNT - 1;
+    if ((DWORD)nEndY > RR_RACE_MAX_HEIGHT - 1) nEndY = RR_RACE_MAX_HEIGHT - 1;
 
     if (nStepX) {
         if (nStepU && nStepV) {
@@ -219,13 +217,13 @@ void __fastcall DrawTextureSpans(int nStartY, int nEndY)
     int nStepV, nU, nV, nStepU, nLeft, nSkip;
 
     for (nY = nStartY; nY <= nEndY; ++nY) {
-        nRight = g_aTextureRightEdge[nY].nX >> 16;
+        nRight = rr95_right_edge[nY].nX >> 16;
         if (nRight > 0) {
-            nLeft = g_aTextureLeftEdge[nY].nX >> 16;
+            nLeft = rr95_left_edge[nY].nX >> 16;
             if (nRight < nLeft) {
-                saved = g_aTextureLeftEdge[nY];
-                g_aTextureLeftEdge[nY] = g_aTextureRightEdge[nY];
-                g_aTextureRightEdge[nY] = saved;
+                saved = rr95_left_edge[nY];
+                rr95_left_edge[nY] = rr95_right_edge[nY];
+                rr95_right_edge[nY] = saved;
                 nCount = nLeft;
                 nLeft = nRight;
                 nRight = nCount;
@@ -243,10 +241,10 @@ void __fastcall DrawTextureSpans(int nStartY, int nEndY)
             if (nCount) {
                 if ((DWORD)nCount >= TEXTURE_RECIPROCAL_COUNT) nReciprocal = 0x10000 / nCount;
                 else nReciprocal = g_anReciprocalTable[nCount - 1];
-                nU = g_aTextureLeftEdge[nY].nU;
-                nV = g_aTextureLeftEdge[nY].nV;
-                nStepU = FixedMul((int)((DWORD)g_aTextureRightEdge[nY].nU - nU), nReciprocal);
-                nStepV = FixedMul((int)((DWORD)g_aTextureRightEdge[nY].nV - nV), nReciprocal);
+                nU = rr95_left_edge[nY].nU;
+                nV = rr95_left_edge[nY].nV;
+                nStepU = FixedMul((int)((DWORD)rr95_right_edge[nY].nU - nU), nReciprocal);
+                nStepV = FixedMul((int)((DWORD)rr95_right_edge[nY].nV - nV), nReciprocal);
                 if (nSkip) {
                     nU += nSkip * nStepU;
                     nV += nSkip * nStepV;

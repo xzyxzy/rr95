@@ -19,7 +19,11 @@ typedef struct BikerFrame {
     BYTE _pad06[0x08 - 0x06]; // 0x06
 } BikerFrame;
 #pragma pack(pop)
+#if defined(_WIN64)
+STATIC_ASSERT(sizeof(BikerFrame) == 0xc, BikerFrameSize);
+#else
 STATIC_ASSERT(sizeof(BikerFrame) == 8, BikerFrameSize);
+#endif
 
 enum BikerSpriteId {
     BIKER_SPRITE_COP = 222,

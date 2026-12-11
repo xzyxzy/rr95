@@ -20,6 +20,10 @@ struct DecodeContext {
 #ifndef STATIC_ASSERT
 #define STATIC_ASSERT(cond, name) typedef char name[(cond) ? 1 : -1]
 #endif
+#if defined(_WIN64)
+STATIC_ASSERT(sizeof(struct DecodeContext) == 0x28, DecodeContextSize);
+#else
 STATIC_ASSERT(sizeof(struct DecodeContext) == 0x20, DecodeContextSize);
+#endif
 
 #endif

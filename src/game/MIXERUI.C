@@ -1,3 +1,4 @@
+#include "../compat/display_menu_bridge.h"
 // Native mixer handlers and their settings/layout tables, 0x00401df0..0x00402370.
 #include "MIXERUI.H"
 #include "MENU.H"
@@ -19,7 +20,7 @@ void __fastcall SetControlFont(HWND hWnd);
 // FUNCTION: ROADRASH 0x00401df0
 DWORD __fastcall RestroomOpenSoundMixDialog(MenuControl *pControl)
 {
-    PushDialogCursor();
+    if (rr95_sound_mix_open(pControl)) return 0; PushDialogCursor();
     DialogBoxParam(0, MAKEINTRESOURCE(MIXER_DIALOG_RESOURCE), g_dwMainWindow, MixerDialogProc, 0);
     PopDialogCursor();
     return 0;
@@ -28,7 +29,11 @@ DWORD __fastcall RestroomOpenSoundMixDialog(MenuControl *pControl)
 // MixerDialogProc @ 0x00401e20 -- __stdcall(HWND, message, WPARAM, LPARAM), RET 16.
 // Scroll positions are signed 16-bit; command notification codes are unsigned.
 // FUNCTION: ROADRASH 0x00401e20
+#if defined(_WIN64)
+INT_PTR CALLBACK MixerDialogProc(HWND hWnd, UINT uMessage, WPARAM wParam, LPARAM lParam)
+#else
 BOOL CALLBACK MixerDialogProc(HWND hWnd, UINT uMessage, WPARAM wParam, LPARAM lParam)
+#endif
 {
     switch (uMessage) {
     case WM_INITDIALOG:

@@ -1,3 +1,4 @@
+#include "../compat/lan_adapter_bridge.h"
 #include "RACEFADE.H"
 #include <string.h>
 
@@ -11,7 +12,11 @@ extern int g_nPaletteFadeStepsLeft;
 // The ramp starts at element 1, but the countdown indexes from element 63 to 1.
 // Only RGB bytes are written; the scratch palette's flags survive each step.
 // FUNCTION: ROADRASH 0x00415d90
+#if defined(_WIN64)
+void CALLBACK AnimatePaletteFade(UINT nTimer, UINT nMessage, DWORD_PTR dwSemaphore, DWORD_PTR dw1, DWORD_PTR dw2)
+#else
 void CALLBACK AnimatePaletteFade(UINT nTimer, UINT nMessage, DWORD dwSemaphore, DWORD dw1, DWORD dw2)
+#endif
 {
     double *pRamp;
     double dScale;
@@ -38,7 +43,11 @@ void CALLBACK AnimatePaletteFade(UINT nTimer, UINT nMessage, DWORD dwSemaphore, 
 // Unlike fade-in, RGB decays in place with truncation on every step. Retail's
 // unsigned conversion uses FILD qword, whereas fade-in uses signed FILD dword.
 // FUNCTION: ROADRASH 0x00415e90
+#if defined(_WIN64)
+void CALLBACK AnimatePaletteFadeOut(UINT nTimer, UINT nMessage, DWORD_PTR dwSemaphore, DWORD_PTR dw1, DWORD_PTR dw2)
+#else
 void CALLBACK AnimatePaletteFadeOut(UINT nTimer, UINT nMessage, DWORD dwSemaphore, DWORD dw1, DWORD dw2)
+#endif
 {
     PALETTEENTRY *pEntry;
 
@@ -66,10 +75,14 @@ void __fastcall RunPaletteFade(LPTIMECALLBACK pfnCallback)
     HANDLE hSemaphore;
     MMRESULT nTimer;
 
-    hSemaphore = CreateSemaphore(0, 0, 42, g_szFadeSemaphoreName);
+    hSemaphore = rr95_lan_semaphore(0, 0, 42, g_szFadeSemaphoreName);
     if (hSemaphore) {
         g_nPaletteFadeStepsLeft = RACE_FADE_STEPS;
+#if defined(_WIN64)
+        nTimer = timeSetEvent(14, 1, pfnCallback, (DWORD_PTR)hSemaphore, TIME_PERIODIC);
+#else
         nTimer = timeSetEvent(14, 1, pfnCallback, (DWORD)hSemaphore, TIME_PERIODIC);
+#endif
         WaitForSingleObject(hSemaphore, INFINITE);
         timeKillEvent(nTimer);
         CloseHandle(hSemaphore);

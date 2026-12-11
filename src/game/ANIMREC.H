@@ -17,7 +17,11 @@ struct ShapeFrame {
 #define SHAPE_INFO_FRAME_COUNT 4
 
 // An RRAN animation shape chunk: a header the size of one frame, then the frames.
+#if defined(_WIN64)
+struct AnimShape; struct LegacyAnimShape {
+#else
 struct AnimShape {
+#endif
     DWORD dwTag;                   /* 0x000 */
     int nSize;                     /* 0x004 */
     int *pFrameInfo;               /* 0x008, frame count at [SHAPE_INFO_FRAME_COUNT] */

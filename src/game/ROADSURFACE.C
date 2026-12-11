@@ -1,3 +1,6 @@
+#include "../compat/draw_distance_bridge.h"
+#include "../compat/render_coordinates.h"
+#include "../compat/upstream_declarations.h"
 #include "RENDERVIEW.H"
 #include "RENDERNODE.H"
 
@@ -196,7 +199,7 @@ int __fastcall ClipSplitQuadToNearDepth(struct TileView *pView, POINT *pQuad, in
         nX = nStart + ((pNext->nWorldX - nStart + nXFar) * nWeight >> 8);
         nY = ((pNext->nWorldY - pView->nWorldY) * nWeight >> 8) + pView->nWorldY;
         *pGap = nUnits * g_anPerspectiveScale[NEAR_CLIP_DEPTH >> 1];
-        WorldToScreenCoord(nX, nY, NEAR_CLIP_DEPTH, &pQuad[3].x);
+        rr95_world_to_screen_point(nX, nY, NEAR_CLIP_DEPTH, &pQuad[3]);
         pQuad[2].x = pQuad[3].x + *pGap;
         pQuad[2].y = pQuad[3].y;
     }
@@ -453,13 +456,13 @@ void __fastcall EmitRoadSurfaceBands(struct TileView *pView)
     for (nBand = 0; nBand < nBands; ++nBand) {
         if (nDepth < NEAR_CLIP_DEPTH) break;
         if (nTopY >= VIEW_BOTTOM_Y) break;
-        nBottomStep = g_anPerspectiveScale[PERSPECTIVE_INDEX(nDepth)] * LANE_UNITS;
+        nBottomStep = rr95_draw_scale(nDepth) * LANE_UNITS;
         nWeight = nDepth - pView->nDepth;
         nWorldX = (pView->apNext[0]->nWorldX - pView->nWorldX) * nWeight / 256 + pTile->nSeamLaneLeft + pView->nWorldX;
         nWorldY = (pView->apNext[0]->nWorldY - pView->nWorldY) * nWeight / 256 + pView->nWorldY;
-        nBottomX = (nWorldX - g_nRenderCameraX) * g_anPerspectiveScale[PERSPECTIVE_INDEX(nDepth)] + VIEW_CENTER_X;
+        nBottomX = (nWorldX - g_nRenderCameraX) * rr95_draw_scale(nDepth) + VIEW_CENTER_X;
         nBottomRightX = nBottomX + nBottomStep;
-        nBottomY = ((g_nRenderCameraY - nWorldY) * g_anPerspectiveScale[PERSPECTIVE_INDEX(nDepth)] + VIEW_HORIZON_Y) & VIEW_GRID_MASK;
+        nBottomY = ((g_nRenderCameraY - nWorldY) * rr95_draw_scale(nDepth) + VIEW_HORIZON_Y) & VIEW_GRID_MASK;
         if (nFlip) {
             nRow = nBand ^ nFlip;
             temp.x = nBottomX;
@@ -498,8 +501,13 @@ void __fastcall EmitRoadSurfaceBands(struct TileView *pView)
                 pNode->nHeight -= nShift;
                 pFrame = (struct DynamicFrame *)GetRenderNodeSource(pNode, nSize * nRow >> nShift);
                 pNode->pSource = (DWORD *)pFrame;
+#if defined(_WIN64)
+                if (pFrame && pFrame->dwMagic == DYNAMIC_FRAME_MAGIC) { pFrame->nBottom = pFrame->nTop + nRows - 1;
+                if (pFrame->nBottom >= pFrame->nHeight) pFrame->nBottom = pFrame->nHeight - 1; }
+#else
                 pFrame->nBottom = pFrame->nTop + nRows - 1;
                 if (pFrame->nBottom >= pFrame->nHeight) pFrame->nBottom = pFrame->nHeight - 1;
+#endif
                 MapNodeToHorizontalQuad(pNode, aCorners);
             }
             aCorners[0].x = aCorners[1].x;
@@ -525,8 +533,13 @@ void __fastcall EmitRoadSurfaceBands(struct TileView *pView)
                 pNode->nHeight -= nShift;
                 pFrame = (struct DynamicFrame *)GetRenderNodeSource(pNode, nSize * nRow >> nShift);
                 pNode->pSource = (DWORD *)pFrame;
+#if defined(_WIN64)
+                if (pFrame && pFrame->dwMagic == DYNAMIC_FRAME_MAGIC) { pFrame->nBottom = pFrame->nTop + nRows - 1;
+                if (pFrame->nBottom >= pFrame->nHeight) pFrame->nBottom = pFrame->nHeight - 1; }
+#else
                 pFrame->nBottom = pFrame->nTop + nRows - 1;
                 if (pFrame->nBottom >= pFrame->nHeight) pFrame->nBottom = pFrame->nHeight - 1;
+#endif
                 MapNodeToHorizontalQuad(pNode, aCorners);
             }
         }

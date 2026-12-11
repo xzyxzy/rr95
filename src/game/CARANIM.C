@@ -35,6 +35,7 @@ extern DWORD g_adwTrafficTypeFlags[15];
 // advance only when a new chunk exists. A missing CANS reuses the preceding pair's first word.
 // Retail writes the loaded count only at the first absent ANIM, not at the cap.
 // FUNCTION: ROADRASH 0x004465f0
+#if !defined(_WIN64)
 void LoadCourseTrafficArt(void)
 {
     const char *pszPath = 0;
@@ -81,6 +82,7 @@ void LoadCourseTrafficArt(void)
         ResolveAnimFrameCel((AnimChunkPair *)g_aTrafficArtRecords[nType], 0, 0, &g_adwTrafficTypeFlags[nType]);
     } while (++bType < 15);
 }
+#endif
 
 // GetTrafficVehicleFlags @ 0x00446790 -- __fastcall(CL = signed traffic art index), flags in EAX.
 // FUNCTION: ROADRASH 0x00446790
@@ -93,6 +95,10 @@ DWORD __fastcall GetTrafficVehicleFlags(char bType)
 // Zeroes each loaded slot's pair (second word first) under a signed byte
 // counter, then releases the .CAR archive node without clearing its pointer.
 // FUNCTION: ROADRASH 0x004467a0
+#if defined(_WIN64)
+void __fastcall InitializeTrafficVehicleAnim(AnimChannel *pChannel, signed char bType) {
+    if (bType < 0 || bType >= g_nTrafficTypeCount) return; pChannel->chunks = g_aTrafficArtRecords[(unsigned)bType];
+#else
 void ClearTrafficArtSlots(void)
 {
     char i;
@@ -109,6 +115,7 @@ void ClearTrafficArtSlots(void)
 void __fastcall InitializeTrafficVehicleAnim(AnimChannel *pChannel, signed char bType)
 {
     pChannel->chunks = *(AnimChunkPair *)g_aTrafficArtRecords[bType];
+#endif
     pChannel->ppSequences = g_apTrafficAnimSlots[bType];
     SetRiderAnimSequence(pChannel, -1);
     SetRiderAnimNext(pChannel, -1);

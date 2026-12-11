@@ -1,3 +1,6 @@
+#if defined(_WIN64)
+#include "../compat/texture_image_native.h"
+#endif
 // Generic MIP sheet I/O at 0x00432f90..0x00433090; the biker setup lives in RENDERLIST.C.
 #include <windows.h>
 #include "DYNFRAME.H"
@@ -16,6 +19,9 @@ HANDLE __fastcall OpenAssetFile(const char *);
 // FUNCTION: ROADRASH 0x00432f90
 struct DynamicFrame *__fastcall LoadSpriteSheetMip(const char *pszPath, BYTE bPreferVxd, struct PooledAlloc *pRecord)
 {
+#if defined(_WIN64)
+    return rr95_load_sprite_sheet_mip(pszPath, bPreferVxd, pRecord);
+#else
     struct DynamicFrame *pSheet = 0;
     DWORD dwLength;
     DWORD dwRead;
@@ -48,6 +54,7 @@ struct DynamicFrame *__fastcall LoadSpriteSheetMip(const char *pszPath, BYTE bPr
         CloseHandle(hFile);
     }
     return pSheet;
+#endif
 }
 
 // FreeBikerSheetBuffer @ 0x00433090 -- __fastcall(ECX = 12-byte pooled record).

@@ -1,3 +1,8 @@
+#if defined(_WIN64)
+#include "../compat/screen_images_native.h"
+#endif
+#include "../compat/jpeg_windows_types.h"
+#include "../compat/restroom_pictures_bridge.h"
 // Result, screen and scene art names, then screen-surface recovery, pixel conversion, the screen-image cache,
 // JPEG loading, and back-buffer restore and capture, 0x0041d7d0..0x0041ea20.
 #include "MENUINPUT.H"
@@ -107,7 +112,11 @@ char *__fastcall GetScreenArtName(int nOldScreen, int nScreen, int nTextId)
         case 13: return "Bikes/Super/Corsair";
         case 14: return "Bikes/Super/Kamikaze";
         }
+#if defined(_WIN64)
+        return 0;
+#else
         return (char *)nTextId;
+#endif
     case MENU_SCREEN_SCHMOOZE:
         if (nOldScreen == MENU_SCREEN_KLUB) {
             g_bChatUsedMask = (BYTE)(1 << (g_abLocalPlayer[PLAYER_CHARACTER] - 1));
@@ -149,7 +158,7 @@ char *__fastcall GetSceneName(int nScreen, const MenuControl *pControl)
         if (nScreen == MENU_SCREEN_NETWORK_TRACKS) return "Postcard/Klub";
         break;
     case 6:
-        if (nScreen == MENU_SCREEN_TRACKS) return rand() % 2 ? "Postcard/RestA" : "Postcard/RestB";
+        if (nScreen == MENU_SCREEN_TRACKS) return rr95_restroom_every() ? rr95_restroom_postcard() : rand() % 2 ? "Postcard/RestA" : "Postcard/RestB";
         break;
     case 32: return "Chars/Axle-N";
     case 33: return "Chars/Bose-N";
@@ -190,7 +199,7 @@ char *__fastcall GetSceneName(int nScreen, const MenuControl *pControl)
         }
         return 0;
     case 290:
-        if (nScreen == MENU_SCREEN_NETWORK_TRACKS) return rand() % 2 ? "Postcard/RestA" : "Postcard/RestB";
+        if (nScreen == MENU_SCREEN_NETWORK_TRACKS) return rr95_restroom_every() ? rr95_restroom_postcard() : rand() % 2 ? "Postcard/RestA" : "Postcard/RestB";
         break;
     }
     return 0;
@@ -313,6 +322,7 @@ void __fastcall InitializePixelFormatTable(DDPIXELFORMAT *pFormat)
 
 #include "SCRATCH.H"
 
+#if !defined(_WIN64)
 extern ScreenScratchState g_ScreenImageCache;
 
 DWORD *__fastcall ReservePoolScratch(unsigned int nBytes);
@@ -380,9 +390,9 @@ WORD *__fastcall LoadScreenImage(const char *pszName)
             else if (!g_ScreenImageCache.records[nIndex].nRank) nFree = nIndex;
         }
         if (nHit == -1) {
-            pszPath = BuildAssetPath("Images/", pszName, ".JPG");
+            pszPath = rr95_restroom_asset(BuildAssetPath, "Images/", pszName, ".JPG");
             if (!pszPath) {
-                pszPath = BuildAssetPath("Images/", pszName, ".RRI");
+                pszPath = rr95_restroom_asset(BuildAssetPath, "Images/", pszName, ".RRI");
                 if (!pszPath) return 0;
             }
             if (!strcmp(pszName, "Postcard")) g_ScreenImageCache.nPostcardSlot = nFree;
@@ -457,6 +467,7 @@ void __fastcall LoadImageFile(const char *pszPath, const char *pszName, void *pP
         fclose(pFile);
     }
 }
+#endif
 
 
 void __fastcall RemapPalette(WORD *pDestination, const WORD *pSource, int nCount);
@@ -547,7 +558,7 @@ void CaptureGameBuffers(void)
     RGBQUAD colors[RACE_PALETTE_ENTRIES];
     PALETTEENTRY entries[RACE_PALETTE_ENTRIES];
 
-    if (!g_bInset && !g_bHiRes) {
+    if (!g_bInset) {
         nWidth = g_dwScreenWidth;
         nHeight = g_dwScreenHeight;
     } else {
@@ -646,7 +657,7 @@ void __stdcall CaptureScreen(void)
     BYTE *pPixels = (BYTE *)malloc(640 * 480 * 3);
     int nGreenShift, nBlueShift;
     DDPIXELFORMAT format;
-    DDSURFACEDESC desc;
+    DDSURFACEDESC desc = {.dwSize = sizeof desc};
     WORD wBit;
     WORD *pSource;
     BYTE *pDestination;
@@ -660,8 +671,8 @@ void __stdcall CaptureScreen(void)
         for (wBit = 1; !(format.dwRBitMask & wBit); wBit += wBit) ++nRedShift;
         for (wBit = 1; !(format.dwGBitMask & wBit); wBit += wBit) ++nGreenShift;
         for (wBit = 1; !(format.dwBBitMask & wBit); wBit += wBit) ++nBlueShift;
-
-        if (LockSurface(g_pMenuFrontSurface, &desc)) {
+        RestoreLostSurface(g_pMenuFrontSurface);
+        if (IDirectDrawSurface_Lock(g_pMenuFrontSurface, NULL, &desc, DDLOCK_WAIT | DDLOCK_READONLY, NULL) == DD_OK) {
             pSource = (WORD *)desc.lpSurface;
             pDestination = pPixels + 640 * 479 * 3;
             nRows = 480;

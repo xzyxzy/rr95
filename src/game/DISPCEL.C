@@ -1,3 +1,9 @@
+#if defined(_WIN64)
+#include "../compat/texture_image_native.h"
+#endif
+#include "../compat/distance_haze_bridge.h"
+#include "../compat/race_resolution_bridge.h"
+#include "../compat/widescreen_bridge.h"
 // DISPCEL.C -- the cel layer: the reciprocal table, render templates and viewport, node setup and the render
 // pool's emitters.
 #include <windows.h>
@@ -120,7 +126,11 @@ struct RenderNode *CreateRenderTemplate(void)
         pTemplate->dwFlags = 0x7f660120;
         pTemplate->pNext = 0;
         pTemplate->pSource = (DWORD *)(pTemplate + 1);
+#if defined(_WIN64)
+        pTemplate->pPalette = 0; pTemplate->dwPaletteCount = 0;
+#else
         pTemplate->dwPlut = 0;
+#endif
         pTemplate->nWidth = g_adwReciprocalTable[2];
         pTemplate->nHeight = g_adwReciprocalTable[2];
         pTemplate->nX = pTemplate->nY = 0;
@@ -160,7 +170,7 @@ void __fastcall SetRenderDimensions(DWORD dwX, DWORD dwY, DWORD dwWidth, DWORD d
 // FUNCTION: ROADRASH 0x0044fcb0
 void __fastcall ConfigureScaledViewport(int nWidth, int nHeight)
 {
-    SetRenderDimensions(0, 0, nWidth << g_bHiRes, nHeight << g_bHiRes);
+    SetRenderDimensions(0, 0, rr95_wide_raster_width(nWidth << g_bHiRes), rr95_race_px(nHeight << g_bHiRes));
 }
 
 struct RenderNode *__fastcall ReserveRenderPoolSlot(struct RenderNode *pTemplate);
@@ -527,7 +537,11 @@ char __fastcall AllocateRenderPool(int nCount)
     struct RenderNode *pEntry;
     int nIndex;
     g_pRenderPoolBase = 0;
+#if defined(_WIN64)
+    if (nCount <= 0 || (unsigned)nCount > UINT32_MAX / sizeof(struct RenderNode)) return 0; nBytes = (unsigned)nCount * sizeof(struct RenderNode);
+#else
     nBytes = nCount * sizeof(struct RenderNode);
+#endif
     g_pRenderPoolBase = (struct RenderNode *)PoolAlloc(nBytes);
     if (!g_pRenderPoolBase) {
         return 0;
@@ -564,18 +578,29 @@ void FlushRenderPool(void)
 
     if (pNext != g_pRenderPoolBase) {
         pNext[-1].dwFlags |= RENDER_LIST_END;
+#if !defined(_WIN64)
         pNext[-1].dwPlut = RENDER_LIST_END;
-        BuildSceneRenderList(g_pRenderPoolBase);
+#endif
+        if (rr95_distance_haze_active()) { struct RenderNode *pHaze; for (pHaze = g_pRenderPoolBase; pHaze < pNext; ++pHaze) { pHaze->queue.bPad3F = (BYTE)rr95_distance_haze_node(pHaze, pHaze->dwPixc); rr95_distance_haze_ramp(pHaze, pHaze->dwPixc, &pHaze->queue, pHaze->aCorners); } rr95_distance_haze_flushed(g_pRenderPoolBase); } BuildSceneRenderList(g_pRenderPoolBase);
         g_pRenderPoolFirstEmptySlot = g_pRenderPoolBase;
     }
 }
 
+#if defined(_WIN64)
+STATIC_ASSERT(offsetof(struct RenderNode, nHddy) + sizeof(int) - offsetof(struct RenderNode, nX) == POOL_NODE_QUAD_BYTES, NativeRenderQuadSpan);
+#else
 STATIC_ASSERT(sizeof(struct RenderDataPair) == 8 && sizeof(struct RenderDataTriple) == 12, RenderDataSize);
 STATIC_ASSERT(sizeof(struct PoolNode) == 0xa8, PoolNodeSize);
+#endif
 
 // The emitters copy a node's source pair and its dwPixc triple as units, through POOLNODE.H's grouping of them.
+#if defined(_WIN64)
+#define COPY_NODE_SOURCE(pTo, pFrom) do { (pTo)->pSource = (pFrom)->pSource; (pTo)->pPalette = (pFrom)->pPalette; (pTo)->dwPaletteCount = (pFrom)->dwPaletteCount; (pTo)->pResource = (pFrom)->pResource; } while (0)
+#define COPY_NODE_PIXC(pTo, pFrom) do { (pTo)->dwPixc = (pFrom)->dwPixc; (pTo)->dwFrameIndex = (pFrom)->dwFrameIndex; (pTo)->dwRemapIndex = (pFrom)->dwRemapIndex; } while (0)
+#else
 #define COPY_NODE_SOURCE(pTo, pFrom) (((struct PoolNode *)(pTo))->source = ((struct PoolNode *)(pFrom))->source)
 #define COPY_NODE_PIXC(pTo, pFrom) (((struct PoolNode *)(pTo))->pixc = ((struct PoolNode *)(pFrom))->pixc)
+#endif
 
 // ReserveRenderPoolSlot @ 0x00450470 -- __fastcall(ECX = optional template), reserved node in EAX.
 // The last slot is usable; flushing occurs only after the cursor has passed it, then the cursor is reloaded.
@@ -597,7 +622,11 @@ struct RenderNode *__fastcall ReserveRenderPoolSlot(struct RenderNode *pTemplate
     pNode->bFlipX = 0;
     pNode->bFlipY = 0;
     COPY_NODE_SOURCE(pNode, pSource);
+#if defined(_WIN64)
+    COPY_NODE_PIXC(pNode, pSource); pNode->nWidth = pSource->nWidth; pNode->nHeight = pSource->nHeight;
+#else
     memcpy(&pNode->dwPixc, &pSource->dwPixc, POOL_NODE_PIXC_BYTES);
+#endif
     return pNode;
 }
 
@@ -621,7 +650,11 @@ struct RenderNode *__fastcall PushRenderNode(struct RenderNode *pTemplate)
     pNode->bFlipY = 0;
     COPY_NODE_SOURCE(pNode, pSource);
     memcpy(&pNode->nX, &pSource->nX, POOL_NODE_QUAD_BYTES);
+#if defined(_WIN64)
+    COPY_NODE_PIXC(pNode, pSource); pNode->nWidth = pSource->nWidth; pNode->nHeight = pSource->nHeight;
+#else
     memcpy(&pNode->dwPixc, &pSource->dwPixc, POOL_NODE_PIXC_BYTES);
+#endif
     memcpy(pNode->aCorners, pSource->aCorners, sizeof(pNode->aCorners));
     g_pRenderPoolFirstEmptySlot = pNode + 1;
     return pNode;
@@ -829,8 +862,13 @@ struct RenderNode *__fastcall PushScaledSpriteNode(struct RenderNode *pTemplate,
 // FUNCTION: ROADRASH 0x00450ab0
 char __fastcall IsFirstPixelZero(struct RenderNode *pNode)
 {
+#if defined(_WIN64)
+    BYTE *pixels = pNode ? rr95_texture_level((const struct DynamicFrame *)pNode->pSource, 0) : 0;
+    return !pixels || !*pixels;
+#else
     if (!pNode) return 1;
     return *((struct DynamicFrame *)pNode->pSource)->pPixels == 0;
+#endif
 }
 
 // RECORDS.H's binary angle macros; including that header moves this unit.
@@ -1015,7 +1053,11 @@ struct RenderNode *__fastcall PushOrderedHorizontalQuadNode(struct RenderNode *p
 }
 
 // nHdx through dwRemapIndex: the six steps and the dwPixc triple.
+#if defined(_WIN64)
+#define POOL_NODE_STEP_BYTES (offsetof(struct RenderNode, nWidth) - offsetof(struct RenderNode, nHdx))
+#else
 #define POOL_NODE_STEP_BYTES 36
+#endif
 
 // PushRenderNodeSteps @ 0x0046d1d0 (anniversary) -- __fastcall(ECX = optional source template), node in EAX.
 // PushRenderNode without the position, the size or the quad: the node takes the template's steps and shading.

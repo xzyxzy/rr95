@@ -1,3 +1,4 @@
+#include "../compat/upstream_declarations.h"
 #include <windows.h>
 #include <stdlib.h>
 #include <string.h>

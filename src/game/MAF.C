@@ -1,3 +1,12 @@
+#if defined(_WIN64)
+#include "../compat/maf_runtime_native.h"
+#include "../compat/pglc_native.h"
+#endif
+#include "../compat/maf_family_bridge.h"
+#include "../compat/lan_adapter_bridge.h"
+#include "../compat/far_texture_colors_bridge.h"
+#include "../compat/mip_dimensions.h"
+#include "../compat/upstream_declarations.h"
 #include <windows.h>
 
 // MAF's lock helpers @ 0x0044a1a0..0x0044a1c0, formerly at OBJQUERY's tail.
@@ -66,6 +75,7 @@ void __fastcall MaskTo16Bit(struct ShapeFrame *pFrame); // 0x0040b7e0
 // FixupRelativePointers @ 0x0044a1d0 -- __fastcall(ECX = chunk base).
 // The first high-byte-tagged dword terminates the offset list.
 // FUNCTION: ROADRASH 0x0044a1d0
+#if !defined(_WIN64)
 int __fastcall FixupRelativePointers(DWORD *pChunk)
 {
     DWORD *pOffset = pChunk + 1;
@@ -157,6 +167,7 @@ void __fastcall FixupDataPointers(struct AnimShape *pChunk)
         }
     }
 }
+#endif
 
 // Scratch-buffer pointer, size and record; all zero in the retail image.
 extern DWORD *g_pMafScratchBuffer;
@@ -223,12 +234,15 @@ void InitializeMafArchive(void)
 // FUNCTION: ROADRASH 0x0044a380
 void LoadRootMafFamily(void)
 {
+#if defined(_WIN64)
+    rr95_maf_load_root(); return;
+#endif
     DWORD *pHeader = GetFamilyChunkHeader(g_dwMafFamilyChunkCount);
 
     AllocPooledBuffer(*pHeader, g_bPreferVxdAllocation, (DWORD **)&g_pMafRootFamily, &g_aMafRootFamilyBufferAlloc);
     if (g_pMafRootFamily) {
         LoadMafFamilyChunk(g_dwMafFamilyChunkCount, (DWORD **)&g_pMafRootFamily);
-        RelocateResourceChunkTree((DWORD *)g_pMafRootFamily);
+        rr95_far_texture_colors_begin(g_dwMafFamilyChunkCount, g_pMafRootFamily); RelocateResourceChunkTree((DWORD *)g_pMafRootFamily); rr95_far_texture_colors_family(g_dwMafFamilyChunkCount);
     }
 }
 
@@ -280,6 +294,9 @@ DWORD LoadFamiliesArchive(void)
 // FUNCTION: ROADRASH 0x0044a470
 void ShutdownMafArchive(void)
 {
+#if defined(_WIN64)
+    rr95_maf_shutdown_streams(); rr95_maf_release_root(); ReleaseFamiliesArchive(); return;
+#endif
     if (g_dwMafArchiveMode) {
         ReleaseRootMafFamily();
     }
@@ -292,6 +309,9 @@ void ShutdownMafArchive(void)
 // FUNCTION: ROADRASH 0x0044a490
 void ReleaseRootMafFamily(void)
 {
+#if defined(_WIN64)
+    rr95_maf_release_root(); return;
+#endif
     FreePooledBuffer(&g_aMafRootFamilyBufferAlloc);
     g_pMafRootFamily = 0;
 }
@@ -317,6 +337,9 @@ void ReleaseFamiliesArchive(void)
 // FUNCTION: ROADRASH 0x0044a4d0
 void __fastcall InitializeMafStreams(struct ResidencyChunk *pCourse)
 {
+#if defined(_WIN64)
+    rr95_maf_init_streams(pCourse); return;
+#endif
     int i;
 
     g_dwMafRequestWrite = 0;
@@ -366,6 +389,9 @@ void __fastcall AllocMafScratchBuffer(char bAllocate)
 // FUNCTION: ROADRASH 0x0044a5d0
 void ShutdownMafStreams(void)
 {
+#if defined(_WIN64)
+    rr95_maf_shutdown_streams(); return;
+#endif
     int i;
 
     g_bMafLoaderRunning = 0;
@@ -397,6 +423,9 @@ extern BYTE g_abFloorLog2[257];
 // FUNCTION: ROADRASH 0x0044a660
 void __fastcall FixupGridImagePointers(struct PglcResource *pChunk)
 {
+#if defined(_WIN64)
+    (void)pChunk;
+#else
     int nColumnOffset;
     int nWidth;
     unsigned int nColumn;
@@ -435,7 +464,7 @@ void __fastcall FixupGridImagePointers(struct PglcResource *pChunk)
             pData = (DWORD *)(*(DWORD *)(nColumnOffset + dwTable) + dwPayload);
             *(DWORD *)(nColumnOffset + dwTable) = (DWORD)pData;
             pNode->pSource = pData;
-            FixupPackedImagePointers(pData);
+            FixupPackedImagePointers(pData); rr95_far_texture_colors_image(pData);
             pNode->nWidth = g_adwReciprocalTable[nWidth];
             pNode->nHeight = g_adwReciprocalTable[nHeight];
             nHeight *= 2;
@@ -444,6 +473,7 @@ void __fastcall FixupGridImagePointers(struct PglcResource *pChunk)
         nColumnOffset += 4;
         ++nColumn;
     } while (nColumn <= pLayout->bLastColumn);
+#endif
 }
 
 // FixupMipImagePointers @ 0x0044a760 -- __fastcall(ECX = PGLC resource), a mipmap.
@@ -451,6 +481,9 @@ void __fastcall FixupGridImagePointers(struct PglcResource *pChunk)
 // FUNCTION: ROADRASH 0x0044a760
 void __fastcall FixupMipImagePointers(struct PglcResource *pChunk)
 {
+#if defined(_WIN64)
+    (void)pChunk;
+#else
     struct RenderNode *pNode;
     DWORD dwPlutOffset;
     struct PglcLayout *pLayout;
@@ -471,24 +504,23 @@ void __fastcall FixupMipImagePointers(struct PglcResource *pChunk)
         // nWidth ahead of nHeight: the other order moves this loop off retail's registers.
         unsigned int nWidth;
         unsigned int nHeight;
-        DWORD *pData;
-        DWORD *pTable;
+        DWORD *pTable = (DWORD *)pChunk + pLayout->bCellTableIndex;
+        DWORD *pData = (DWORD *)(pTable[nLevel] + dwBase);
         if (pLayout->bFlags & RESOURCE_LOG_DIMENSIONS) {
-            nHeight = 1 << pDimensions[1];
-            nWidth = 1 << pDimensions[0];
+            nHeight = rr95_mip_extent(pDimensions[1], pData, 1);
+            nWidth = rr95_mip_extent(pDimensions[0], pData, 0);
         } else {
             nHeight = pDimensions[1];
             nWidth = pDimensions[0];
         }
-        pTable = (DWORD *)pChunk + pLayout->bCellTableIndex;
-        pData = (DWORD *)(pTable[nLevel] + dwBase);
         pTable[nLevel] = (DWORD)pData;
         pNode->pSource = pData;
-        FixupPackedImagePointers(pData);
+        FixupPackedImagePointers(pData); rr95_far_texture_colors_image(pData);
         pNode->nWidth = g_adwReciprocalTable[nWidth];
         pNode->nHeight = g_adwReciprocalTable[nHeight];
         pDimensions += 2;
     }
+#endif
 }
 
 // DispatchImageFixup @ 0x0044a840 -- __fastcall(ECX = PGLC resource).
@@ -524,6 +556,9 @@ struct RenderNode *__fastcall SelectSpriteGridCell(struct PglcResource *pResourc
 // FUNCTION: ROADRASH 0x0044a870
 struct RenderNode *__fastcall PrepareResourceNode(struct PglcResource *pResource, int nWidth, int nHeight)
 {
+#if defined(_WIN64)
+    return rr95_pglc_prepare(pResource, nWidth, nHeight);
+#else
     struct PglcLayout *pLayout;
 
     if (!pResource) return 0;
@@ -534,6 +569,7 @@ struct RenderNode *__fastcall PrepareResourceNode(struct PglcResource *pResource
     case RESOURCE_MIPMAP: return SelectSpriteMipLevel(pResource, nWidth, nHeight);
     default: return 0;
     }
+#endif
 }
 
 // SelectSpriteMipLevel @ 0x0044a8c0 -- __fastcall(ECX = resource, EDX = 16.16 width), height on stack.
@@ -541,6 +577,9 @@ struct RenderNode *__fastcall PrepareResourceNode(struct PglcResource *pResource
 // FUNCTION: ROADRASH 0x0044a8c0
 struct RenderNode *__fastcall SelectSpriteMipLevel(struct PglcResource *pResource, int nWidth, int nHeight)
 {
+#if defined(_WIN64)
+    return rr95_pglc_select_mip(pResource, nWidth, nHeight);
+#else
     struct PglcLayout *pLayout;
     BYTE *pDimensions;
     BYTE bLog;
@@ -556,22 +595,22 @@ struct RenderNode *__fastcall SelectSpriteMipLevel(struct PglcResource *pResourc
         ++pDimensions;
     } else nMetric = nWidth >> 16;
     bLog = pLayout->bFlags & RESOURCE_LOG_DIMENSIONS;
-    if (bLog) nMetric = nMetric < 256 ? g_abFloorLog2[nMetric] : 8;
+    if (bLog) nMetric = nMetric <= 0 ? 0 : nMetric < 256 ? g_abFloorLog2[nMetric] : 8;
     nLevel = pLayout->bLastColumn;
     pDimensions += nLevel * 2;
     while (nLevel > 0 && pDimensions[0] > nMetric) { pDimensions -= 2; --nLevel; }
     if (*(BYTE *)&bHeight) --pDimensions;
-    pNode = (struct RenderNode *)pResource->dwNode;
+    pNode = (struct RenderNode *)pResource->dwNode; pNode->pSource = ((DWORD **)pResource)[pLayout->bCellTableIndex + nLevel];
     if (bLog) {
-        pNode->nWidth = g_adwReciprocalTable[1U << pDimensions[0]];
-        pNode->nHeight = g_adwReciprocalTable[1U << pDimensions[1]];
+        pNode->nWidth = g_adwReciprocalTable[rr95_mip_extent(pDimensions[0], pNode->pSource, 0)];
+        pNode->nHeight = g_adwReciprocalTable[rr95_mip_extent(pDimensions[1], pNode->pSource, 1)];
     } else {
         pNode->nWidth = g_adwReciprocalTable[pDimensions[0]];
         pNode->nHeight = g_adwReciprocalTable[pDimensions[1]];
     }
     pNode->dwPlut = pResource->dwPlut;
-    pNode->pSource = ((DWORD **)pResource)[pLayout->bCellTableIndex + nLevel];
     return pNode;
+#endif
 }
 
 // BindFirstSpriteCell @ 0x0044a9b0 -- __fastcall(ECX = optional resource).
@@ -579,6 +618,9 @@ struct RenderNode *__fastcall SelectSpriteMipLevel(struct PglcResource *pResourc
 // FUNCTION: ROADRASH 0x0044a9b0
 struct RenderNode *__fastcall BindFirstSpriteCell(struct PglcResource *pResource)
 {
+#if defined(_WIN64)
+    return rr95_pglc_first_cell(pResource);
+#else
     struct RenderNode *pNode;
     struct PglcLayout *pLayout;
 
@@ -590,6 +632,7 @@ struct RenderNode *__fastcall BindFirstSpriteCell(struct PglcResource *pResource
     pNode->nWidth = g_adwReciprocalTable[1U << pLayout->bLogWidth];
     pNode->nHeight = g_adwReciprocalTable[1U << pLayout->bLogHeight];
     return pNode;
+#endif
 }
 
 // SelectSpriteGridCell @ 0x0044aa10 -- __fastcall(ECX = resource, EDX = unused width), unused height on stack, RET 4.
@@ -597,6 +640,9 @@ struct RenderNode *__fastcall BindFirstSpriteCell(struct PglcResource *pResource
 // FUNCTION: ROADRASH 0x0044aa10
 struct RenderNode *__fastcall SelectSpriteGridCell(struct PglcResource *pResource, int nWidth, int nHeight)
 {
+#if defined(_WIN64)
+    (void)nWidth; (void)nHeight; return rr95_pglc_last_cell(pResource);
+#else
     struct RenderNode *pNode;
     struct PglcLayout *pLayout;
     unsigned int nColumn, nRow;
@@ -612,6 +658,7 @@ struct RenderNode *__fastcall SelectSpriteGridCell(struct PglcResource *pResourc
     pNode->nHeight = g_adwReciprocalTable[1U << (pLayout->bLogHeight + nRow)];
     pNode->dwFrameOrResource = (DWORD)pResource;
     return pNode;
+#endif
 }
 
 struct RenderNode *__fastcall ParseDataChunks(DWORD *pChunk, DWORD *pPaletteOut);
@@ -633,6 +680,9 @@ enum {
 // FUNCTION: ROADRASH 0x0044aa80
 DWORD *__fastcall RelocateResourceChunkTree(DWORD *pChunk)
 {
+#if defined(_WIN64)
+    (void)pChunk; return 0;
+#else
     DWORD dwTagOrCount;
     if (!pChunk) {
         return 0;
@@ -653,7 +703,7 @@ DWORD *__fastcall RelocateResourceChunkTree(DWORD *pChunk)
     case CHUNK_OFSS: FixupRelativePointers(pChunk); return pChunk;
     case CHUNK_OFST: return (DWORD *)((BYTE *)pChunk + pChunk[1]);
     case CHUNK_PLUT: return pChunk + PLUT_HEADER_DWORDS;
-    case CHUNK_RRAN: FixupDataPointers((struct AnimShape *)pChunk); return pChunk;
+    case CHUNK_RRAN: FixupDataPointers((struct AnimShape *)pChunk); rr95_far_texture_colors_shape(pChunk); return pChunk;
     }
     if (dwTagOrCount & 0xf000) {
         return pChunk;
@@ -666,6 +716,7 @@ DWORD *__fastcall RelocateResourceChunkTree(DWORD *pChunk)
         } while (--dwTagOrCount);
     }
     return pChunk + 1;
+#endif
 }
 
 // MAFTHREAD.C keeps the loader's seek status, event name and pending request, where LINK places them.
@@ -694,7 +745,7 @@ DWORD *__fastcall MafStreamLoad(struct MafRequest *pRequest)
     pChunk = LoadMafFamilyChunk(nFamily, (DWORD **)&g_pMafStreamBank[nBank]);
     ReleaseMafLock(&g_dwMafLoaderLock);
     if (pChunk) {
-        RelocateResourceChunkTree(g_pMafStreamBank[nBank]);
+        rr95_far_texture_colors_begin(nFamily, g_pMafStreamBank[nBank]); RelocateResourceChunkTree(g_pMafStreamBank[nBank]); rr95_far_texture_colors_family(nFamily);
         g_anMafBankFamily[nBank] = nFamily;
     }
     ReleaseMafLock(&g_adwMafBankLock[nBank]);
@@ -707,7 +758,7 @@ DWORD *__fastcall MafStreamLoad(struct MafRequest *pRequest)
 // FUNCTION: ROADRASH 0x0044ac00
 void *__fastcall GetMafEntry(DWORD dwEntry, DWORD dwTable)
 {
-    int nEntry = dwEntry;
+    if (sizeof(void *) == 8) return RR95_MAF_ENTRY_LOOKUP(dwEntry, dwTable); int nEntry = dwEntry;
     int nBank = dwEntry;
     DWORD *pLock, *pEntries;
     struct MafBank *pBank;
@@ -742,7 +793,7 @@ void *__fastcall GetMafEntry(DWORD dwEntry, DWORD dwTable)
 // FUNCTION: ROADRASH 0x0044aca0
 void *__fastcall GetRootFamilyEntry(DWORD dwIndex)
 {
-    DWORD *pEntries;
+    if (sizeof(void *) == 8) return RR95_MAF_ROOT_ENTRY(dwIndex); DWORD *pEntries;
 
     if (!g_pMafRootFamily->dwTableCount || g_pMafRootFamily->dwTableCount <= 1) return 0;
     pEntries = g_pMafRootFamily->apTables[1];
@@ -755,7 +806,7 @@ void *__fastcall GetRootFamilyEntry(DWORD dwIndex)
 // FUNCTION: ROADRASH 0x0044acd0
 void *__fastcall GetMafLeaf(DWORD dwEntry, DWORD dwTable, DWORD dwLeaf)
 {
-    int nBank = (dwEntry & MAF_ENTRY_BANK_MASK) >> MAF_ENTRY_BANK_SHIFT;
+    if (sizeof(void *) == 8) return RR95_MAF_LEAF_LOOKUP(dwEntry, dwTable, dwLeaf); int nBank = (dwEntry & MAF_ENTRY_BANK_MASK) >> MAF_ENTRY_BANK_SHIFT;
     int nEntry = dwEntry & MAF_ENTRY_INDEX_MASK;
     DWORD *pLock;
     struct MafBank *pBank;
@@ -791,7 +842,7 @@ void *__fastcall GetMafLeaf(DWORD dwEntry, DWORD dwTable, DWORD dwLeaf)
 // FUNCTION: ROADRASH 0x0044ada0
 void *__fastcall GetMafGroupLeaf(DWORD dwEntry, DWORD dwTable, DWORD dwGroup, DWORD dwLeaf)
 {
-    int nEntry = dwEntry;
+    if (sizeof(void *) == 8) return RR95_MAF_GROUP_LOOKUP(dwEntry, dwTable, dwGroup, dwLeaf); int nEntry = dwEntry;
     int nBank = dwEntry;
     DWORD *pLock;
     struct MafBank *pBank;
@@ -839,7 +890,7 @@ unsigned __stdcall MafStreamThread(void *pParam)
 {
     int nBank;
 
-    g_hMafLoaderEvent = CreateEvent(0, FALSE, FALSE, g_szMafLoaderEventName);
+    g_hMafLoaderEvent = rr95_lan_event(0, FALSE, FALSE, g_szMafLoaderEventName);
     if (!g_hMafLoaderEvent) {
         return 0;
     }
@@ -910,6 +961,9 @@ int __fastcall DispatchMafBankRequest(struct MafRequest *pRequest)
 // FUNCTION: ROADRASH 0x0044b060
 int __fastcall LoadMafBankSync(int nFamily, int nBank)
 {
+#if defined(_WIN64)
+    return rr95_maf_load_bank_sync(nFamily, nBank);
+#endif
     struct MafRequest request;
 
     if (g_anMafBankFamily[nBank] == nFamily) return 0;
@@ -918,7 +972,11 @@ int __fastcall LoadMafBankSync(int nFamily, int nBank)
     request.nKind = MAF_REQUEST_LOAD;
     request.nBank = nBank;
     MafStreamSeek(&request);
+#if defined(_WIN64)
+    if (!g_nMafSeekError) return MafStreamLoad(&request) ? 0 : 2;
+#else
     if (!g_nMafSeekError) return (int)MafStreamLoad(&request);
+#endif
     return 2;
 }
 
@@ -927,6 +985,9 @@ int __fastcall LoadMafBankSync(int nFamily, int nBank)
 // FUNCTION: ROADRASH 0x0044b0e0
 void DrainMafBankRequestRing(void)
 {
+#if defined(_WIN64)
+    rr95_maf_drain_requests(); return;
+#endif
     if (g_dwMafRequestRead != g_dwMafRequestWrite) {
         if (!DispatchMafBankRequest(&g_aMafRequestRingSlots[g_dwMafRequestRead])) {
             ++g_dwMafRequestRead;
@@ -940,6 +1001,9 @@ void DrainMafBankRequestRing(void)
 // FUNCTION: ROADRASH 0x0044b120
 void __fastcall PostMafBankRequest(int nFamily, int nBank, int nKind)
 {
+#if defined(_WIN64)
+    rr95_maf_post_request(nFamily, nBank, nKind); return;
+#endif
     int nNext, nIndex;
 
     if (g_anMafBankFamily[nBank] != nFamily) {
@@ -1035,7 +1099,7 @@ extern signed char g_abTopEdgeStartCorner[16];
 // GetMafGroupLeaf with one more nested array: the same counts at [-1], the same lock handling.
 void *__fastcall GetMafGroupLeafItem(DWORD dwEntry, DWORD dwTable, DWORD dwGroup, DWORD dwLeaf, DWORD dwItem)
 {
-    int nEntry = dwEntry;
+    if (sizeof(void *) == 8) return RR95_MAF_ITEM_LOOKUP(dwEntry, dwTable, dwGroup, dwLeaf, dwItem); int nEntry = dwEntry;
     int nBank = dwEntry;
     DWORD *pLock;
     struct MafBank *pBank;
@@ -1082,5 +1146,9 @@ void *__fastcall GetMafGroupLeafItem(DWORD dwEntry, DWORD dwTable, DWORD dwGroup
 // GetMafBankSize @ 0x00466090 (anniversary) -- __fastcall(ECX = bank); EAX = the size StoreMafStreamSizes kept for it.
 DWORD __fastcall GetMafBankSize(int nBank)
 {
+#if defined(_WIN64)
+    return (unsigned)nBank < MAF_STREAM_BANKS ? g_adwMafBankSize[nBank] : 0;
+#else
     return g_adwMafBankSize[nBank];
+#endif
 }

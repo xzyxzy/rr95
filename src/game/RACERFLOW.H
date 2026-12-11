@@ -1,3 +1,6 @@
+#if defined(_WIN64)
+#include "../compat/entity_template_native.h"
+#endif
 #ifndef RR_RACERFLOW_H
 #define RR_RACERFLOW_H
 
@@ -10,7 +13,11 @@ enum {
     RACER_OUTCOME_BUSTED = 4
 };
 
+#if defined(_WIN64)
+extern EntityTemplate g_adwCopBikeTemplate[1], g_adwCopRiderTemplate[1];
+#else
 extern DWORD g_adwCopBikeTemplate[26], g_adwCopRiderTemplate[26];
+#endif
 void __fastcall UpdateRacerMovement(struct Entity *pEntity);
 void __fastcall UpdateRacerPhysicsFrame(struct Rider *pRider);
 void __fastcall SpawnCopRacer(BYTE *pTrack, DWORD dwAnnouncement);

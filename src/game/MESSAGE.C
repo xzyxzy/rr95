@@ -1,3 +1,4 @@
+#include "../compat/lan_lobby_bridge.h"
 #include <windows.h>
 #include <stdio.h>
 #include <stdarg.h>
@@ -26,9 +27,9 @@ int __cdecl ShowMessageDialog(BYTE bCancelable, const char *pszFormat, ...)
     va_end(args);
     g_abMessageDialogBuffer[0] = bCancelable;
     PushDialogCursor();
-    nResult = DialogBoxParam(0, MAKEINTRESOURCE(MESSAGE_DIALOG_TEMPLATE), g_dwMainWindow,
-                             (DLGPROC)MessageDialogProc, (LPARAM)g_abMessageDialogBuffer);
-    KillTimer(g_hMessageDialog, MESSAGE_TIMER);
+    nResult = rr95_lan_message_box(
+        g_abMessageDialogBuffer
+    );
     g_hMessageDialog = 0;
     PopDialogCursor();
     SetFocus(hFocus);
@@ -81,5 +82,5 @@ extern HWND g_hMessageDialog;
 // FUNCTION: ROADRASH 0x004435f0
 void __fastcall EndMessageDialog(int nResult)
 {
-    if (g_hMessageDialog) EndDialog(g_hMessageDialog, nResult);
+    if (!rr95_lan_message_end(nResult) && g_hMessageDialog) EndDialog(g_hMessageDialog, nResult);
 }

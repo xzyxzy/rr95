@@ -1,3 +1,5 @@
+#include "../compat/fixed_math.h"
+#include "../compat/upstream_declarations.h"
 #include <windows.h>
 
 extern BYTE g_bRacerTableReady; // 0x0046ddd4, defined below
@@ -1111,14 +1113,6 @@ void __fastcall SendHazardSnapshot(struct HazardActor *pEntity, struct Racer *pR
 
 // Retail inlines this assembly at each extrapolation product: (value * scale) >> 8 through a 64-bit product.
 #pragma warning(disable:4035)
-__inline int MulShift8(int nValue, int nScale)
-{
-    __asm {
-        mov eax, nValue
-        imul nScale
-        shrd eax, edx, 8
-    }
-}
 
 #pragma warning(default:4035)
 
@@ -1896,16 +1890,6 @@ BYTE __fastcall TransmitNetworkStatus(int nClient)
 
 // Retail inlines this assembly at each delta: (value << 8) / divisor through a 64-bit dividend.
 #pragma warning(disable:4035)
-__inline int DivShift8(int nValue, int nDivisor)
-{
-    __asm {
-        mov eax, nValue
-        cdq
-        shld edx, eax, 8
-        shl eax, 8
-        idiv nDivisor
-    }
-}
 #pragma warning(default:4035)
 
 // ProcessNetworkInput @ 0x0043fe90 -- __fastcall(CL = signed racer index, EDX = 56-byte sample).

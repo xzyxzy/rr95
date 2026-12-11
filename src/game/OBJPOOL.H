@@ -25,8 +25,13 @@ typedef struct ObjList {
     void *pBlock;             // 0x20, pooled node storage
 } ObjList;
 
+#if defined(_WIN64)
+STATIC_ASSERT(sizeof(ObjNode) == 0x18, ObjNodeSize);
+STATIC_ASSERT(sizeof(ObjList) == 0x48, ObjListSize);
+#else
 STATIC_ASSERT(sizeof(ObjNode) == 0x0c, ObjNodeSize);
 STATIC_ASSERT(sizeof(ObjList) == 0x24, ObjListSize);
+#endif
 
 #ifdef RR_RECORDS_H
 // Without either of the next two, SendHazardSnapshot moves.

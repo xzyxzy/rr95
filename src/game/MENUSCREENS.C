@@ -1,3 +1,24 @@
+#if defined(_WIN64)
+#include "../compat/racer_data_native.h"
+#endif
+#include "../compat/menu_navigation_bridge.h"
+#include "../compat/display_menu_bridge.h"
+#include "../compat/race_pause_bridge.h"
+#include "../compat/build_info_bridge.h"
+#include "../compat/cd_player_bridge.h"
+#include "../compat/widescreen_bridge.h"
+#include "../compat/gamepad_glyphs_bridge.h"
+#include "../compat/taunt_bridge.h"
+#include "../compat/skip_intro_bridge.h"
+#include "../compat/ps1_controls_bridge.h"
+#include "../compat/opponents_bridge.h"
+#include "../compat/klub_grudge_bridge.h"
+#include "../compat/rider_aggression_bridge.h"
+#include "../compat/save_footer_bridge.h"
+#include "../compat/menu_help_shadow_bridge.h"
+#include "../compat/options_shadow_bridge.h"
+#include "../compat/achievements_bridge.h"
+#include "../compat/upstream_declarations.h"
 // Menu joystick/cursor callbacks and the 0x00468f50..0x0046b023 initialized image.
 // Joystick helpers precede the cursor callbacks in retail. The intervening
 // scroll/track data must precede the prices and general-menu tables below.
@@ -10,7 +31,7 @@
 void __fastcall CaptureJoystick(HWND hWindow, UINT nJoystick)
 {
     if (g_abJoystickPresent[nJoystick]) {
-        MMRESULT nResult = joySetCapture(hWindow, nJoystick, 50, 0);
+        MMRESULT nResult = joySetCapture(hWindow, nJoystick, 10, 0);
         if (nResult == 6 || (nResult >= 0xa5 && nResult <= 0xa7)) {
             g_abJoystickPresent[nJoystick] = 0;
         }
@@ -550,7 +571,7 @@ DWORD __fastcall AdvanceLevelOrGetModeScreen(MenuControl *pControl)
     if (g_abLocalPlayer[PLAYER_COURSES_WON] == ALL_COURSES_WON) {
         g_bUnsavedChanges = 1;
         g_abLocalPlayer[PLAYER_COURSES_WON] = 0;
-        if (g_abLocalPlayer[PLAYER_LEVEL] == LAST_LEVEL) return MENU_SCREEN_END_CREDITS;
+        if (g_abLocalPlayer[PLAYER_LEVEL] == LAST_LEVEL) return rr95_achievements_game_beaten(MENU_SCREEN_END_CREDITS);
         ++g_abLocalPlayer[PLAYER_LEVEL];
         return MENU_SCREEN_LEVEL;
     }
@@ -598,7 +619,7 @@ void __fastcall DrawDialogMessage(int nId, DWORD dwFlags)
 {
     int nWidth;
     int nLimit;
-    char *pszText = g_pLocaleStrings[nId];
+    char *pszText = rr95_display_menu_heading(nId);
     int nTextWidth = 0;
     HDC hDc;
     RECT rect;
@@ -606,7 +627,7 @@ void __fastcall DrawDialogMessage(int nId, DWORD dwFlags)
     DWORD dwFixed;
     UINT nFormat;
 
-    InvalidateWindowArea(g_hPopupMessageWindow, g_pBackBuffer, 0);
+    rr95_wide_menu_clear(); InvalidateWindowArea(g_hPopupMessageWindow, g_pBackBuffer, 0);
     if (pszText) {
         rect.left = 0;
         rect.top = 0;
@@ -655,7 +676,7 @@ void __fastcall DrawDialogMessage(int nId, DWORD dwFlags)
                         if (nLimit < nWidth) rect.right = nLimit;
                     }
                 }
-                nTextWidth = rect.right;
+                nTextWidth = rect.right; rect.right = rr95_options_shadow_width(g_dwCurrentScreen, nId, rect.right);
                 if (nId == 6 && nTextWidth < 230) rect.right = 230;
                 MoveWindow(g_hPopupMessageWindow, rect.left, rect.top, rect.right, rect.bottom, 0);
                 RecordDialogWidthForMode(g_dwCurrentScreen, rect.right);
@@ -665,7 +686,7 @@ void __fastcall DrawDialogMessage(int nId, DWORD dwFlags)
             rect.right += rect.left;
             rect.bottom += rect.top;
         }
-        InvalidateWindowArea(0, g_pOverlaySurface, &rect);
+        rr95_wide_menu_message(g_hPopupMessageWindow, &rect, dwFlags); InvalidateWindowArea(0, g_pOverlaySurface, &rect);
         g_dwActiveDialogId = nId;
         g_dwDialogFlags = dwFlags;
         if (!IDirectDrawSurface_GetDC(g_pPrimarySurface, &hDc)) {
@@ -690,7 +711,7 @@ void __fastcall DrawDialogMessage(int nId, DWORD dwFlags)
             SelectObject(hDc, hDrawFont);
             IDirectDrawSurface_ReleaseDC(g_pPrimarySurface, hDc);
         }
-        SetScreenDirty(1);
+        rr95_wide_menu_clear(); SetScreenDirty(1);
     } else {
         MoveWindow(g_hPopupMessageWindow, 0, 0, 0, 0, 0);
     }
@@ -775,7 +796,7 @@ void __fastcall RenderDialogItem(MenuControl *pControl, MenuControl *pFocused)
         PostMessage(g_dwMainWindow, WM_USER, (WPARAM)pControl, (LPARAM)pFocused);
         return;
     }
-    if (!pControl) return;
+    if (!pControl) return; rr95_ps1_controls_divider(pControl); rr95_wide_menu_control(pControl);
     if (!(pControl->dwFlags & CONTROL_BACK)) {
         InvalidateWindowArea(pControl->hWnd, g_pOverlaySurface, 0);
     } else if (pControl->dwCtrlId) {
@@ -816,10 +837,10 @@ void __fastcall RenderDialogItem(MenuControl *pControl, MenuControl *pFocused)
         color = pControl->dwCtrlId == CONTROL_WHITE_ID ? 0xffffff : 0x80e1e1;
     }
     if (!IDirectDrawSurface_GetDC(g_pPrimarySurface, &hDc)) {
-        DrawTextWithEffects(pControl->hWnd, hDc, color, g_pLocaleStrings[pControl->dwCtrlId]);
+        DrawTextWithEffects(pControl->hWnd, hDc, color, rr95_display_menu_text(pControl->dwCtrlId));
         IDirectDrawSurface_ReleaseDC(g_pPrimarySurface, hDc);
     }
-    switch (pControl->dwCtrlId) {
+    rr95_wide_menu_clear(); switch (pControl->dwCtrlId) {
     case CONTROL_CHAT_ID: SetScreenDirty(8); break;
     case CONTROL_INPUT_ID: SetScreenDirty(4); break;
     default: SetScreenDirty(2); break;
@@ -881,10 +902,10 @@ void __fastcall DrawTextWithEffects(HWND hWnd, HDC hDc, COLORREF color, char *ps
     int nShadow;
     HGDIOBJ hOldFont;
 
-    if (!pszText) return;
+    if (!pszText) return; rr95_wide_menu_control(rr95_display_menu_control(hWnd)); if (rr95_display_menu_draw_text(hWnd, hDc, color, pszText)) { rr95_wide_menu_clear(); return; }
     nShadow = 2;
     bHotkey = 0;
-    GetWindowRect(hWnd, &rect);
+    GetWindowRect(hWnd, &rect); rr95_wide_menu_effects(hWnd, &rect);
     SetBkMode(hDc, TRANSPARENT);
     if (pszText == g_szDlgMessage) {
         color = 0xffc480;
@@ -917,7 +938,7 @@ void __fastcall DrawTextWithEffects(HWND hWnd, HDC hDc, COLORREF color, char *ps
             if (strpbrk(pszText, "\x01\x02\x03\x04")) bHotkey = 1;
         }
     }
-    if (!*pszText) return;
+    if (!*pszText) { rr95_wide_menu_clear(); return; }
     if (g_nDialogCursorDepth) nFormat &= ~DT_EXPANDTABS;
     else nFormat |= DT_TABSTOP;
     nFormat &= ~DT_PATH_ELLIPSIS;
@@ -933,7 +954,7 @@ void __fastcall DrawTextWithEffects(HWND hWnd, HDC hDc, COLORREF color, char *ps
         SelectObject(hDc, hOldFont);
     }
     if (bHotkey) {
-        DrawHotkeyText(hDc, color, pszText, &rect);
+        DrawHotkeyText(hDc, color, pszText, &rect); rr95_wide_menu_clear();
         return;
     }
     if (nShadow) {
@@ -942,7 +963,7 @@ void __fastcall DrawTextWithEffects(HWND hWnd, HDC hDc, COLORREF color, char *ps
         OffsetRect(&rect, -nShadow, -nShadow);
     }
     SetTextColor(hDc, color);
-    DrawTextEx(hDc, pszText, -1, &rect, nFormat, &g_DialogTextParams);
+    DrawTextEx(hDc, pszText, -1, &rect, nFormat, &g_DialogTextParams); rr95_wide_menu_clear();
 }
 
 // DrawHotkeyText @ 0x00420280 -- __fastcall(ECX = DC, EDX = color), stack text and mutable rectangle.
@@ -1023,7 +1044,7 @@ void __fastcall DrawDialogText(HWND hWnd, char *pszText, UINT nFormat, DWORD dwF
     else if (hWnd == g_dwHudWindow ? g_bHudPanelRestoreDue : g_bTrackPanelRepaintPending) {
         InvalidateWindowArea(hWnd, g_pBackBuffer, 0);
     }
-    if (!pszText) return;
+    if (hWnd == g_dwHudWindow && rr95_display_menu_draw_help(hWnd, nFormat)) return; nFormat &= ~RR95_CD_HELP_FORMAT; if (!pszText) return;
     rect.left = 0;
     rect.top = 0;
     rect.right = 0;
@@ -1055,7 +1076,7 @@ void __fastcall DrawDialogText(HWND hWnd, char *pszText, UINT nFormat, DWORD dwF
             if (g_dwCurrentScreen == MENU_SCREEN_SCHMOOZE) SelectObject(hDc, g_hFontSchmoozeText);
             else SelectObject(hDc, dwFlags & TEXT_ALT_FONT ? g_hFontAltText : g_pFontPrimary);
             DrawTextEx(hDc, pszText, -1, &rect, nMeasureFormat, 0);
-            IDirectDrawSurface_ReleaseDC(g_pPrimarySurface, hDc);
+            IDirectDrawSurface_ReleaseDC(g_pPrimarySurface, hDc); rr95_wide_menu_clear();
         }
         if (dwFlags & TEXT_CENTER_MASK) {
             rect.bottom -= 14;
@@ -1063,13 +1084,13 @@ void __fastcall DrawDialogText(HWND hWnd, char *pszText, UINT nFormat, DWORD dwF
             nY = g_dwCurrentScreen == MENU_SCREEN_MANO ? 364 : 380;
         }
         g_nDialogExtent = rect.right + 16;
-        MoveWindow(hWnd, nX, nY, g_nDialogExtent, rect.bottom + 16, 0);
+        MoveWindow(hWnd, nX, nY, g_nDialogExtent, rr95_menu_help_shadow_height(hWnd, nY, rect.bottom + 16), 0);
         rect.left = nX;
         rect.top = nY;
         rect.right = g_nDialogExtent + nX;
         rect.bottom += nY + 16;
     }
-    if (dwFlags & TEXT_OVERLAY) InvalidateWindowArea(0, g_pOverlaySurface, &rect);
+    rr95_wide_menu_text(hWnd, &rect, nFormat, dwFlags); if (dwFlags & TEXT_OVERLAY) rr95_menu_help_shadow_draw(hWnd, &rect);
     if (!IDirectDrawSurface_GetDC(g_pPrimarySurface, &hDc)) {
         SetBkMode(hDc, TRANSPARENT);
         if (g_dwCurrentScreen == MENU_SCREEN_SCHMOOZE) SelectObject(hDc, g_hFontSchmoozeText);
@@ -1089,7 +1110,7 @@ void __fastcall DrawDialogText(HWND hWnd, char *pszText, UINT nFormat, DWORD dwF
         OffsetRect(&rect, -2, -2);
         SetTextColor(hDc, 0xf0ffde);
         DrawTextEx(hDc, pszText, -1, &rect, nFormat, 0);
-        IDirectDrawSurface_ReleaseDC(g_pPrimarySurface, hDc);
+        IDirectDrawSurface_ReleaseDC(g_pPrimarySurface, hDc); rr95_wide_menu_clear();
     }
 }
 #undef MENU_SCREEN_MANO
@@ -1130,8 +1151,8 @@ void __fastcall DrawControlHelpText(MenuControl *pControl)
         sprintf(g_szDynamicText, g_pLocaleStrings[nCourse + 21],
                 FormatFraction("%d%c%d", nLength, 10), g_pLocaleStrings[wUnit]);
     }
-    DrawDialogText(g_dwHudWindow, g_pLocaleStrings[pControl->dwHelpId],
-                   pControl->dwDrawFlags, pControl->dwFlags & ~0x900);
+    DrawDialogText(g_dwHudWindow, rr95_display_menu_text(pControl->dwHelpId),
+                   rr95_display_menu_help_format(pControl), pControl->dwFlags & ~0x900);
 }
 
 // BuildStatusLineText @ 0x004208d0 -- __fastcall(ECX = control flags); precedence is summary/bike/music/save.
@@ -1167,7 +1188,7 @@ void __fastcall BuildStatusLineText(DWORD dwFlags)
         strcpy(szSave, g_szSaveFilePath);
         pExtension = strrchr(szSave, '.');
         if (pExtension) *pExtension = 0;
-        sprintf(g_szTrackDisplayBuf, g_pLocaleStrings[15], szSave);
+        sprintf(g_szTrackDisplayBuf, g_pLocaleStrings[15], rr95_save_footer_name(g_szSaveFilePath));
     }
     DrawDialogText(g_dwTrackNameWindow, g_szTrackDisplayBuf, 0x4852, dwFlags | 0xc);
 }
@@ -1231,7 +1252,11 @@ extern struct Racer *g_pPlayerRacer;
 
 // Opponent o's three-dword attitude score chosen by spec byte b, the player's rider nPlace and the two
 // score thresholds.
+#if defined(_WIN64)
+#define SCHMOOZE_ROW(o, b) (rr95_racer_specs[(o)].aanAttitude[(b)])
+#else
 #define SCHMOOZE_ROW(o, b) ((int *)(g_abBikeSpecDataTable + (o) * RACER_SPEC_BYTES + (b) * 12))
+#endif
 #define SCHMOOZE_SCORE(o, b) ((b) < 10 ? SCHMOOZE_ROW(o, b)[1] - SCHMOOZE_ROW(o, b)[0] + SCHMOOZE_ROW(o, b)[2] : 0)
 #define SCHMOOZE_PLACE (g_pPlayerRacer ? g_pPlayerRacer->pRider->nPlace : 15)
 #define SCHMOOZE_ADJUSTMENT (SCHMOOZE_PLACE < 4 ? 4 - SCHMOOZE_PLACE : 0)
@@ -1250,14 +1275,18 @@ char __fastcall GetRacerResponse(BYTE bOpponent)
     unsigned int nLevel = g_abLocalPlayer[PLAYER_LEVEL];
     WORD *pLines = g_aSchmoozeLines + (nOpponent + nLevel * 8) * 14;
     WORD wBiker = g_abLocalPlayer[PLAYER_CHARACTER];
-    signed char nBiker = ((struct RacerSpec *)g_abBikeSpecDataTable)[wBiker].bBikerId;
+#if defined(_WIN64)
+    signed char nBiker = rr95_racer_specs[rr95_klub_grudge_enabled() ? CharacterToRacerIndex((char)wBiker) : wBiker].bBikerId;
+#else
+    signed char nBiker = ((struct RacerSpec *)g_abBikeSpecDataTable)[rr95_klub_grudge_enabled() ? CharacterToRacerIndex((char)wBiker) : wBiker].bBikerId;
+#endif
     int nScore;
     unsigned int nAttitude;
     BYTE nCandidates;
     WORD awCandidates[4];
 
-    nScore = SCHMOOZE_SCORE(nOpponent, nBiker) < SCHMOOZE_THRESHOLD(1000, nLevel * 1500) ? 1 :
-             SCHMOOZE_SCORE(nOpponent, nBiker) < SCHMOOZE_THRESHOLD(2000, nLevel * 3000) ? 2 : 3;
+    nScore = SCHMOOZE_SCORE(rr95_klub_grudge_row(nOpponent), nBiker) < rr95_rider_aggression_response(SCHMOOZE_THRESHOLD(1000, nLevel * 1500)) ? 1 :
+             SCHMOOZE_SCORE(rr95_klub_grudge_row(nOpponent), nBiker) < rr95_rider_aggression_response(SCHMOOZE_THRESHOLD(2000, nLevel * 3000)) ? 2 : 3;
     nAttitude = g_abSchmoozeAttitudeIndex[nScore];
     awCandidates[0] = pLines[nAttitude];
     awCandidates[1] = pLines[3 + nAttitude];
@@ -1288,21 +1317,34 @@ void __fastcall AddRaceResult(int nRacer, const char *pszName, int nResult, int 
     char *pszStoredName;
     MenuControl *pControl;
     int nIndex;
+#if !defined(_WIN64)
     BYTE *pEnabled;
+#endif
     int nCount;
+#if !defined(_WIN64)
     DWORD dwControlOffset;
+#endif
 
     pResult->dwTime = dwTime;
     pResult->bLocal = bLocal;
     pResult->nResult = nResult;
     pResult->nRacer = (short)nRacer;
     pszStoredName = strcpy(pResult->szName, pszName ? pszName : GetPlayerDisplayName());
+#if defined(_WIN64)
+    pControl = &g_resultsControls[nPosition];
+    pControl->dwFlags = bLocal ? RESULT_LOCAL_TEXT : RESULT_TEXT;
+#else
     dwControlOffset = nPosition * sizeof(MenuControl);
     *(DWORD *)((BYTE *)g_resultsControls + dwControlOffset + 0x24) = bLocal ? RESULT_LOCAL_TEXT : RESULT_TEXT;
+#endif
     if (dwTime != RESULT_UNFINISHED) {
         if (!nResult) {
             // STRING: ROADRASH 0x0046b0c4
+#if defined(_WIN64)
+            sprintf(szTime, "%d:%s", (int)(dwTime / 600), FormatFraction("%02d%c%d", dwTime % 600, 10));
+#else
             sprintf(szTime, "%d:%s", dwTime / 600, FormatFraction("%02d%c%d", dwTime % 600, 10));
+#endif
         } else {
             strcpy(szTime, g_pLocaleStrings[143]);
         }
@@ -1311,7 +1353,9 @@ void __fastcall AddRaceResult(int nRacer, const char *pszName, int nResult, int 
         } else {
             FormatRaceResultLine(g_aszResultRowLines[nPosition], nPosition, szTime, pszStoredName);
         }
+#if !defined(_WIN64)
         pControl = (MenuControl *)((BYTE *)g_resultsControls + dwControlOffset);
+#endif
         if (pControl->hWnd) {
             if (pszName) {
                 RenderDialogItem(pControl, 0);
@@ -1319,12 +1363,17 @@ void __fastcall AddRaceResult(int nRacer, const char *pszName, int nResult, int 
                 nIndex = 0;
                 nCount = g_nMaxRacerCount - 1;
                 if (nCount > 0) {
+#if defined(_WIN64)
+                    for (; nIndex < nCount; ++nIndex)
+                        g_resultsControls[nIndex].bEnabled = nPosition == nIndex;
+#else
                     pEnabled = &g_resultsControls[0].bEnabled;
                     do {
                         *pEnabled = nPosition == nIndex;
                         pEnabled += sizeof(MenuControl);
                         ++nIndex;
                     } while (nIndex < nCount);
+#endif
                 }
                 RefreshDialogFocus(0);
             }
@@ -1342,7 +1391,11 @@ void __fastcall FormatRaceResultEntry(char *pszDest, int nPosition, const char *
     if (!pszTime) pszTime = g_szEmptyTimeText;
     sprintf(pszDest, "%2d)  $%4d  %*s  %s", nPosition + 1,
             g_aRaceResults[nPosition].nPrize * (g_abLocalPlayer[PLAYER_LEVEL] + 1),
+#if defined(_WIN64)
+            (int)strlen(g_szEmptyTimeText), pszTime, pszName);
+#else
             strlen(g_szEmptyTimeText), pszTime, pszName);
+#endif
 }
 
 // FormatRaceResultLine @ 0x00421060 -- __fastcall(ECX = destination, EDX = position); no prize column.
@@ -1350,7 +1403,11 @@ void __fastcall FormatRaceResultEntry(char *pszDest, int nPosition, const char *
 void __fastcall FormatRaceResultLine(char *pszDest, int nPosition, const char *pszTime, const char *pszName)
 {
     if (!pszTime) pszTime = g_szEmptyTimeText;
+#if defined(_WIN64)
+    sprintf(pszDest, "%2d)  %*s  %s", nPosition + 1, (int)strlen(g_szEmptyTimeText), pszTime, pszName);
+#else
     sprintf(pszDest, "%2d)  %*s  %s", nPosition + 1, strlen(g_szEmptyTimeText), pszTime, pszName);
+#endif
 }
 
 // RecordRaceResult @ 0x004210a0 -- __fastcall(ECX = racer, EDX = name); result, ticks and local flag on stack.
@@ -1363,7 +1420,7 @@ void __fastcall RecordRaceResult(int nRacer, const char *pszName, int nResult, D
     int nLast;
     int nSlot;
     RaceResult *pRow;
-    if (!g_bHasJoinedNetwork) {
+    rr95_opponents_result(pszName, nResult, dwTime); if (!g_bHasJoinedNetwork) {
         bLocalResult = (g_bIsNetworkHost && !bLocal) ? 0 : 1;
         dwTenths = dwTime / 10;
         if (!nResult) {
@@ -1436,9 +1493,9 @@ DWORD __fastcall PrepareResultsScreen(MenuControl *pControl)
     else nFocus = g_abLocalPlayer[PLAYER_FINISH_PLACE];
     if (nRows > nFocus) {
         if (nRows == 4 && g_abLocalPlayer[PLAYER_FINISH_PLACE] > 3)
-            g_pLocaleStrings[RESULT_OWN_ROW_TEXT] = g_aszResultRowLines[g_abLocalPlayer[PLAYER_FINISH_PLACE]];
+            g_pLocaleStrings[RESULT_OWN_ROW_TEXT] = (g_abLocalPlayer[PLAYER_FINISH_PLACE] < RESULT_ROWS ? g_aszResultRowLines[g_abLocalPlayer[PLAYER_FINISH_PLACE]] : rr95_opponents_own_row());
         if (g_dwGameMode == GAME_MODE_BIG_GAME)
-            *(DWORD *)&g_abLocalPlayer[PLAYER_CASH] += g_aRaceResults[g_abLocalPlayer[PLAYER_FINISH_PLACE]].nPrize * (g_abLocalPlayer[PLAYER_LEVEL] + 1);
+            *(DWORD *)&g_abLocalPlayer[PLAYER_CASH] += (g_abLocalPlayer[PLAYER_FINISH_PLACE] < RESULT_ROWS ? g_aRaceResults[g_abLocalPlayer[PLAYER_FINISH_PLACE]].nPrize : 0) * (g_abLocalPlayer[PLAYER_LEVEL] + 1);
     } else nFocus = 0;
     g_aMenuScreens[MENU_SCREEN_RESULTS].nFocus = nFocus;
     g_resultsControls[nFocus].bEnabled = 1;
@@ -1782,7 +1839,7 @@ void __fastcall SwitchScreen(int nScreen)
     if (GetCurrentThreadId() == g_dwMainThreadId) {
         nOldScreen = g_dwCurrentScreen;
         if (g_dwCurrentScreen == MENU_SCREEN_MAIN) KillTimer(g_dwMainWindow, MENU_SCREEN_MAIN);
-        if (!nScreen) nScreen = g_dwCurrentScreen;
+        if (!nScreen) nScreen = g_dwCurrentScreen; nScreen = rr95_skip_credits_screen(nScreen); rr95_display_menu_prepare(nScreen);
 
         switch (nScreen) {
         case MENU_SCREEN_LOADING:
@@ -1833,7 +1890,7 @@ void __fastcall SwitchScreen(int nScreen)
                 g_aMenuScreens[g_dwCurrentScreen].nFocus = nControl;
             }
         }
-        g_dwDialogControlCount = g_aMenuScreens[nScreen].nCount;
+        if (nScreen != 18) rr95_menu_nav_screen(nScreen, g_aMenuScreens[nScreen].pControls, (int)g_aMenuScreens[nScreen].nCount); g_dwDialogControlCount = g_aMenuScreens[nScreen].nCount;
         SetFocus(0);
         for (nControl = 0; nControl < g_dwDialogControlCount; ++nControl) {
             g_apDialogControls[nControl] = g_aMenuScreens[nScreen].pControls + nControl;
@@ -2094,14 +2151,14 @@ LRESULT CALLBACK MainDialogProc(HWND hWnd, UINT nMessage, WPARAM nKey, LPARAM lP
         HKEY hKey;
     } scratch;
     LRESULT nResult;
-    MenuControl *pControl = g_apDialogControls[GetWindowWord(hWnd, 0)];
+    MenuControl *pControl = rr95_display_menu_control(hWnd);
     MenuControl *pNext;
     int nControl, nStart, nLength;
     BYTE bRaced, bExecute;
     char *pszScene;
     HWND hPressed;
 
-    nResult = 0;
+    nResult = 0; if (!pControl) return DefWindowProc(hWnd, nMessage, nKey, lParam); if (rr95_taunt_message(pControl, nMessage, nKey, lParam)) return 0; if (rr95_cd_player_message(pControl, nMessage, nKey, lParam)) return 0; if (rr95_gamepad_glyphs_message(pControl, nMessage, nKey, lParam)) return 0; if (rr95_display_menu_mouse(pControl, nMessage, nKey, lParam)) return 0; if (rr95_menu_nav_drop(nMessage, nKey, lParam, g_nDialogCursorDepth)) return 0; if (rr95_display_menu_key(pControl, nMessage, nKey)) return 0;
     switch (nMessage) {
     case WM_CREATE:
         break;
@@ -2120,11 +2177,11 @@ LRESULT CALLBACK MainDialogProc(HWND hWnd, UINT nMessage, WPARAM nKey, LPARAM lP
             if (bRaced && !IDirectDrawSurface_GetDC(g_pPrimarySurface, &scratch.hDc)) {
                 nLength = strlen(g_pLocaleStrings[181]);
                 SetBkMode(scratch.hDc, TRANSPARENT);
-                SelectObject(scratch.hDc, g_hFontQualifiedStamp);
+                rr95_wide_menu_stamp(); SelectObject(scratch.hDc, g_hFontQualifiedStamp);
                 SetTextColor(scratch.hDc, 0);
                 TextOut(scratch.hDc, 452, 272, g_pLocaleStrings[181], nLength);
                 SetTextColor(scratch.hDc, 0xffff);
-                TextOut(scratch.hDc, 450, 270, g_pLocaleStrings[181], nLength);
+                TextOut(scratch.hDc, 450, 270, g_pLocaleStrings[181], nLength); rr95_wide_menu_clear();
                 IDirectDrawSurface_ReleaseDC(g_pPrimarySurface, scratch.hDc);
             }
         }
@@ -2328,7 +2385,7 @@ LRESULT CALLBACK MainDialogProc(HWND hWnd, UINT nMessage, WPARAM nKey, LPARAM lP
             break;
         case 'V': case 'v':
             if (g_dwCurrentScreen != MENU_SCREEN_CREDITS && g_dwCurrentScreen != MENU_SCREEN_END_CREDITS) {
-                ShowErrorMessage(g_szEmpty, g_pLocaleStrings[380], g_pVersionString);
+                ShowErrorMessage(g_szEmpty, "%s", rr95_build_version_text());
             }
             break;
         }
@@ -2461,7 +2518,7 @@ LRESULT CALLBACK RashRootWndProc(HWND hWnd, UINT nMsg, WPARAM wParam, LPARAM lPa
             switch (nMsg) {
             case WM_KEYDOWN:
             case WM_SYSKEYDOWN:
-                switch (wParam) {
+                rr95_race_pause_keydown(wParam, lParam); switch (wParam) {
                 case VK_SHIFT: g_bRaceShiftHeld = 1; break;
                 case VK_CONTROL: g_bCtrlHeld = 1; break;
                 case VK_MENU: g_bAltHeld = 1; break;
@@ -2470,7 +2527,7 @@ LRESULT CALLBACK RashRootWndProc(HWND hWnd, UINT nMsg, WPARAM wParam, LPARAM lPa
             case WM_KEYUP:
             case WM_SYSKEYUP:
                 if (g_bChatEntryActive) break;
-                if (wParam == VK_ESCAPE) {
+                if (rr95_cd_player_key_up(wParam)) break; if (rr95_race_pause_root(wParam)) break; if (wParam == VK_ESCAPE) {
                     if (g_bChatEscapeConsumed) { g_bChatEscapeConsumed = 0; break; }
                     if (g_nCountdownStart == g_nCountdownRemaining) break;
                     if (!g_dwGameMode || g_bRaceMessageIsPinned || g_nGameRaceState != ROOT_RACE_ACTIVE) {
@@ -2490,7 +2547,7 @@ LRESULT CALLBACK RashRootWndProc(HWND hWnd, UINT nMsg, WPARAM wParam, LPARAM lPa
                 // Retail tests the chat flag a second time here.
                 if (g_bChatEntryActive) break;
                 if (wParam == VK_SNAPSHOT) g_bSnapshotRequest = 1;
-                else if (g_nGameRaceState == ROOT_RACE_ACTIVE) g_bRaceMessageIsPinned = 0;
+                else if (g_nGameRaceState == ROOT_RACE_ACTIVE && !rr95_race_pause_holds_message()) g_bRaceMessageIsPinned = 0;
                 switch (wParam) {
                 case VK_SHIFT: g_bRaceShiftHeld = 0; break;
                 case VK_CONTROL: g_bCtrlHeld = 0; break;
@@ -2508,7 +2565,7 @@ LRESULT CALLBACK RashRootWndProc(HWND hWnd, UINT nMsg, WPARAM wParam, LPARAM lPa
                 case VK_NUMPAD7: g_bOpponentListScroll = 0; break;
                 case 'V':
                     if ((int)g_dwGameMode < GAME_MODE_NETWORK)
-                        PauseGameLoop(0, g_pLocaleStrings[ROOT_TEXT_VERSION], g_pVersionString);
+                        PauseGameLoop(0, "%s", rr95_build_version_text());
                     break;
                 case VK_F1: case VK_F2: case VK_F3: case VK_F4:
                 case VK_F5: case VK_F6: case VK_F7: case VK_F8:
@@ -2584,7 +2641,11 @@ LRESULT CALLBACK RashRootWndProc(HWND hWnd, UINT nMsg, WPARAM wParam, LPARAM lPa
             g_aMenuScreens[MENU_SCREEN_CHAT_MESSAGES].nCount = g_nQuickChatControlCount;
             for (nIndex = 0; nIndex < DIALOG_WINDOW_COUNT; ++nIndex) {
                 g_ahDlgWindows[nIndex] = CreateWindowEx(WS_EX_TRANSPARENT, "RashButton", 0,
+#if defined(_WIN64)
+                    WS_CHILD | WS_VISIBLE | WS_DISABLED, 0, 0, 0, 0, hWnd, (HMENU)(INT_PTR)nIndex, 0, 0);
+#else
                     WS_CHILD | WS_VISIBLE | WS_DISABLED, 0, 0, 0, 0, hWnd, (HMENU)nIndex, 0, 0);
+#endif
                 SetWindowWord(g_ahDlgWindows[nIndex], 0, (WORD)nIndex);
             }
             g_hPopupMessageWindow = CreateWindowEx(WS_EX_TRANSPARENT, "RashInfo", 0,
@@ -2691,12 +2752,12 @@ LRESULT CALLBACK RashRootWndProc(HWND hWnd, UINT nMsg, WPARAM wParam, LPARAM lPa
             case 3: nVertical = VK_DOWN; break;
             }
             if (nHorizontal) {
-                if (++g_nMenuJoyRepeatX == ROOT_JOY_REPEAT) g_nMenuJoyRepeatX = 1;
-                if (g_nMenuJoyRepeatX == 1) PostMessage(g_pFocusedDialogItem->hWnd, WM_KEYDOWN, nHorizontal, 0);
+                rr95_menu_nav_joy_tick(&g_nMenuJoyRepeatX, nHorizontal, 0);
+                if (g_nMenuJoyRepeatX == 1) SendMessage(g_pFocusedDialogItem->hWnd, WM_KEYDOWN, nHorizontal, 0);
             } else g_nMenuJoyRepeatX = 0;
             if (nVertical) {
-                if (++g_nMenuJoyRepeatY == ROOT_JOY_REPEAT) g_nMenuJoyRepeatY = 1;
-                if (g_nMenuJoyRepeatY == 1) PostMessage(g_pFocusedDialogItem->hWnd, WM_KEYDOWN, nVertical, 0);
+                rr95_menu_nav_joy_tick(&g_nMenuJoyRepeatY, nVertical, 1);
+                if (g_nMenuJoyRepeatY == 1) SendMessage(g_pFocusedDialogItem->hWnd, WM_KEYDOWN, nVertical, 0);
             } else g_nMenuJoyRepeatY = 0;
             break;
         case MM_JOY1BUTTONDOWN:
@@ -2705,7 +2766,7 @@ LRESULT CALLBACK RashRootWndProc(HWND hWnd, UINT nMsg, WPARAM wParam, LPARAM lPa
         case MM_JOY1BUTTONUP:
             if (g_bSkipJoystickButtonsUp) g_bSkipJoystickButtonsUp = 0;
             else if (g_pFocusedDialogItem && g_pFocusedDialogItem->hWnd == g_hJoyPressedWindow)
-                HandleDialogCommand(g_pFocusedDialogItem);
+                if (!rr95_display_menu_pad_blocked(g_pFocusedDialogItem)) HandleDialogCommand(g_pFocusedDialogItem);
             g_hJoyPressedWindow = 0;
             break;
         case WM_USER:
