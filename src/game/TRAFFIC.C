@@ -1,3 +1,9 @@
+#if defined(_WIN64)
+#include "../compat/entity_template_native.h"
+#endif
+#include "../compat/race_detail_bridge.h"
+#include "../compat/native_120hz_bridge.h"
+#include "../compat/upstream_declarations.h"
 #include "RACEWIRE.H"
 
 extern int g_nOncomingTrafficSpeed;
@@ -39,7 +45,11 @@ void InitializeTrafficSystem(void)
         g_pTrafficPool = 0;
         return;
     }
+#if defined(_WIN64)
+    g_pTrafficPool = CreateObjectPool(sizeof(struct TrafficVehicle), 16, 0);
+#else
     g_pTrafficPool = CreateObjectPool(0x210, 16, 0);
+#endif
     LoadCourseTrafficArt();
     SetTrafficSpacing(-25);
     SetTrafficSpacing(6);
@@ -135,7 +145,7 @@ void __fastcall UpdateTrafficSpawnTimers(int nStep)
     char bLanes;
     char bLane;
 
-    g_nOncomingSpawnTimer -= g_nOncomingTrafficSpeed / 256 + nStep;
+    g_nOncomingSpawnTimer -= (rr95_native120_legacy_tick() ? g_nOncomingTrafficSpeed / 256 : 0) + nStep;
     if (g_nOncomingSpawnTimer < 0) {
         pTile = g_pSegmentTable[TILE_RING_INDEX(g_nRenderFarClip - 256)]->apTiles[0];
         bLanes = (char)(pTile->nLeftWidth / 256);
@@ -146,7 +156,7 @@ void __fastcall UpdateTrafficSpawnTimers(int nStep)
         g_nOncomingSpawnTimer += g_nOncomingSpawnGap;
     }
     g_nAheadSpawnTimer -= nStep;
-    g_nAheadSpawnTimer += g_nForwardTrafficSpeed / 256;
+    if (rr95_native120_legacy_tick()) g_nAheadSpawnTimer += g_nForwardTrafficSpeed / 256;
     if (g_nAheadSpawnTimer < 0) {
         pTile = g_pSegmentTable[TILE_RING_INDEX(g_nRenderFarClip - 256)]->apTiles[0];
         bLanes = (char)(pTile->nRightWidth / 256);
@@ -159,7 +169,7 @@ void __fastcall UpdateTrafficSpawnTimers(int nStep)
         g_nAheadSpawnTimer = g_nForwardSpawnPeriod * 2;
     }
     g_nBehindSpawnTimer -= nStep;
-    g_nBehindSpawnTimer += g_nForwardTrafficSpeed / 256;
+    if (rr95_native120_legacy_tick()) g_nBehindSpawnTimer += g_nForwardTrafficSpeed / 256;
     if (g_nBehindSpawnTimer > 0) {
         pTile = g_pSegmentTable[TILE_RING_INDEX(g_nTrackScrollBase + 256)]->apTiles[0];
         bLanes = (char)(pTile->nRightWidth / 256);
@@ -221,8 +231,12 @@ void __fastcall SpawnTrafficVehicle(DWORD dwDirection, char bLane, int nLaneOffs
     }
     if (bCount <= 0) return;
     bType = abCandidates[rand() % bCount];
+#if defined(_WIN64)
+    rr95_apply_traffic_tuning(g_adwTrafficEntityTemplate, &g_aTrafficTypeTemplateRows[dwDirection]);
+#else
     memcpy(g_adwTrafficEntityTemplate + TRAFFIC_TEMPLATE_ROW, g_aTrafficTypeTemplateRows[dwDirection],
            sizeof(g_aTrafficTypeTemplateRows[0]));
+#endif
     pEntity = (struct TrafficVehicle *)CreateEntity(g_pTrafficPool, (struct EntityTemplate *)g_adwTrafficEntityTemplate, place.nLane, place.nOffset, pTile);
     if (!pEntity) return;
     pEntity->nSnapshotDue = nCrossing;
@@ -280,21 +294,39 @@ signed char g_aTrafficTypeSpeedSign[4] = {1, 0, -1, 0};
 
 // Retail keeps the spawn code's entity template and rows right after TRAFFICSTEP's speed signs.
 // GLOBAL: ROADRASH 0x00475698
+#if defined(_WIN64)
+EntityTemplate g_adwTrafficEntityTemplate[1] = {
+    3, 0x10, 10, (RR95EntityDraw)DrawTrafficVehicleSprite,
+    (RR95EntityUpdate)UpdateTrafficVehicle, (RR95EntityUpdate)UpdatePassiveEntityMotion, 0,
+#else
 DWORD g_adwTrafficEntityTemplate[0x68 / 4] = {
     3, 0x10, 10, (DWORD)DrawTrafficVehicleSprite,
     (DWORD)UpdateTrafficVehicle, (DWORD)UpdatePassiveEntityMotion, 0,
+#endif
     232, 188, 50, 10, 111, (DWORD)-3840, 1024, 74, 1, 128,
+#if defined(_WIN64)
+    0x4000, 64, 0x2300, 192, 1800, (RR95EntityUpdate)HandleTrafficVehicleCollision,
+#else
     0x4000, 64, 0x2300, 192, 1800, (DWORD)HandleTrafficVehicleCollision,
+#endif
     0, 0, 0
 };
 // Traffic rows, one per spawn direction, copied over the template from nHalfWidth: odd directions
 // cross the road, so their lateral nHalfWidth is 0xa000 instead of 0x4000.
 // GLOBAL: ROADRASH 0x00475700
+#if defined(_WIN64)
+RR95TrafficTuning g_aTrafficTypeTemplateRows[4] = {
+    {0x4000, 64, 0x2300, 192, 1800, (RR95EntityUpdate)HandleTrafficVehicleCollision},
+    {0xa000, 64, 0x2300, 192, 1800, (RR95EntityUpdate)HandleTrafficVehicleCollision},
+    {0x4000, 64, 0x2300, 192, 1800, (RR95EntityUpdate)HandleTrafficVehicleCollision},
+    {0xa000, 64, 0x2300, 192, 1800, (RR95EntityUpdate)HandleTrafficVehicleCollision}
+#else
 DWORD g_aTrafficTypeTemplateRows[4][6] = {
     {0x4000, 64, 0x2300, 192, 1800, (DWORD)HandleTrafficVehicleCollision},
     {0xa000, 64, 0x2300, 192, 1800, (DWORD)HandleTrafficVehicleCollision},
     {0x4000, 64, 0x2300, 192, 1800, (DWORD)HandleTrafficVehicleCollision},
     {0xa000, 64, 0x2300, 192, 1800, (DWORD)HandleTrafficVehicleCollision}
+#endif
 };
 
 
@@ -369,8 +401,12 @@ void __fastcall RebuildTrafficVehicleFromPacket(const struct TrafficReplicationP
         place.nOffset = abs(nPosition - pTile->pSegment->nPosition);
         nCrossing = 0;
     }
+#if defined(_WIN64)
+    rr95_apply_traffic_tuning(g_adwTrafficEntityTemplate, &g_aTrafficTypeTemplateRows[(signed char)bKind]);
+#else
     memcpy(g_adwTrafficEntityTemplate + TRAFFIC_TEMPLATE_ROW, g_aTrafficTypeTemplateRows[(signed char)bKind],
            sizeof(g_aTrafficTypeTemplateRows[0]));
+#endif
     pEntity = (struct TrafficVehicle *)(CreateEntity(g_pTrafficPool, (struct EntityTemplate *)g_adwTrafficEntityTemplate, place.nLane, place.nOffset, pTile));
     if (!pEntity) return;
     pEntity->nSnapshotDue = nCrossing;
@@ -401,7 +437,11 @@ void __fastcall RebuildTrafficVehicleFromPacket(const struct TrafficReplicationP
         }
     }
     pEntity->bLane = pRecord->bLane;
+#if defined(_WIN64)
+    pEntity->pLeader = 0;
+#else
     *(int *)&pEntity->pLeader = 0;
+#endif
     pEntity->bHit = 0;
     pEntity->nStallTimer = 0;
     pEntity->bArtType = pRecord->bArtType;
@@ -683,7 +723,7 @@ follow:
     ApplyTrafficHeadingFromOffset((struct Entity *)pEntity, pOffset, nDesired * 100,
         pEntity->nCruiseSpeed * nAcceleration >> 8);
     pChannel = (AnimChannel *)&pEntity->dwAnimCans;
-    nDistance = AbsDifference(pEntity->nZ, g_nCameraZ);
+    if (rr95_race_detail_select_car(pChannel)) return; nDistance = AbsDifference(pEntity->nZ, g_nCameraZ);
     if (nDistance > 0xa00 && *(int *)pChannel->ppSequences[2] != -1) SetRiderAnimSequence(pChannel, 2);
     else if (nDistance > 0x500 && *(int *)pChannel->ppSequences[1] != -1) SetRiderAnimSequence(pChannel, 1);
     else SetRiderAnimSequence(pChannel, 0);
@@ -697,7 +737,11 @@ follow:
 void __fastcall HandleTrafficVehicleCollision(struct TrafficVehicle *pEntity)
 {
     enum { COLLISION_EVENT = 18, COLLISION_DELAY = 60, RACER_COLLISION_DELAY = 240, RACER_MASK = 0x0c };
+#if defined(_WIN64)
+    struct TrafficVehicle *dwEntity = pEntity;
+#else
     DWORD dwEntity = (DWORD)pEntity;
+#endif
 
     if (!(g_bHasJoinedNetwork | g_bIsNetworkHost) && ((struct TrafficVehicle *)dwEntity)->pCollider == (struct Entity *)g_pPlayerRacer) {
         if (rand() % 10 == 1 && pEntity->dwDirection) {

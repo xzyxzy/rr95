@@ -88,7 +88,11 @@ void __fastcall SetGameMode(int);
 void __fastcall ScheduleClientClose(int);
 void __fastcall InitializeRiderDataSlot(int);
 // RefreshRosterDialog @ 0x004301e0 -- timer callback, four __stdcall stack arguments.
+#if defined(_WIN64)
+void CALLBACK RefreshRosterDialog(HWND, UINT, UINT_PTR, DWORD);
+#else
 void CALLBACK RefreshRosterDialog(HWND, UINT, UINT, DWORD);
+#endif
 // BuildRosterStatus @ 0x00430290 -- __fastcall(ECX = free slots, EDX = status).
 void __fastcall BuildRosterStatus(int, int);
 // CreateRiderDataPacket @ 0x004306e0 -- __fastcall(ECX = recipient, EDX = client).

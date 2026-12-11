@@ -1,3 +1,9 @@
+#if defined(_WIN64)
+#include "../compat/entity_template_native.h"
+#endif
+#include "../compat/ps1_controls_bridge.h"
+#include "../compat/native_120hz_bridge.h"
+#include "../compat/taunt_bridge.h"
 #include "RACERFLOW.H"
 #include "RACERLIFE.H"
 #include "RACERMOUNT.H"
@@ -29,10 +35,17 @@ enum {
 };
 
 // RACERS.C owns the four adjacent native initialization templates.
+#if defined(_WIN64)
+extern EntityTemplate g_adwAiBikeTemplate[1];
+extern EntityTemplate g_adwAiRiderTemplate[1];
+extern EntityTemplate g_adwHumanBikeTemplate[1];
+extern EntityTemplate g_adwHumanRiderTemplate[1];
+#else
 extern DWORD g_adwAiBikeTemplate[26];
 extern DWORD g_adwAiRiderTemplate[26];
 extern DWORD g_adwHumanBikeTemplate[26];
 extern DWORD g_adwHumanRiderTemplate[26];
+#endif
 
 // HandlePlayerRacerInput @ 0x00434660 -- __fastcall(ECX = rider); the human rider's update slot.
 // Outside a running race, or in a demo race, it is the computer rider's state machine. A finished
@@ -45,7 +58,7 @@ void __fastcall HandlePlayerRacerInput(struct Rider *pRider)
     struct RiderStats *pStats;
     int nLean;
 
-    if (pBike->nMountState != BIKE_THROWN) {
+    if (rr95_native120_legacy_tick() && pBike->nMountState != BIKE_THROWN) {
         pStats = pBike->pRider->pStats;
         if (pStats->nHealthCap > pStats->nHealth) {
             pStats->nHealth += pBike->nElapsed;
@@ -54,7 +67,7 @@ void __fastcall HandlePlayerRacerInput(struct Rider *pRider)
         }
     }
     if (g_bDemoMode || g_nGameRaceState != 1) {
-        UpdateRacerStateMachine(pRider);
+        if (rr95_native120_legacy_tick()) rr95_native120_state_machine(pRider);
         if ((pBike->bFlags & RACER_FLOW_FINISHED) && pBike->nSpeed < 300)
             EndRaceWithOutcome(0x7f, 0xb4);
         return;
@@ -64,7 +77,7 @@ void __fastcall HandlePlayerRacerInput(struct Rider *pRider)
             MarkRacerFinished(pRider);
             EndRaceWithOutcome(0x7f, 0xb4);
         }
-        UpdateRacerStateMachine(pRider);
+        if (rr95_native120_legacy_tick()) rr95_native120_state_machine(pRider);
         return;
     }
 
@@ -75,9 +88,9 @@ void __fastcall HandlePlayerRacerInput(struct Rider *pRider)
                          (BYTE)((g_dwInputMask & INPUT_BACKHAND) != 0));
     }
     if (pChannel->bSeq == 10 || pChannel->bSeq == 11 || pChannel->bSeq == 12 || pChannel->bSeq == 13) {
-        if (g_dwInputMask & (INPUT_SWING | INPUT_BACKHAND)) {
+        if (rr95_ps1_controls_repeat(g_dwInputMask)) {
             SetRiderAnimNext(pChannel, pChannel->bSeq);
-            switch (pRider->nAttack) {
+            if (rr95_native120_legacy_tick()) switch (pRider->nAttack) {
             case 1:
                 QueueAudioEvent(7, (DWORD *)&pRider->nZ, (DWORD *)&pRider->nSpeed);
                 break;
@@ -88,14 +101,14 @@ void __fastcall HandlePlayerRacerInput(struct Rider *pRider)
         } else {
             SetRiderAnimNext(pChannel, -1);
         }
-    } else if ((g_dwInputMask & INPUT_BACKHAND) && !(g_dwInputMask & INPUT_KICK)
+    } else if (rr95_ps1_controls_backhand(g_dwInputMask)
                && (pChannel->bSeq == 0x12 || pChannel->bSeq == 0x13
                    || pChannel->bSeq == 0x18 || pChannel->bSeq == 0x19)) {
         StartRiderAttack(pBike, FindCombatTarget(pBike), 1);
     }
     if (IsAttackAnimPlaying(pBike)) ProcessCombatInteraction(pBike);
 
-    if ((g_dwInputMask & INPUT_DISMOUNT) && pBike->nMountState == BIKE_MOUNTED
+    rr95_taunt_player(pBike, g_dwInputMask); if ((g_dwInputMask & INPUT_DISMOUNT) && pBike->nMountState == BIKE_MOUNTED
         && pBike->nSpeed < 1000) {
         ThrowRiderFromBike(pBike, 0, 0, IMPACT_FALL);
         SetRacerAnimation(pChannel, RIDER_ANIM_WALK);
@@ -108,7 +121,7 @@ void __fastcall HandlePlayerRacerInput(struct Rider *pRider)
         if (pBike->nSpeed < 300) EndRaceWithOutcome(0x7f, 0xb4);
         DeactivateNitroBoost(pBike);
         ApplyRacerDriveInput(pBike, DRIVE_BRAKE);
-    } else {
+    } else if (!rr95_ps1_controls_drive(pBike)) {
         if ((g_dwInputMask & INPUT_NITRO) && (g_dwInputMask & INPUT_THROTTLE)) ActivateNitroBoost(pBike);
         if (g_dwInputMask & INPUT_THROTTLE) {
             if (g_bJoystickEnabled) ApplyRacerJoystickThrottle(pBike);
@@ -125,5 +138,5 @@ void __fastcall HandlePlayerRacerInput(struct Rider *pRider)
     if (g_dwInputMask & INPUT_TURN_LEFT) ApplyRacerSteering(pBike, STEER_LEFT, nLean);
     else if (g_dwInputMask & INPUT_TURN_RIGHT) ApplyRacerSteering(pBike, STEER_RIGHT, nLean);
     else ApplyRacerSteering(pBike, STEER_NONE, nLean);
-    UpdateRiderPoseAnimation(pBike);
+    if (rr95_native120_legacy_tick()) UpdateRiderPoseAnimation(pBike);
 }

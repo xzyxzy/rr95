@@ -1,3 +1,4 @@
+#include "../compat/native_120hz_bridge.h"
 #include "TRAFFICVIEW.H"
 #include "RECORDS.H"
 #include "CAMERAFRAME.H"
@@ -26,7 +27,7 @@ void __fastcall ComputeRacerViewAngles(struct Entity *pEntity, int *pAngles, str
     nView -= nPitch;
     nView += nHeading;
     pAngles[1] = nView;
-    pEntity->nViewAngle = nPitch;
+    rr95_native120_view_angle(pEntity, nPitch);
     pAngles[0] = 0;
     pAngles[2] = pEntity->nDrawLean;
 }

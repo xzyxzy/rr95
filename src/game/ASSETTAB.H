@@ -19,7 +19,11 @@ typedef struct AssetTableEntry {
     void *pParsed;       // 0x10, parsed chunk
 } AssetTableEntry;
 
+#if defined(_WIN64)
+STATIC_ASSERT(sizeof(AssetTableEntry) == 0x20, AssetTableEntrySize);
+#else
 STATIC_ASSERT(sizeof(AssetTableEntry) == 0x14, AssetTableEntrySize);
+#endif
 
 enum {
     ASSET_TAG_ANIM = 0x414e494d, // "ANIM"

@@ -17,7 +17,9 @@ extern MenuControl g_quickChatControls[18];
 #define SESSION_PENDING_ACKS (NETWORK_CLIENT_COUNT * SESSION_STRIDE)
 #define SESSION_ROSTER_SIZE (SESSION_PENDING_ACKS + 8)
 extern BYTE g_abSessionRoster[SESSION_ROSTER_SIZE];
+#if !defined(_WIN64)
 #define g_pQuickChatRow (*(MenuControl **)(g_abSessionRoster + SESSION_PENDING_ACKS + 4))
+#endif
 
 DWORD __fastcall OnRosterSpacerControl(MenuControl *pControl);
 DWORD __fastcall OnSelectRosterRacer(MenuControl *pControl);

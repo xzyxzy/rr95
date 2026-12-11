@@ -1,3 +1,14 @@
+#if defined(_WIN64)
+#include "../compat/entity_template_native.h"
+#include "../compat/racer_data_native.h"
+#endif
+#include "../compat/opponents_bridge.h"
+#include "../compat/race_detail_bridge.h"
+#include "../compat/taunt_bridge.h"
+#include "../compat/cop_frequency_bridge.h"
+#include "../compat/cop_aggression_bridge.h"
+#include "../compat/native_120hz_bridge.h"
+#include "../compat/upstream_declarations.h"
 #include "RACEWIRE.H"
 #include "RACEINIT.H"
 
@@ -109,33 +120,33 @@ void __fastcall UpdateRacerMovement(struct Entity *pEntity)
             }
         } else if (abs(nPosition - pRider->nZ) > 0x500) {
             nSpeed = abs(pBike->nSpeed);
-            if (nSpeed > abs(pRider->nSpeed)) pBike->nSpeed -= pBike->nSpeed / 8;
-            else pBike->nSpeed += (abs(pRider->nSpeed) - nSpeed) / 8;
+            if (nSpeed > abs(pRider->nSpeed)) pBike->nSpeed += rr95_native120_delta(pBike, RR120_SPEED, -pBike->nSpeed / 8);
+            else pBike->nSpeed += rr95_native120_delta(pBike, RR120_SPEED, (abs(pRider->nSpeed) - nSpeed) / 8);
             if (pBike->nRacerKind == RACER_KIND_PLAYER ||
                 ((pBike->nRacerKind == RACER_KIND_OPPONENT || (g_pCopRacer && pBike == g_pCopRacer)) &&
                  (BYTE)g_abNetworkRacerOwner[pBike->bSlot] == (BYTE)g_pPlayerRacer->bSlot))
                 SyncRacerPosition((struct Entity *)pBike);
         }
         pBike->nPaceDistance += nPosition - nPrevious;
-        pBike->nPaceTicks += pBike->nElapsed;
+        pBike->nPaceTicks += rr95_native120_delta(pBike, RR120_PACE, pBike->nElapsed);
         return;
     }
     if (!(pBike->bFlags & RACER_FLOW_FINISHED)) {
         pOldTrack = 0;
         if (pBike->nRejoinDelay > 0) {
-            pBike->nRejoinDelay -= pBike->nElapsed;
+            pBike->nRejoinDelay += rr95_native120_delta(pBike, RR120_REJOIN, -pBike->nElapsed);
             nMove = 0;
         } else {
             if (g_pPlayerRacer->nMountState != BIKE_MOUNTED) {
                 switch (g_abLocalPlayer[PLAYER_LEVEL]) {
                 case 3:
-                    nMove = pBike->nHiddenSpeed * 3 / 4 * pBike->nElapsed >> 8;
+                    nMove = rr95_native120_hidden_forward(pBike, pBike->nHiddenSpeed * 3 / 4 * pBike->nElapsed);
                     break;
                 case 4:
-                    nMove = pBike->nElapsed * pBike->nHiddenSpeed >> 8;
+                    nMove = rr95_native120_hidden_forward(pBike, pBike->nElapsed * pBike->nHiddenSpeed);
                     break;
                 default:
-                    nMove = pBike->nHiddenSpeed / 2 * pBike->nElapsed >> 8;
+                    nMove = rr95_native120_hidden_forward(pBike, pBike->nHiddenSpeed / 2 * pBike->nElapsed);
                     break;
                 }
                 if ((g_bHasJoinedNetwork | g_bIsNetworkHost) &&
@@ -152,7 +163,7 @@ void __fastcall UpdateRacerMovement(struct Entity *pEntity)
                     }
                 }
             } else {
-                nMove = pBike->nElapsed * pBike->nHiddenSpeed >> 8;
+                nMove = rr95_native120_hidden_forward(pBike, pBike->nElapsed * pBike->nHiddenSpeed);
                 if ((g_bHasJoinedNetwork | g_bIsNetworkHost) &&
                     (pBike->nRacerKind == RACER_KIND_REMOTE ||
                      ((pBike->nRacerKind == RACER_KIND_OPPONENT || (g_pCopRacer && pBike == g_pCopRacer)) &&
@@ -235,7 +246,11 @@ void __fastcall UpdateRacerMovement(struct Entity *pEntity)
     pBike->pStepToTile = (BYTE *)pTile;
     pBike->pStepFromTile = (BYTE *)pTile;
     pBike->nStepFromZ = pBike->nStepToZ = pBike->nZ;
+#if defined(_WIN64)
+    pBike->pCourseNode = pTile->pNode; pBike->nCourseOffset = pTile->nNodePosition;
+#else
     *(struct TrackCursor *)&pBike->pCourseNode = *(struct TrackCursor *)pTile;
+#endif
     SetLaneCruiseTargets(pBike);
     pBike->nLane = pBike->pRider->pSpec->nTargetLateral;
     SetObstacleAvoidanceTargets(pBike);
@@ -372,7 +387,7 @@ void __fastcall HandleRacerBikeLeaveWorld(struct Racer *pBike, char bReason)
         bFlags = ((BYTE *)g_abNetRecvEjection)[nOffset + 5];
         if (bFlags & 2) ((BYTE *)g_abNetRecvEjection)[nOffset + 5] = bFlags & ~2;
     }
-    pBike->nHiddenSpeed = (pBike->nPaceDistance << 8) / pBike->nPaceTicks;
+    pBike->nHiddenSpeed = rr95_opponents_hidden_pace(rr95_native120_pace_speed(pBike));
     if (g_pPlayerRacer->nZ < pBike->nZ)
         pBike->nHiddenSpeed = g_nRejoinSpeedAheadPercent * pBike->nHiddenSpeed / 100;
     else
@@ -415,27 +430,57 @@ void __fastcall ClampRiderToWorldEdge(struct Rider *pRider, char bReason)
 // Cop templates @ 0x00464310 / 0x00464378: 0x68 bytes each, not racer-sized arrays.
 // The scalar tail is copied from the image.
 // GLOBAL: ROADRASH 0x00464310
+#if defined(_WIN64)
+EntityTemplate g_adwCopBikeTemplate[1] = {
+#else
 DWORD g_adwCopBikeTemplate[26] = {
+#endif
     3, 4, 4,                                // 0x00: flags, entity kind, update interval
+#if defined(_WIN64)
+    (RR95EntityDraw)DrawBikeSpritePasses,             // 0x0c
+    (RR95EntityUpdate)UpdateBikeAnimation,              // 0x10
+    (RR95EntityUpdate)UpdateRacerMovement,              // 0x14
+    (RR95EntityLeave)HandleRacerBikeLeaveWorld,        // 0x18
+#else
     (DWORD)DrawBikeSpritePasses,             // 0x0c
     (DWORD)UpdateBikeAnimation,              // 0x10
     (DWORD)UpdateRacerMovement,              // 0x14
     (DWORD)HandleRacerBikeLeaveWorld,        // 0x18
+#endif
     300, 256, 130, 8, 37, (DWORD)-2560, 256, 74,   // 0x1c..0x3b
     4, 24, 7680, 64, 8960, 192, 256,        // 0x3c..0x57
+#if defined(_WIN64)
+    (RR95EntityUpdate)HandleBikeCollisionResponse,      // 0x58
+#else
     (DWORD)HandleBikeCollisionResponse,      // 0x58
+#endif
     1, 1, 0                                // 0x5c..0x67
 };
 // GLOBAL: ROADRASH 0x00464378
+#if defined(_WIN64)
+EntityTemplate g_adwCopRiderTemplate[1] = {
+#else
 DWORD g_adwCopRiderTemplate[26] = {
+#endif
     0, 8, 4,                                // 0x00
+#if defined(_WIN64)
+    (RR95EntityDraw)DrawRiderSpriteAndHazardEffect,    // 0x0c
+    (RR95EntityUpdate)UpdateRacerStateMachine,           // 0x10
+    (RR95EntityUpdate)UpdateRacerPhysicsFrame,           // 0x14
+    (RR95EntityLeave)ClampRiderToWorldEdge,             // 0x18
+#else
     (DWORD)DrawRiderSpriteAndHazardEffect,    // 0x0c
     (DWORD)UpdateRacerStateMachine,           // 0x10
     (DWORD)UpdateRacerPhysicsFrame,           // 0x14
     (DWORD)ClampRiderToWorldEdge,             // 0x18
+#endif
     300, 256, 130, 70, 37, (DWORD)-2560, 256, 74,   // 0x1c..0x3b
     0, 24, 6400, 16, 7680, 192, 25,          // 0x3c..0x57
+#if defined(_WIN64)
+    (RR95EntityUpdate)HandleRiderCollisionResponse,      // 0x58
+#else
     (DWORD)HandleRiderCollisionResponse,      // 0x58
+#endif
     1, 1, 0                                // 0x5c..0x67
 };
 // The RANDTRACK code below defines the eight cop-name locale ids after its second collision triple, as retail does.
@@ -456,7 +501,7 @@ void __fastcall SpawnCopRacer(BYTE *pTrack, DWORD dwAnnouncement)
     signed char bIndex, bRow;
     int nPlace, nAdvantage, nOtherAdvantage, nRow;
 
-    if (g_pCopRacer) return;
+    if (g_pCopRacer || rr95_cop_frequency_refuse()) return;
     if (g_bHasJoinedNetwork | g_bIsNetworkHost) {
         EnterCriticalSection(&g_RaceSyncLock);
         if (g_bHasJoinedNetwork) {
@@ -474,8 +519,8 @@ void __fastcall SpawnCopRacer(BYTE *pTrack, DWORD dwAnnouncement)
                                    pTrack, 0, RACER_KIND_COP, RACER_COP_SLOT, RACER_COP_SLOT);
     if (!pBike) return;
     g_pCopRacer = pBike;
-    g_apRacers.apBikes[RACER_COP_SLOT] = pBike;
-    g_apRacers.apRiders[RACER_COP_SLOT] = pBike->pRider;
+    rr95_field.apBikes[RR95_FIELD_COP] = pBike;
+    rr95_field.apRiders[RR95_FIELD_COP] = pBike->pRider;
     pBike->nSpeed = 0;
     bIndex = 0;
     do {
@@ -502,7 +547,7 @@ void __fastcall SpawnCopRacer(BYTE *pTrack, DWORD dwAnnouncement)
     nRow = bRow;
     g_pPlayerRacer->pRider->pSpec->aanAttitudeGoal[nRow][2] = (16 - nAdvantage) * 2000 +
         ((16 - nOtherAdvantage) * 2000 - g_abLocalPlayer[PLAYER_LEVEL] * 3000) / 2 - g_abLocalPlayer[PLAYER_LEVEL] * 3000;
-    g_pPlayerRacer->pRider->pSpec->aanAttitude[nRow][2] = g_pPlayerRacer->pRider->pSpec->aanAttitudeGoal[nRow][2];
+    g_pPlayerRacer->pRider->pSpec->aanAttitude[nRow][2] = g_pPlayerRacer->pRider->pSpec->aanAttitudeGoal[nRow][2]; rr95_cop_aggression_spawn();
 }
 
 
@@ -610,8 +655,8 @@ void ReleaseCopRacer(void)
         ScheduleEntityPoolReturn((struct Entity *)g_pCopRacer->pRider);
         ScheduleEntityPoolReturn((struct Entity *)g_pCopRacer);
         g_pCopRacer = 0;
-        g_apRacers.apRiders[RACER_SLOT_COUNT - 1] = 0;
-        g_apRacers.apBikes[RACER_SLOT_COUNT - 1] = 0;
+        rr95_field.apRiders[RR95_FIELD_COP] = 0;
+        rr95_field.apBikes[RR95_FIELD_COP] = 0;
         SetCopReleasePending(0);
         ClearCopInWorldBits();
     }
@@ -632,8 +677,8 @@ void DespawnCopRacer(void)
         ScheduleEntityPoolReturn((struct Entity *)g_pCopRacer->pRider);
         ScheduleEntityPoolReturn((struct Entity *)g_pCopRacer);
         g_pCopRacer = 0;
-        g_apRacers.apRiders[RACER_SLOT_COUNT - 1] = 0;
-        g_apRacers.apBikes[RACER_SLOT_COUNT - 1] = 0;
+        rr95_field.apRiders[RR95_FIELD_COP] = 0;
+        rr95_field.apBikes[RR95_FIELD_COP] = 0;
     }
 }
 
@@ -720,16 +765,24 @@ int __fastcall UpdateRacerFinishDistance(struct Rider *pRacer)
 int __fastcall CalculateRacerPosition(struct Rider *pRider)
 {
     int nPosition = 1;
+#if defined(_WIN64)
+    BYTE bFork = pRider->pTile ? ((struct RoadTile *)pRider->pTile)->bLaneFlags : 0;
+#else
     BYTE bFork = pRider->pTile[0x36];
+#endif
     int nDistance = pRider->nFinishDistance;
-    int nRemaining = g_nMaxRacerCount;
-    struct Rider **ppRival = g_apRacers.apRiders;
+    int nRemaining = rr95_opponents_count(g_nMaxRacerCount);
+    struct Rider **ppRival = rr95_field.apRiders;
     struct Rider *pRival;
 
     while (--nRemaining) {
         pRival = *ppRival++;
         if (pRival) {
+#if defined(_WIN64)
+            if (pRival->pTile && (((struct RoadTile *)pRival->pTile)->bLaneFlags & bFork & 3)) {
+#else
             if (pRival->pTile && (pRival->pTile[0x36] & bFork & 3)) {
+#endif
                 if (pRival->nZ > pRider->nZ) ++nPosition;
             } else if (pRival->nFinishDistance < nDistance) {
                 ++nPosition;
@@ -762,38 +815,49 @@ int __fastcall UpdateRacePosition(struct Rider *pRider)
 // FUNCTION: ROADRASH 0x00407610
 void AdjustRacerPacingByPlace(void)
 {
-    struct Rider *apByPlace[RACER_SLOT_COUNT];
+    struct Rider **apByPlace = rr95_opponents_by_place();
     struct Rider *pRider;
     struct Racer *pBike;
+#if defined(_WIN64)
+    const struct TileNode *pNode, *pPlayerNode;
+#else
     BYTE *pNode;
-    signed char bIndex, bPlayerPlace, bPlace, bCount;
+#endif
+    int bIndex, bPlayerPlace, bPlace, bCount;
     int bEligible;
     int *pTimer;
 
     if ((DWORD)g_nNextPaceFrame > g_dwFrameCounter || !g_pPlayerRacer) return;
-    bPlayerPlace = (signed char)(g_pPlayerRacer->pRider->nPlace - 1);
+    bPlayerPlace = rr95_opponents_place(g_pPlayerRacer->pRider->nPlace - 1);
     g_nNextPaceFrame = g_dwFrameCounter + 60;
     bIndex = 0;
     do {
         apByPlace[bIndex] = 0;
         ++bIndex;
-    } while (bIndex < RACER_SLOT_COUNT);
+    } while (bIndex < rr95_field.nSlots);
     bIndex = 0;
     do {
-        pBike = g_apRacers.apBikes[bIndex];
+        pBike = rr95_field.apBikes[bIndex];
         if (pBike && !pBike->bInWorld) {
             pNode = pBike->pCourseNode;
+#if defined(_WIN64)
+            pPlayerNode = g_pPlayerRacer->pCourseNode;
+            bEligible = pNode && pPlayerNode && pNode->pSegment && pPlayerNode->pSegment &&
+                        ((pNode->dwFlags & pPlayerNode->dwFlags & 0xc0) ||
+                         pNode->pSegment->pFork != pPlayerNode->pSegment->pFork);
+#else
             if (*(DWORD *)(pNode + 4) & *(DWORD *)((BYTE *)g_pPlayerRacer->pCourseNode + 4) & 0xc0) bEligible = 1;
             else bEligible = *(int *)(*(BYTE **)(pNode + 0x10) + 0x20) !=
                              *(int *)(*(BYTE **)((BYTE *)g_pPlayerRacer->pCourseNode + 0x10) + 0x20);
+#endif
             if (bEligible) {
-                pRider = g_apRacers.apRiders[bIndex];
-                if (pRider->nPlace > 0 && pRider->nPlace <= RACER_SLOT_COUNT)
+                pRider = rr95_field.apRiders[bIndex];
+                if (pRider->nPlace > 0 && pRider->nPlace <= rr95_field.nSlots)
                     apByPlace[pRider->nPlace - 1] = pRider;
             }
         }
         ++bIndex;
-    } while (bIndex < RACER_SLOT_COUNT);
+    } while (bIndex < rr95_field.nSlots);
     bCount = 0;
     bPlace = bPlayerPlace - 1;
     while (bPlace >= 0) {
@@ -808,7 +872,7 @@ void AdjustRacerPacingByPlace(void)
     }
     bCount = 0;
     ++bPlayerPlace;
-    while (bPlayerPlace < RACER_SLOT_COUNT) {
+    while (bPlayerPlace < rr95_field.nSlots) {
         pRider = apByPlace[bPlayerPlace];
         if (pRider) {
             pRider->pBike->nHiddenSpeed += g_anPaceDeltaBehind[bCount];
@@ -863,33 +927,7 @@ extern struct TileNode *g_pCourseTree;
 // SearchTrackSegmentTree @ 0x004077b0 -- __fastcall(ECX = track node, EDX = zero-based segment id).
 // Split branches are searched left-first. Merge nodes resume from pTrunk; terminal nodes return null.
 // FUNCTION: ROADRASH 0x004077b0
-struct TileNode *__fastcall SearchTrackSegmentTree(struct TileNode *pTrack, int nId)
-{
-    struct TileNode *pNode = pTrack;
-    struct TileNode *pFork;
-
-    while (pNode->pSegment->nId - nId != 1) {
-        pNode = pNode->apLink[0];
-        switch (pNode->nType) {
-        case COURSE_NODE_SEGMENT:
-            break;
-        case COURSE_NODE_SPLIT:
-            pFork = pNode;
-            pNode = SearchTrackSegmentTree(pFork->apLink[0], nId);
-            if (!pNode) {
-                pNode = SearchTrackSegmentTree(pFork->apLink[1], nId);
-                if (!pNode) return 0;
-            }
-            break;
-        case COURSE_NODE_MERGE:
-            pNode = pNode->pTrunk;
-            break;
-        default:
-            return 0;
-        }
-    }
-    return pNode;
-}
+struct TileNode *__fastcall SearchTrackSegmentTree(struct TileNode *pTrack, int nId);
 
 // FindNextTrackSegment @ 0x00407820 -- __fastcall(ECX = current track, EDX = id), bike on stack, RET 4.
 // The stack argument is unused in retail; UpdateRacerMovement still pushes it.
@@ -946,6 +984,10 @@ extern BYTE g_abBikeSpecDataTable[RACER_SPEC_COUNT * RACER_SPEC_BYTES];
 // FUNCTION: ROADRASH 0x004078f0
 void InitializeRacerSpecs(void)
 {
+#if defined(_WIN64)
+    extern BYTE g_abRiderStatsTable[1024];
+    rr95_initialize_racer_data(g_abRacerSpecTemplate, g_abRiderStatsTable, GetRandomInt);
+#else
     int nOffset = 0;
     DWORD *pRecord;
     int nBase;
@@ -967,6 +1009,7 @@ void InitializeRacerSpecs(void)
         nBase += RACER_SPEC_DWORDS;
         pRecord += RACER_SPEC_DWORDS;
     } while (pRecord < g_adwJitteredRacerSpecs + JITTERED_SPEC_COUNT * RACER_SPEC_DWORDS);
+#endif
 }
 
 int __fastcall ReleaseGameResources(int nCode);           // 0x00448080
@@ -983,20 +1026,40 @@ void __fastcall SetupOpponentAI(struct Rider *pRider, int nStyle, int nRoadX, ch
     pRider->pOwnedStats = 0;
     if (bRacer < 9) {
         if (g_bHasJoinedNetwork | g_bIsNetworkHost) {
+#if defined(_WIN64)
+            pRider->pOwnedSpec = (struct RacerSpec *)PoolAlloc(sizeof(*pRider->pOwnedSpec));
+#else
             pRider->pOwnedSpec = (struct RacerSpec *)PoolAlloc(RACER_SPEC_BYTES);
+#endif
             if (pRider->pOwnedSpec) {
+#if defined(_WIN64)
+                *pRider->pOwnedSpec = rr95_racer_specs[(unsigned char)bRacer];
+#else
                 memcpy(pRider->pOwnedSpec, (struct RacerSpec *)g_abBikeSpecDataTable + bRacer, RACER_SPEC_BYTES);
+#endif
                 pRider->pSpec = pRider->pOwnedSpec;
             } else {
                 ReleaseGameResources(-1);
             }
         } else {
+#if defined(_WIN64)
+            pRider->pSpec = &rr95_racer_specs[(unsigned char)bRacer];
+#else
             pRider->pSpec = (struct RacerSpec *)g_abBikeSpecDataTable + bRacer;
+#endif
         }
     } else if (bRacer == RACER_COP_SLOT) {
+#if defined(_WIN64)
+        pRider->pSpec = &rr95_racer_specs[9];
+#else
         pRider->pSpec = (struct RacerSpec *)g_abBikeSpecDataTable + 9;
+#endif
     } else {
+#if defined(_WIN64)
+        pRider->pSpec = &rr95_jittered_specs[bRacer - 9];
+#else
         pRider->pSpec = (struct RacerSpec *)g_adwJitteredRacerSpecs + (bRacer - 9);
+#endif
         pRider->pSpec->bBikerId = bRacer + 1;
     }
     pRider->pSpec->bLaneMode = (BYTE)nStyle;
@@ -1145,7 +1208,7 @@ void __fastcall UpdateRemoteRider(struct Rider *pRider)
     }
     SteerRemoteRacer((struct Entity *)pRider);
     if (pBike->nMountState == BIKE_MOUNTED) {
-        dwInput = TakeReceivedRacerInput(pBike);
+        dwInput = TakeReceivedRacerInput(pBike); rr95_taunt_remote(pBike, dwInput);
         if (!IsAttackAnimPlaying(pBike) && (dwInput & OPPONENT_COMMAND_ATTACK)) {
             pRider->nAttack = (dwInput & OPPONENT_COMMAND_KICK) ? 3 : pRider->nWeapon;
             StartRiderAttack(pBike, FindCombatTarget(pBike),
@@ -1247,13 +1310,13 @@ void __fastcall UpdateRiderPoseAnimation(struct Racer *pBike)
             bSequence = (signed char)pChannel->bSeq;
             if (bSequence == POSE_RIDE || bSequence == 0 || bSequence == POSE_FAR) {
                 nDistance = AbsDifference(pBike->nZ, g_nCameraZ);
-                if (nDistance > POSE_NEAR_DISTANCE) {
+                if (!rr95_race_detail_enabled() && nDistance > POSE_NEAR_DISTANCE) {
                     if (nDistance > POSE_FAR_DISTANCE) SetRacerAnimation(pChannel, POSE_FAR);
                     else SetRacerAnimation(pChannel, 0);
                 } else SetRacerAnimation(pChannel, POSE_RIDE);
             }
         } else {
-            if ((pBike->bFlags & RACER_FLOW_FINISHED) && (signed char)g_bPlayerFinishPlace <= 3) {
+            if ((pBike->bFlags & RACER_FLOW_FINISHED) && rr95_opponents_place(g_bPlayerFinishPlace) <= 3) {
                 if ((signed char)pChannel->bSeq != POSE_CELEBRATE) SetRacerAnimation(pChannel, POSE_CELEBRATE);
                 else SetRacerNextAnimation(pChannel, POSE_CELEBRATE);
             }

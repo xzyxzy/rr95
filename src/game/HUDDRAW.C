@@ -1,3 +1,11 @@
+#include "../compat/widescreen_bridge.h"
+#include "../compat/bike_shadows_bridge.h"
+#include "../compat/distance_haze_bridge.h"
+#include "../compat/full_color_twin_bridge.h"
+#include "../compat/race_resolution_bridge.h"
+#include "../compat/course_map_bridge.h"
+#include "../compat/clouds_bridge.h"
+#include "../compat/upstream_declarations.h"
 // Stored render viewport dimensions.
 // Separate from DISPCEL.C to preserve the original cross-function call.
 
@@ -65,8 +73,8 @@ int __fastcall LoadHorizonBitmap(const char *pszPath)
                     if (LockSurface(g_pSceneSurface3, &second)) {
                         pFirst = first.lpSurface;
                         pSecond = second.lpSurface;
-                        pSource = pPixels;
-                        for (nResult = 0; nResult < g_nHorizonHeight; nResult++) {
+                        pSource = rr95_clouds_horizon(pszPath, pPixels, g_nHorizonStripWidth, g_nHorizonHeight); g_nHorizonHalfWidth = rr95_race_px(g_nHorizonHalfWidth); g_nHorizonStripWidth = 2 * g_nHorizonHalfWidth; g_nHorizonHalfMaxX = g_nHorizonHalfWidth - 1;
+                        for (nResult = 0; nResult < rr95_race_px(g_nHorizonHeight); nResult++) {
                             memcpy(pFirst, pSource, g_nHorizonHalfWidth);
                             pFirst += first.lPitch;
                             pSource += g_nHorizonHalfWidth;
@@ -124,7 +132,7 @@ DWORD __fastcall LoadBitmapToSurface(const char *pszPath, int nWidth, int nHeigh
                 if (LockSurface(pSurface, &desc)) {
                     pDestination = desc.lpSurface;
                     pSource = pPixels;
-                    if (nHeight > 0) {
+                    if (rr95_race_scale8 != RR_RACE_SCALE_ONE) rr95_race_scale_art(pDestination, desc.lPitch, pSource, nWidth, nHeight); else if (nHeight > 0) {
                         nRows = nHeight;
                         do {
                             memcpy(pDestination, pSource, nWidth);
@@ -185,7 +193,7 @@ int PresentFrameWithHUD(void)
             IDirectDrawSurface_Unlock(g_pBackBufferDDSurface, 0);
             g_bBackBufferDDLocked = 0;
         }
-        if (g_nCountdownRemaining != g_nCountdownStart) RenderHUD();
+        if (g_nCountdownRemaining != g_nCountdownStart) { rr95_course_map_draw(); RenderHUD(); }
         if (g_bSnapshotRequest) {
             CaptureGameBuffers();
             g_bSnapshotRequest = 0;
@@ -211,16 +219,16 @@ void __fastcall DrawHorizonBitmap(int nX, int nY)
     RECT rect;
 
     if (g_dwRaceLoopActive) {
-        nRemaining = g_dwScreenWidth;
+        nX = rr95_race_px(nX); nRemaining = g_dwScreenWidth;
         RestoreLostSurface(g_pBackBufferDDSurface);
         RestoreLostSurface(g_pSceneSurface2);
         RestoreLostSurface(g_pSceneSurface3);
         if (g_bInset && (DWORD)g_nMatteLoadCount++ < 3)
-            LoadBitmapToSurface(BuildAssetPath("Images/", "Matte", ".BOB"), 640, 480, g_pBackBufferDDSurface);
+            LoadBitmapToSurface(BuildAssetPath("Images/", "Matte", ".BOB"), 640, 480, g_pBackBufferDDSurface), rr95_twin_after_matte();
         while (nX >= g_nHorizonStripWidth) nX -= g_nHorizonStripWidth;
         while (nX < 0) nX += g_nHorizonStripWidth;
         rect.top = nY;
-        rect.bottom = g_nHorizonHeight;
+        rect.bottom = rr95_race_px(g_nHorizonHeight);
         if (nX < g_nHorizonHalfWidth) {
             pFirst = g_pSceneSurface2;
             pSecond = g_pSceneSurface3;
@@ -232,18 +240,18 @@ void __fastcall DrawHorizonBitmap(int nX, int nY)
         if (nX) {
             rect.left = g_nHorizonHalfWidth - nX;
             rect.right = g_nHorizonHalfWidth;
-            IDirectDrawSurface_BltFast(g_pBackBufferDDSurface, g_dwInsetX, g_dwInsetY + nY,
+            IDirectDrawSurface_BltFast(g_pBackBufferDDSurface, rr95_wide_scene_inset(g_dwInsetX), g_dwInsetY + nY,
                                                 pSecond, &rect, DDBLTFAST_WAIT);
             nRemaining -= nX;
         }
         rect.left = 0;
         rect.right = g_nHorizonHalfWidth < nRemaining ? g_nHorizonHalfWidth : nRemaining;
-        IDirectDrawSurface_BltFast(g_pBackBufferDDSurface, g_dwInsetX + nX, g_dwInsetY + nY,
+        IDirectDrawSurface_BltFast(g_pBackBufferDDSurface, rr95_wide_scene_inset(g_dwInsetX) + nX, g_dwInsetY + nY,
                                             pFirst, &rect, DDBLTFAST_WAIT);
-        nRemaining -= rect.right;
+        nRemaining -= rect.right; nRemaining = rr95_wide_sky_extend(rr95_wide_scene_inset(g_dwInsetX) + nX + rect.right, g_dwInsetY + nY, &pSecond, pFirst, &rect, nRemaining);
         rect.right = g_nHorizonHalfWidth < nRemaining ? g_nHorizonHalfWidth : nRemaining;
         if (rect.right)
-            IDirectDrawSurface_BltFast(g_pBackBufferDDSurface, g_dwScreenWidth - rect.right + g_dwInsetX,
+            IDirectDrawSurface_BltFast(g_pBackBufferDDSurface, g_dwScreenWidth - rect.right + rr95_wide_scene_inset(g_dwInsetX),
                                                 g_dwInsetY + nY, pSecond, &rect, DDBLTFAST_WAIT);
     }
 }
@@ -265,7 +273,7 @@ void RenderHudOverlay(void)
         else { rect.right = 320; nY = 240 - *(int *)&g_dwHudSurfaceRows; }
         RestoreLostSurface(g_pBackBufferDDSurface);
         RestoreLostSurface(g_pHudSurface);
-        IDirectDrawSurface_BltFast(g_pBackBufferDDSurface, g_dwInsetX, g_dwInsetY + nY,
+        rr95_race_hud_blt(g_pBackBufferDDSurface, g_dwInsetX, g_dwInsetY + nY,
                                             g_pHudSurface, &rect, DDBLTFAST_WAIT | DDBLTFAST_SRCCOLORKEY);
     }
 }
@@ -315,16 +323,16 @@ void __fastcall DrawHudElement(int nValue, int nX, int nY, char bVertical)
             background.bottom = 18;
         }
         RestoreLostSurface(g_pBackBufferDDSurface);
-        RestoreLostSurface(g_pMeterSurface);
+        RestoreLostSurface(g_pMeterSurface); if (!bVertical && g_bMiniDash == 1 && rr95_race_scale8 != RR_RACE_SCALE_ONE) { rr95_race_minidash_health(g_pBackBufferDDSurface, g_dwInsetX + nX, g_dwInsetY + nY, g_pMeterSurface, &background, &fill); return; }
         if (bVertical) {
-            IDirectDrawSurface_BltFast(g_pBackBufferDDSurface, g_dwInsetX + nX, g_dwInsetY + nY,
+            rr95_race_hud_blt(g_pBackBufferDDSurface, g_dwInsetX + nX, g_dwInsetY + nY,
                                                 g_pMeterSurface, &fill, DDBLTFAST_WAIT);
-            IDirectDrawSurface_BltFast(g_pBackBufferDDSurface, g_dwInsetX + nX, g_dwInsetY + nY,
+            rr95_race_hud_blt(g_pBackBufferDDSurface, g_dwInsetX + nX, g_dwInsetY + nY,
                                                 g_pMeterSurface, &background, DDBLTFAST_WAIT);
         } else {
-            IDirectDrawSurface_BltFast(g_pBackBufferDDSurface, g_dwInsetX + nX, g_dwInsetY + nY,
+            rr95_race_hud_blt(g_pBackBufferDDSurface, g_dwInsetX + nX, g_dwInsetY + nY,
                                                 g_pMeterSurface, &background, DDBLTFAST_WAIT);
-            IDirectDrawSurface_BltFast(g_pBackBufferDDSurface, g_dwInsetX + nX + 1, g_dwInsetY + nY + 1,
+            rr95_race_hud_blt(g_pBackBufferDDSurface, g_dwInsetX + nX + 1, g_dwInsetY + nY + 1,
                                                 g_pMeterSurface, &fill, DDBLTFAST_WAIT);
         }
     }
@@ -355,10 +363,10 @@ void __fastcall DrawHudBar(int nValue, int nX, int nY)
         }
         RestoreLostSurface(g_pBackBufferDDSurface);
         RestoreLostSurface(g_pMeterSurface);
-        IDirectDrawSurface_BltFast(g_pBackBufferDDSurface, g_dwInsetX + nX, g_dwInsetY + nY,
+        rr95_race_hud_blt(g_pBackBufferDDSurface, g_dwInsetX + nX, g_dwInsetY + nY,
                                             g_pMeterSurface, &background, DDBLTFAST_WAIT | DDBLTFAST_SRCCOLORKEY);
         if (nValue)
-            IDirectDrawSurface_BltFast(g_pBackBufferDDSurface, g_dwInsetX + nX, g_dwInsetY + nY,
+            rr95_race_hud_blt(g_pBackBufferDDSurface, g_dwInsetX + nX, g_dwInsetY + nY,
                                                 g_pMeterSurface, &fill, DDBLTFAST_WAIT | DDBLTFAST_SRCCOLORKEY);
     }
 }
@@ -643,14 +651,14 @@ DWORD RasterizeQuadQueue(void)
         if (LockSurface(g_pBackBufferDDSurface, &desc)) {
             g_dwRenderPitch = desc.lPitch;
             g_bBackBufferDDLocked = 1;
-            g_pFrameBuffer = (BYTE *)desc.lpSurface + desc.lPitch * g_dwInsetY + g_dwInsetX;
+            g_pFrameBuffer = (BYTE *)desc.lpSurface + desc.lPitch * g_dwInsetY + rr95_wide_scene_inset(g_dwInsetX);
         }
     }
     if (g_bBackBufferDDLocked) {
-        for (; g_pQuadQueueNextNode; g_pQuadQueueNextNode = g_pQuadQueueNextNode->pNext) {
+        rr95_distance_haze_raster(); for (; g_pQuadQueueNextNode; g_pQuadQueueNextNode = g_pQuadQueueNextNode->pNext) {
             pTexture = g_pQuadQueueNextNode->pTexture;
             if (!pTexture) continue;
-            dwFlags = pTexture->dwFlags;
+            rr95_distance_haze_quad(g_pQuadQueueNextNode->bPad3F); rr95_distance_haze_at(g_pQuadQueueNextNode); dwFlags = pTexture->dwFlags;
             pPoints = g_pQuadQueueNextNode->aPoints;
             nBound = pPoints[6];
             if (pPoints[4] <= nBound) nBound = pPoints[4];
@@ -704,7 +712,7 @@ DWORD RasterizeQuadQueue(void)
             g_aTextureQuadVertices[3].nY = (short)pPoints[7];
             g_aTextureQuadVertices[3].wU = *pFlipX ? (WORD)g_pQuadQueueNextNode->nSrcRight - 1 : (WORD)g_pQuadQueueNextNode->nSrcLeft + 1;
             g_aTextureQuadVertices[3].wV = *pFlipY ? (WORD)g_pQuadQueueNextNode->nSrcTop + 1 : (WORD)g_pQuadQueueNextNode->nSrcBottom - 1;
-            DrawTexturedQuad();
+            rr95_bike_shadows_quad((dwFlags & TEXTURE_REMAP_SKIN) != 0, g_pQuadQueueNextNode->bIndex); rr95_twin_quad((dwFlags & TEXTURE_REMAP_SKIN) != 0, g_pQuadQueueNextNode->bIndex, g_pQuadQueueNextNode); DrawTexturedQuad(); rr95_bike_shadow_lut = 0; rr95_twin_quad(0, 0, 0);
         }
     }
     return 1;
@@ -884,31 +892,4 @@ void __fastcall FillFlatColorQuad(int *pPoints, BYTE bColor)
 // FillBuffer @ 0x0044db30 -- __fastcall(ECX = byte count, DL = color), stack = destination.
 // Retail is inline assembly: bytes up to dword alignment, a dword fill, then the byte tail.
 // FUNCTION: ROADRASH 0x0044db30
-void __fastcall FillBuffer(int nCount, BYTE bColor, BYTE *pDestination)
-{
-    __asm {
-        mov ebx, nCount
-        mov al, bColor
-        mov edi, pDestination
-        cmp ebx, 3
-        jle Tail
-        mov ecx, edi
-        neg ecx
-        and ecx, 3
-        je Aligned
-        sub ebx, ecx
-        rep stosb
-    Aligned:
-        mov ah, al
-        mov ecx, eax
-        shl eax, 16
-        mov ax, cx
-        mov ecx, ebx
-        and ebx, 3
-        shr ecx, 2
-        rep stosd
-    Tail:
-        mov ecx, ebx
-        rep stosb
-    }
-}
+void __fastcall FillBuffer(int nCount, BYTE bColor, BYTE *pDestination);

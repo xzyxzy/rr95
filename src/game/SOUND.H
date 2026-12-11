@@ -12,7 +12,11 @@
 #endif
 #endif
 
+#if defined(_WIN64)
+#pragma pack(push, 8)
+#else
 #pragma pack(push, 1)
+#endif
 typedef struct SoundEffect {
     BYTE *pSampleData; // 0x00, GlobalAlloc'd WAV data, freed once the buffer holds a copy
     DWORD dwSampleBytes; // 0x04
@@ -33,8 +37,13 @@ typedef struct SoundStreamTable {
     BYTE bMidiLoaded; // 0x114
 } SoundStreamTable;
 #pragma pack(pop)
+#if defined(_WIN64)
+STATIC_ASSERT(sizeof(SoundEffect) == 0x38 && offsetof(SoundEffect, pWaveFormat) == 0x10 && offsetof(SoundEffect, pSoundBuffer) == 0x30, SoundEffectSize);
+STATIC_ASSERT(sizeof(SoundStreamTable) == 0x230 && offsetof(SoundStreamTable, bMidiLoaded) == 0x228, SoundStreamTableSize);
+#else
 STATIC_ASSERT(sizeof(SoundEffect) == 0x28, SoundEffectSize);
 STATIC_ASSERT(sizeof(SoundStreamTable) == 0x115, SoundStreamTableSize);
+#endif
 
 extern SoundStreamTable g_SoundEffectTable;
 DWORD __fastcall ReleaseSoundBuffer(SoundEffect *pTrack);

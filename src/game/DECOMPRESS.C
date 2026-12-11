@@ -1,3 +1,4 @@
+#include "../compat/upstream_declarations.h"
 #include <windows.h>
 #include <string.h>
 #include "DECODECTX.H"
@@ -50,11 +51,19 @@ void __fastcall DecompressChunk(void *pInput, DWORD *pnSize, DWORD *pUserData)
     *pdwCrc = crc32((BYTE *)pInput, pnSize, pdwCrc);
 }
 
+#if defined(_WIN64)
+#include "../compat/codec_workspace.h"
+#else
 #include "INPUT.H"
+#endif
 
 extern DWORD g_dwDecompressReadCount; // DECWORK.C, alongside the workspace
 extern DWORD g_dwDecompressReadWrapPoint;
+#if defined(_WIN64)
+extern BYTE g_abHuffmanWorkspace[RR95_HUFFMAN_WORKSPACE_SIZE];
+#else
 extern BYTE g_abHuffmanWorkspace[0x3134];
+#endif
 typedef DWORD (__fastcall *DecodeReadFn)(void *, DWORD *, DWORD *);
 typedef void (__fastcall *DecodeWriteFn)(void *, DWORD *, DWORD *);
 DWORD __fastcall ReadDecompressorInput(void *, DWORD *, DWORD *);
@@ -176,7 +185,11 @@ int __fastcall CompressBuffer(struct DecodeContext *pContext, DWORD dwType, DWOR
     void *pWorkspace;
     int nResult;
     pContext->dwInputLeft = 0;
+#if defined(_WIN64)
+    pWorkspace = malloc(RR95_IMPLODE_WORKSPACE_SIZE);
+#else
     pWorkspace = malloc(CMP_BUFFER_SIZE);
+#endif
     if (!pWorkspace) {
         return -1;
     }

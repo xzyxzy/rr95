@@ -1,3 +1,6 @@
+#include "../compat/race_detail_bridge.h"
+#include "../compat/race_resolution_bridge.h"
+#include "../compat/distance_haze_bridge.h"
 #include <windows.h>
 #include "RENDERREC.H"
 #include "DYNFRAME.H"
@@ -93,11 +96,19 @@ void __fastcall LinkRenderNode(struct RenderNode *pEntry, struct QuadQueueNode *
 
 // The pool entry and its embedded rasterizer node.
 #include <stddef.h>
+#if defined(_WIN64)
+STATIC_ASSERT(sizeof(struct RenderNode) == 0xc8 && offsetof(struct RenderNode, dwPaletteCount) == 4, SceneRenderNodeSize);
+STATIC_ASSERT(sizeof(struct QuadQueueNode) == 0x48, SceneQuadQueueNodeSize);
+STATIC_ASSERT(offsetof(struct RenderNode, queue) == 0x80, SceneEmbeddedQueueOffset);
+STATIC_ASSERT(offsetof(struct RenderNode, aCorners) == 0x54, SceneSourceCornersOffset);
+STATIC_ASSERT(offsetof(struct QuadQueueNode, aPoints) == 0x20, SceneQueuePointsOffset);
+#else
 STATIC_ASSERT(sizeof(struct RenderNode) == 0xa8, SceneRenderNodeSize);
 STATIC_ASSERT(sizeof(struct QuadQueueNode) == 0x40, SceneQuadQueueNodeSize);
 STATIC_ASSERT(offsetof(struct RenderNode, queue) == 0x68, SceneEmbeddedQueueOffset);
 STATIC_ASSERT(offsetof(struct RenderNode, aCorners) == 0x44, SceneSourceCornersOffset);
 STATIC_ASSERT(offsetof(struct QuadQueueNode, aPoints) == 0x18, SceneQueuePointsOffset);
+#endif
 
 #include "SESSIONROSTER.H"
 
@@ -141,13 +152,21 @@ DWORD __fastcall BuildSceneRenderList(struct RenderNode *pFirst)
     g_pQuadQueueNextNode = g_pSceneRenderListHead;
     CopyRenderNodeData(g_pQuadQueueNextNode, pEntry);
 
+#if defined(_WIN64)
+    if (!(pEntry->dwFlags & RENDER_LIST_END)) {
+#else
     if (pEntry->dwPlut != RENDER_LIST_END) {
+#endif
         pEntry = pEntry->pNext;
         while (pEntry) {
             g_pQuadQueueNextNode->pNext = &pEntry->queue;
             g_pQuadQueueNextNode = g_pQuadQueueNextNode->pNext;
             CopyRenderNodeData(g_pQuadQueueNextNode, pEntry);
+#if defined(_WIN64)
+            if (pEntry->dwFlags & RENDER_LIST_END) {
+#else
             if (pEntry->dwPlut == RENDER_LIST_END) {
+#endif
                 break;
             }
             pEntry = pEntry->pNext;
@@ -156,7 +175,7 @@ DWORD __fastcall BuildSceneRenderList(struct RenderNode *pFirst)
 
     g_pQuadQueueNextNode->pNext = 0;
     g_pQuadQueueNextNode = g_pSceneRenderListHead;
-    RasterizeQuadQueue();
+    RasterizeQuadQueue(); rr95_distance_haze_end();
     return 1;
 }
 
@@ -167,15 +186,15 @@ DWORD __fastcall BuildSceneRenderList(struct RenderNode *pFirst)
 // FUNCTION: ROADRASH 0x0040ffc0
 void __fastcall CopyRenderNodeData(struct QuadQueueNode *pNode, struct RenderNode *pEntry)
 {
-    pNode->aPoints[0] = (pEntry->aCorners[0] >> g_dwRenderNodeCoordShift) & g_dwRenderNodeCoordSnapMask;
-    pNode->aPoints[1] = (pEntry->aCorners[1] >> g_dwRenderNodeCoordShift) & g_dwRenderNodeCoordSnapMask;
-    pNode->aPoints[2] = (pEntry->aCorners[2] >> g_dwRenderNodeCoordShift) & g_dwRenderNodeCoordSnapMask;
-    pNode->aPoints[3] = (pEntry->aCorners[3] >> g_dwRenderNodeCoordShift) & g_dwRenderNodeCoordSnapMask;
-    pNode->aPoints[4] = (pEntry->aCorners[4] >> g_dwRenderNodeCoordShift) & g_dwRenderNodeCoordSnapMask;
-    pNode->aPoints[5] = (pEntry->aCorners[5] >> g_dwRenderNodeCoordShift) & g_dwRenderNodeCoordSnapMask;
-    pNode->aPoints[6] = (pEntry->aCorners[6] >> g_dwRenderNodeCoordShift) & g_dwRenderNodeCoordSnapMask;
-    pNode->aPoints[7] = (pEntry->aCorners[7] >> g_dwRenderNodeCoordShift) & g_dwRenderNodeCoordSnapMask;
-    LinkRenderNode(pEntry, pNode);
+    DWORD coordMask = (pEntry->dwFlags & RR95_VEHICLE_ART_NODE) ? 0xffffffffu : g_dwRenderNodeCoordSnapMask; if (rr95_race_scale8 != RR_RACE_SCALE_ONE) rr95_race_project(pNode->aPoints, pEntry->aCorners); else { pNode->aPoints[0] = (pEntry->aCorners[0] >> g_dwRenderNodeCoordShift) & coordMask;
+    pNode->aPoints[1] = (pEntry->aCorners[1] >> g_dwRenderNodeCoordShift) & coordMask;
+    pNode->aPoints[2] = (pEntry->aCorners[2] >> g_dwRenderNodeCoordShift) & coordMask;
+    pNode->aPoints[3] = (pEntry->aCorners[3] >> g_dwRenderNodeCoordShift) & coordMask;
+    pNode->aPoints[4] = (pEntry->aCorners[4] >> g_dwRenderNodeCoordShift) & coordMask;
+    pNode->aPoints[5] = (pEntry->aCorners[5] >> g_dwRenderNodeCoordShift) & coordMask;
+    pNode->aPoints[6] = (pEntry->aCorners[6] >> g_dwRenderNodeCoordShift) & coordMask;
+    pNode->aPoints[7] = (pEntry->aCorners[7] >> g_dwRenderNodeCoordShift) & coordMask;
+    } LinkRenderNode(pEntry, pNode);
 }
 
 // LinkRenderNode @ 0x00410080 -- __fastcall(ECX = source entry, EDX = embedded node).
@@ -191,7 +210,11 @@ void __fastcall LinkRenderNode(struct RenderNode *pEntry, struct QuadQueueNode *
     if (pNode->pTexture) {
         if (pEntry->pSource == g_pBikerSheetSentinel) {
             int nSprite = pEntry->dwRemapIndex;
+#if defined(_WIN64)
+            int nFrame = pEntry->dwFrameIndex;
+#else
             int nFrame = pEntry->dwFrameOrResource;
+#endif
             if (nSprite >= 0 && nFrame >= 0 &&
                 ((nSprite != 0xde && nSprite != 0xdf) || nFrame < 45) &&
                 ((nSprite >= g_nMaxRacerCount - 1 && nSprite != 0xe0) || nFrame < 326)) {

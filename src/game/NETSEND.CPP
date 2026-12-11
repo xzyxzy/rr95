@@ -11,8 +11,13 @@ extern UINT g_uNetworkTimer;
 
 
 // ProcessNetworkPlayers @ 0x00430e90, in NETTICK.C -- five-argument WinMM callback, RET 0x14 at 0x00430f61.
+#if defined(_WIN64)
+void CALLBACK ProcessNetworkPlayers(UINT nTimerId, UINT nMessage, DWORD_PTR dwUser,
+                                    DWORD_PTR dwReserved1, DWORD_PTR dwReserved2);
+#else
 void CALLBACK ProcessNetworkPlayers(UINT nTimerId, UINT nMessage, DWORD dwUser,
                                     DWORD dwReserved1, DWORD dwReserved2);
+#endif
 
 enum { TIMER_PERIOD_MS = 33, TIMER_RESOLUTION_MS = 1 };
 

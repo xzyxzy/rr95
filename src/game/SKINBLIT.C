@@ -1,3 +1,7 @@
+#include "../compat/game_declarations.h"
+#include "../compat/opponents_bridge.h"
+#include "../compat/upstream_declarations.h"
+#include "../compat/punch_shadow_fix_bridge.h"
 #include "SKINBLIT.H"
 
 struct BikerFileSlot;
@@ -19,7 +23,7 @@ int LoadBikerFrameTables(void)
               ReadBikerSpriteFile("Cop", &g_aCopFramesBufferAlloc, g_aCopFrames, COP_FRAME_COUNT) &&
               ReadBikerSpriteFile("Shadow", &g_aShadowFileAlloc, g_aShadowFrames, BIKER_FRAME_COUNT) &&
               ReadBikerSpriteFile("ShadoC", &g_aShadoCFileAlloc, g_aShadoCFrames, COP_FRAME_COUNT);
-    if (!bLoaded) ReleaseBikerFrameTables();
+    if (!bLoaded) ReleaseBikerFrameTables(); else rr95_punch_shadow_fix(g_aShadowFrames[RR95_PUNCH_SHADOW_FRAME].pPixels, &g_aShadowFrames[RR95_PUNCH_SHADOW_FRAME].nWidth, &g_aShadowFrames[RR95_PUNCH_SHADOW_FRAME].nHeight);
     return bLoaded;
 }
 
@@ -139,11 +143,11 @@ void __fastcall BlitRemappedSkinBitmap(struct QuadQueueNode *pQuad)
     int nRows;
     int nColumns;
 
-    if (nSprite < g_nMaxRacerCount - 1) {
+    if (nSprite < g_nMaxRacerCount - 1 || rr95_opponents_paint_row(nSprite)) {
         pFrame = &g_aBobBikerFrames[nFrame];
         pSource = pFrame->pPixels;
         pRow = ((struct DynamicFrame *)pNode->pTexture)->pPixels;
-        pRemap = g_abRiderSkinRemap[nSprite];
+        pRemap = nSprite < g_nMaxRacerCount - 1 ? g_abRiderSkinRemap[nSprite] : rr95_opponents_paint_row(nSprite);
         pNode->nSrcLeft = pNode->nSrcTop = 0;
         pNode->nSrcRight = pFrame->nWidth;
         pNode->nSrcBottom = pFrame->nHeight;

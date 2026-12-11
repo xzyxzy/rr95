@@ -1,3 +1,6 @@
+#include "../compat/lan_lobby_bridge.h"
+#include "../compat/lan_adapter_bridge.h"
+#include "../compat/upstream_declarations.h"
 #include <windows.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -21,6 +24,9 @@ int g_nNetworkState = 0;
 extern char g_szQuickChatValueName[];
 // GLOBAL: ROADRASH 0x0046c450
 char *g_pQuickChatValueName = g_szQuickChatValueName;
+#if defined(_WIN64)
+static MenuControl *g_pQuickChatRow;
+#endif
 // GLOBAL: ROADRASH 0x0046c458
 MenuControl g_abNetworkChatControls[2] = {
     {0, 0, 0x177, 316, 0, 324, 92},
@@ -332,7 +338,7 @@ DWORD __fastcall LobbyOpenHostTransportPopup(DWORD *pControl)
 {
     g_pfnLobbyPopupApplySelection = SelectHostTransport;
     g_QuickChatRegistryState.pfnCallback = LobbyOpenHostAiBikersPopup;
-    ArrangeDialogControls(4, g_popupHostTransport, g_nNetworkTransport - LOBBY_TRANSPORT_BASE);
+    rr95_lan_transport_choices(&g_popupHostTransport[1].bEnabled, &g_popupHostTransport[3].bEnabled, &g_nNetworkTransport); ArrangeDialogControls(4, g_popupHostTransport, g_nNetworkTransport - LOBBY_TRANSPORT_BASE);
     return 0;
 }
 
@@ -470,7 +476,7 @@ DWORD __fastcall LobbyOpenJoinTransportPopup(DWORD *pControl)
 {
     g_pfnLobbyPopupApplySelection = OpenDialogWindow;
     g_QuickChatRegistryState.pfnCallback = LobbyEnterCharacterScreen;
-    ArrangeDialogControls(4, g_popupJoinTransport, g_nNetworkTransport - LOBBY_TRANSPORT_BASE);
+    rr95_lan_transport_choices(&g_popupJoinTransport[1].bEnabled, &g_popupJoinTransport[3].bEnabled, &g_nNetworkTransport); ArrangeDialogControls(4, g_popupJoinTransport, g_nNetworkTransport - LOBBY_TRANSPORT_BASE);
     return 0;
 }
 
@@ -508,7 +514,7 @@ void __fastcall OpenDialogWindow(int nTransport)
                     if (g_SelectedHostEntry.awPorts[nClient] == join.address.udp.sin_port) bUsed = 1;
                 }
             } while (bUsed);
-            InitializeNetworkClient(0, (const union PeerAddress *)&g_SelectedHostEntry);
+            rr95_lan_join_address(g_nNetworkTransport == SESSION_UDP, &join, &g_SelectedHostEntry); InitializeNetworkClient(0, (const union PeerAddress *)&g_SelectedHostEntry);
             ResetClientConnection(0);
             g_dwSessionCounter = 1;
             SendNetworkDatagram(&g_SelectedHostEntry, SESSION_JOIN, (const char *)&join, 0x13);
@@ -549,7 +555,7 @@ DWORD __fastcall ShowRosterDialog(int nTransport)
         dwResult = (BYTE)InitializeNetworkLayer();
         if (dwResult) {
             ResetAllNetworkClients((DWORD *)"IDLE", g_bIsNetworkHost);
-            dwResult = DialogBoxParam(0, MAKEINTRESOURCE(ROSTER_DIALOG), g_dwMainWindow, RosterDialogProc, nTransport);
+            dwResult = rr95_lan_game_list(nTransport, &g_pRosterHead, &g_SelectedHostEntry);
         }
     } else {
         g_dwNetPublishBits = 3;
@@ -588,7 +594,11 @@ int __fastcall InitializeDialogState(MenuControl *pControl)
     g_manoControls[2].bEnabled = bNetwork;
     SetGameMode(GAME_MODE_NETWORK);
     if (g_bIsNetworkHost && !g_bDialogTimerActive && g_nLobbyStatus != 2 && g_nNetworkTransport != NETWORK_TRANSPORT_TAPI) {
+#if defined(_WIN64)
+        SetTimer(g_dwMainWindow, SESSION_TIMER, 500, RefreshRosterDialog);
+#else
         SetTimer(g_dwMainWindow, SESSION_TIMER, 500, (TIMERPROC)RefreshRosterDialog);
+#endif
         g_bDialogTimerActive = 1;
     }
     if (pControl) return pControl->nNextScreen;
@@ -597,7 +607,11 @@ int __fastcall InitializeDialogState(MenuControl *pControl)
 
 // RefreshRosterDialog @ 0x004301e0 -- __stdcall TIMERPROC; all four arguments unused, RET 0x10.
 // FUNCTION: ROADRASH 0x004301e0
+#if defined(_WIN64)
+void CALLBACK RefreshRosterDialog(HWND hWnd, UINT nMessage, UINT_PTR nTimer, DWORD dwTime)
+#else
 void CALLBACK RefreshRosterDialog(HWND hWnd, UINT nMessage, UINT nTimer, DWORD dwTime)
+#endif
 {
     struct JoinPacket packet;
     int nCount;
@@ -1069,7 +1083,11 @@ void __fastcall InitializeRiderDataSlot(int nClient);
 
 int __fastcall InitializeDialogState(MenuControl *pControl);
 
+#if defined(_WIN64)
+void CALLBACK RefreshRosterDialog(HWND hWnd, UINT nMessage, UINT_PTR nTimer, DWORD dwTime);
+#else
 void CALLBACK RefreshRosterDialog(HWND hWnd, UINT nMessage, UINT nTimer, DWORD dwTime);
+#endif
 
 
 void __fastcall BuildRosterStatus(int nFree, int nStatus);
@@ -1241,7 +1259,11 @@ extern BYTE g_bPeerConnected;
 
 // ProcessNetworkPlayers @ 0x00430e90 -- __stdcall WinMM callback; all five callback arguments are unused.
 // FUNCTION: ROADRASH 0x00430e90
+#if defined(_WIN64)
+void CALLBACK ProcessNetworkPlayers(UINT nTimerId, UINT nMessage, DWORD_PTR dwUser, DWORD_PTR dwReserved1, DWORD_PTR dwReserved2)
+#else
 void CALLBACK ProcessNetworkPlayers(UINT nTimerId, UINT nMessage, DWORD dwUser, DWORD dwReserved1, DWORD dwReserved2)
+#endif
 {
     DWORD adwMessage[32];
     DWORD dwTag;
@@ -1344,7 +1366,11 @@ void __fastcall InitializeRiderDataSlot(int nClient);
 
 int __fastcall InitializeDialogState(MenuControl *pControl);
 
+#if defined(_WIN64)
+void CALLBACK RefreshRosterDialog(HWND hWnd, UINT nMessage, UINT_PTR nTimer, DWORD dwTime);
+#else
 void CALLBACK RefreshRosterDialog(HWND hWnd, UINT nMessage, UINT nTimer, DWORD dwTime);
+#endif
 
 
 void __fastcall BuildRosterStatus(int nFree, int nStatus);
@@ -1660,7 +1686,11 @@ void __fastcall InitializeRiderDataSlot(int nClient);
 
 int __fastcall InitializeDialogState(MenuControl *pControl);
 
+#if defined(_WIN64)
+void CALLBACK RefreshRosterDialog(HWND hWnd, UINT nMessage, UINT_PTR nTimer, DWORD dwTime);
+#else
 void CALLBACK RefreshRosterDialog(HWND hWnd, UINT nMessage, UINT nTimer, DWORD dwTime);
+#endif
 
 
 void __fastcall BuildRosterStatus(int nFree, int nStatus);

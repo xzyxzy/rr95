@@ -1,3 +1,5 @@
+#include "../compat/vibration_bridge.h"
+#include "../compat/upstream_declarations.h"
 #include "BIKECONTROL.H"
 #include "BIKEIMPACT.H"
 #include "ANIMCHAN.H"
@@ -14,7 +16,11 @@
 #define MOUNT_DOWN 2
 // The entity's five position fields, nZ to pTile, or their nPrev copies; and three ints: the speeds,
 // the velocities, or nPitch with the heading and lean.
+#if defined(_WIN64)
+#include "RENDERREC.H"
+#else
 #define ENTITY_POSITION_SIZE (5 * sizeof(int))
+#endif
 #define ENTITY_VECTOR_SIZE (3 * sizeof(int))
 
 // RANDTRACK.C owns both complete collision records.
@@ -41,7 +47,7 @@ void __fastcall ThrowRiderFromBike(struct Racer *pBike, const int *pRiderImpulse
         !((nKind == RACER_KIND_OPPONENT || (g_pCopRacer && g_pCopRacer == pBike)) &&
           (BYTE)g_abNetworkRacerOwner[pBike->bSlot] == (BYTE)g_pPlayerRacer->bSlot) &&
         g_abNetworkRacerOwner[pBike->bSlot] != -1) return;
-    if (pBike->nMountState) return;
+    if (pBike->nMountState) return; rr95_vibration_contact(pBike, 60000, 2000);
     if (nKind == RACER_KIND_PLAYER ||
         ((nKind == RACER_KIND_OPPONENT || (g_pCopRacer && g_pCopRacer == pBike)) &&
          (BYTE)g_abNetworkRacerOwner[pBike->bSlot] == (BYTE)g_pPlayerRacer->bSlot)) {
@@ -51,8 +57,13 @@ void __fastcall ThrowRiderFromBike(struct Racer *pBike, const int *pRiderImpulse
     if (g_pCopRacer && g_pCopRacer->pRider == pRider)
         QueueAudioEvent(AUDIO_EVENT_COP_SIREN, 0, 0);
 
+#if defined(_WIN64)
+    memcpy(&pRider->nZ, &pBike->nZ, ENTITY_POSITION_BYTES);
+    memcpy(&pRider->nPrevZ, &pBike->nPrevZ, ENTITY_POSITION_BYTES);
+#else
     memcpy(&pRider->nZ, &pBike->nZ, ENTITY_POSITION_SIZE);
     memcpy(&pRider->nPrevZ, &pBike->nPrevZ, ENTITY_POSITION_SIZE);
+#endif
     memcpy(&pRider->nPitch, &pBike->nPitch, ENTITY_VECTOR_SIZE);
     pRider->nLean = 0;
     pBike->nRollDrag = 0x5f;
@@ -150,8 +161,13 @@ void __fastcall ApplyReceivedRiderEjection(struct Racer *pBike)
     pPacket->bPresent = 0;
     if (g_pCopRacer && g_pCopRacer->pRider == pRider)
         QueueAudioEvent(AUDIO_EVENT_COP_SIREN, 0, 0);
+#if defined(_WIN64)
+    memcpy(&pRider->nZ, &pBike->nZ, ENTITY_POSITION_BYTES);
+    memcpy(&pRider->nPrevZ, &pBike->nPrevZ, ENTITY_POSITION_BYTES);
+#else
     memcpy(&pRider->nZ, &pBike->nZ, ENTITY_POSITION_SIZE);
     memcpy(&pRider->nPrevZ, &pBike->nPrevZ, ENTITY_POSITION_SIZE);
+#endif
     memcpy(&pRider->nPitch, &pBike->nPitch, ENTITY_VECTOR_SIZE);
     pRider->nLean = 0;
     pBike->nRollDrag = 0x5f;
@@ -280,7 +296,11 @@ void __fastcall ResetRiderState(struct Racer *pBike)
     SetRacerAnimation((AnimChannel *)&pBike->pRider->dwAnimCans, 0);
     SetRacerNextAnimation(pChannel, 0);
     SetRacerNextAnimation((AnimChannel *)&pBike->pRider->dwAnimCans, 0);
+#if defined(_WIN64)
+    pBike->pAnimFrame = 0;
+#else
     *(int *)&pBike->pAnimFrame = 0;
+#endif
     pBike->nRollDrag = 8;
     pStats = pBike->pRider->pStats;
     pStats->nHealth = pStats->nHealthCap;
@@ -324,14 +344,22 @@ void __fastcall HandleRiderCollisionResponse(struct Rider *pRider)
             nSpeed = abs(pRider->nSpeed);
             if (nSpeed > 500) pRider->nVerticalSpeed = abs(pRider->nVerticalSpeed / 2) + nSpeed / 16;
             else pRider->nVerticalSpeed = 0;
+#if defined(_WIN64)
+            pRider->nSpeed -= pRider->nSpeed / 4;
+#else
             *(int *)((int)pRider + FIELD_OFFSET(struct Rider, nSpeed)) -= *(int *)((int)pRider + FIELD_OFFSET(struct Rider, nSpeed)) / 4;
+#endif
             if (pAnimation->bSeq != 33 && pAnimation->bSeq != 29) {
                 SetRacerAnimation(pAnimation, 28);
                 SetRacerNextAnimation(pAnimation, 28);
             }
             if (pRider->nVerticalSpeed > 0x150) pRider->nVerticalSpeed = 0x150;
             if (pRider->pBike->nMountState == 2 && pOther->nSpeed > 1700) {
+#if defined(_WIN64)
+                pRider->nSpeed += pOther->nSpeed / 4;
+#else
                 *(int *)((int)pRider + FIELD_OFFSET(struct Rider, nSpeed)) += pOther->nSpeed / 4;
+#endif
                 pRider->pBike->nMountState = 1;
                 SetRacerAnimation(pAnimation, 34);
                 SetRacerNextAnimation(pAnimation, 38);
@@ -356,7 +384,11 @@ void __fastcall HandleRiderCollisionResponse(struct Rider *pRider)
     pRider->nImpulseVertical = 0;
     pRider->nImpulseForward = 0;
     pRider->bContactSides = 0;
+#if defined(_WIN64)
+    if (pRider->nSpeed > 30000) pRider->nSpeed = 30000;
+#else
     if (*(int *)((int)pRider + FIELD_OFFSET(struct Rider, nSpeed)) > 30000) pRider->nSpeed = 30000;
+#endif
     if (pRider->nSpeed < -2000) pRider->nSpeed = -2000;
     if (pRider->nVerticalSpeed > 10000) pRider->nVerticalSpeed = 10000;
     if (pRider->nVerticalSpeed < -10000) pRider->nVerticalSpeed = -10000;
@@ -381,7 +413,11 @@ void __fastcall HandleBikeCollisionResponse(struct Racer *pBike)
     int nValue;
     char bThrown;
     int nReference;
+#if defined(_WIN64)
+    const struct TileHazard *pHazard;
+#else
     BYTE *pHazard;
+#endif
     int nLimit;
     int nSpeed;
     int nScale;
@@ -390,25 +426,45 @@ void __fastcall HandleBikeCollisionResponse(struct Racer *pBike)
     int nReason;
 
     pRider = pBike->pRider;
+#if defined(_WIN64)
+    nSpeed = pBike->nSpeed;
+#else
     nSpeed = *(int *)((int)pBike + FIELD_OFFSET(struct Racer, nSpeed));
+#endif
     nScale = pBike->nImpulseScale;
+#if defined(_WIN64)
+    pOther = pBike->pCollider;
+#else
     pOther = *(struct Entity **)((int)pBike + FIELD_OFFSET(struct Racer, pCollider));
+#endif
     nReason = 6;
     pImpulse = &pBike->nImpulseForward;
     nDamage = (abs(pImpulse[0]) + abs(pImpulse[1]) + abs(pImpulse[2])) >> 10;
-    bThrown = 0;
+    bThrown = 0; nReference = nDamage;
     if (!(pOther == (struct Entity *)pRider && pBike->nSpeed < 10 && !pBike->nRise)) {
         if (!pBike->nMountState) {
             if ((int)pOther->dwKind == 2) {
+#if defined(_WIN64)
+                pHazard = (const struct TileHazard *)pOther->pHazard;
+#else
                 pHazard = pOther->pHazard;
+#endif
                 if ((pBike->nZ >> 8) != pRider->nContactTile) {
+#if defined(_WIN64)
+                    switch (pHazard->bKind) {
+#else
                     switch (pHazard[2]) {
+#endif
                     case 3: case 6: case 9: pBike->nGripLossTimer = 60; break;
                     case 4: case 7: case 10: pBike->nGripLossTimer = 120; break;
                     case 5: case 8: case 11: pBike->nGripLossTimer = 180; break;
                     }
                     if (nSpeed > 1000) {
+#if defined(_WIN64)
+                        pRider->bContactSeq = pHazard->bShape;
+#else
                         pRider->bContactSeq = pHazard[0];
+#endif
                         pRider->bContactFrame = 1;
                         pRider->dwContactTime = g_dwFrameCounter;
                         pRider->nContactTile = pBike->nZ >> 8;
@@ -418,7 +474,7 @@ void __fastcall HandleBikeCollisionResponse(struct Racer *pBike)
                     pBike->nLateralSpeed = 0;
                     pBike->nSteerLean = pBike->nSteerLean / 2 + pBike->nSteerLean;
                 }
-                goto clamp;
+                rr95_vibration_contact(pBike, 16000, 150); goto clamp;
             }
             pRider->bContactFrame = 0;
             if ((int)pOther->dwKind == 1)
@@ -435,12 +491,16 @@ void __fastcall HandleBikeCollisionResponse(struct Racer *pBike)
                     QueueAudioEvent(GetRandomInt() % 2, (DWORD *)&pBike->nZ, (DWORD *)&pBike->nSpeed);
                 }
             }
+#if defined(_WIN64)
+            if ((pBike->pCollider)->nHalfHeight < 0x2000) nReason = 0;
+#else
             if ((*(struct Entity **)((int)pBike + FIELD_OFFSET(struct Racer, pCollider)))->nHalfHeight < 0x2000) nReason = 0;
+#endif
             else if (pBike->bContactSides & 0x40) {
                 if (pOther->nHalfHeight < 0x2800 && !(pOther->dwKind & 0x10)) nReason = 1;
                 else nReason = 2;
             } else nReason = 3;
-            pImpulse[1] = pImpulse[1] * nScale / 256;
+            rr95_vibration_collision(pBike, nDamage, nReason, pOther->dwKind); pImpulse[1] = pImpulse[1] * nScale / 256;
             pImpulse[2] = pImpulse[2] * nScale / 256;
             pImpulse[0] = pImpulse[0] * nScale / 256;
             nReference = pBike->nLateralSpeed;
@@ -453,7 +513,11 @@ void __fastcall HandleBikeCollisionResponse(struct Racer *pBike)
                     if (nValue < 2000) nReason = 6;
                 } else if (nValue < 500) nReason = 6;
                 if (!nReason) {
+#if defined(_WIN64)
+                    pBike->nRise += pBike->pCollider->nHalfHeight / 2;
+#else
                     *(int *)((int)pBike + FIELD_OFFSET(struct Racer, nRise)) += pBike->pCollider->nHalfHeight / 2;
+#endif
                     nValue = pBike->pCollider->nHalfHeight * abs(pImpulse[0]) * 2;
                     pBike->nVerticalSpeed += nValue / 0x4000 / 16 * 4;
                     goto roll;
@@ -500,7 +564,11 @@ roll:
             nReference = pBike->nLateralSpeed - nReference;
             nRoll = pBike->nSteerLean + pBike->nImpactRoll * nReference * 2 / 256;
             pBike->nSteerLean = nRoll;
+#if defined(_WIN64)
+            nLimit = pBike->nLeanLimit;
+#else
             nLimit = *(int *)((int)pBike + FIELD_OFFSET(struct Racer, nLeanLimit));
+#endif
             if (nLimit < nRoll) {
                 pBike->nSteerLean = nLimit;
             } else {

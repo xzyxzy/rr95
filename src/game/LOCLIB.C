@@ -1,3 +1,6 @@
+#include "../compat/language_bridge.h"
+#include "../compat/units_bridge.h"
+#include "../compat/upstream_declarations.h"
 #include <windows.h>
 
 // Retail keeps LOCLIB.C's string base and text paths right after the JPEG memory manager's strings.
@@ -31,7 +34,7 @@ char *__fastcall LoadLocalizedString(int nString)
 // FUNCTION: ROADRASH 0x0042f2b0
 void InitializeLocaleStringId(void)
 {
-    switch (GetThreadLocale() & 0x3ff) {
+    switch (rr95_language_error_locale(GetThreadLocale()) & 0x3ff) {
     default: g_nLocaleStringBase = 0; return;
     case LANG_GERMAN: g_nLocaleStringBase = 32; return;
     case LANG_SPANISH: g_nLocaleStringBase = 64; return;
@@ -65,7 +68,7 @@ HINSTANCE LoadLocaleLibrary(void)
     int nMessage;
 
     GetLocaleInfo(dwLocale, LOCALE_IMEASURE, g_szLocaleMeasurement, 7);
-    GetLocaleInfo(dwLocale, LOCALE_SDECIMAL, g_szLocaleDecimalSep, 7);
+    GetLocaleInfo(dwLocale, LOCALE_SDECIMAL, g_szLocaleDecimalSep, 7); dwLocale = rr95_language_requested_locale(dwLocale);
     hLibrary = LoadLocaleTextLibrary(dwLocale);
     if (!hLibrary) {
         dwLocale = MAKELANGID(PRIMARYLANGID(dwLocale), SUBLANG_DEFAULT);
@@ -80,7 +83,7 @@ HINSTANCE LoadLocaleLibrary(void)
                 nCaption = 1;
             }
             strcpy(szMessage, LoadLocalizedString(nMessage));
-            ShowErrorMessage(LoadLocalizedString(nCaption), szMessage);
+            if (rr95_language_report_fallback(!hLibrary)) ShowErrorMessage(LoadLocalizedString(nCaption), szMessage);
         }
     }
     return hLibrary;
@@ -92,7 +95,7 @@ HINSTANCE __fastcall LoadLocaleTextLibrary(LCID dwLocale)
 {
     char szLanguage[8];
     GetLocaleInfo(dwLocale, LOCALE_SABBREVLANGNAME, szLanguage, 7);
-    return LoadLibrary(BuildAssetPath(g_szTextDir, szLanguage, g_szTextDllExt));
+    return rr95_language_locale_loaded(dwLocale, LoadLibrary(BuildAssetPath(g_szTextDir, szLanguage, g_szTextDllExt)));
 }
 
 #include <stdio.h>
@@ -111,7 +114,7 @@ char *__fastcall FormatFraction(const char *pszFormat, int nValue, int nDivisor)
 // FUNCTION: ROADRASH 0x0042f490
 char IsMetricUnits(void)
 {
-    return g_szLocaleMeasurement[0] != '1';
+    return rr95_units_metric(g_szLocaleMeasurement[0] != '1');
 }
 
 extern HINSTANCE g_hInstance;
@@ -198,10 +201,15 @@ char **__fastcall LoadLocalizedStrings(HINSTANCE hModule, UINT nBaseId,
     char cContinue;
 
     if (hModule && LoadString(hModule, nBaseId, szCounts, 16)) {
+#if defined(_WIN64)
+        if (sscanf(szCounts, g_szStringTableHeaderFormat, &nRemaining, &nCount) != 2 || nRemaining <= 0 || nCount <= 0 || (size_t)nCount + 1 > UINT_MAX / sizeof(*ppStrings)) return 0;
+        ppStrings = (char **)rr95_language_alloc(nBaseId, (unsigned)(((size_t)nCount + 1) * sizeof(*ppStrings)));
+#else
         sscanf(szCounts, g_szStringTableHeaderFormat, &nRemaining, &nCount);
-        ppStrings = (char **)PoolAlloc(nCount * 4 + 4);
+        ppStrings = (char **)rr95_language_alloc(nBaseId, nCount * 4 + 4);
+#endif
         if (ppStrings) {
-            pCursor = *ppBuffer = (char *)PoolAlloc(nRemaining);
+            pCursor = *ppBuffer = (char *)rr95_language_alloc(nBaseId, nRemaining);
             if (pCursor) {
                 cContinue = -1;
                 do {
@@ -220,9 +228,9 @@ char **__fastcall LoadLocalizedStrings(HINSTANCE hModule, UINT nBaseId,
                     }
                 } while (--nCount);
                 ppStrings[0] = 0;
-                return ppStrings;
+                return rr95_language_table_loaded(hModule, nBaseId, ppStrings, *ppBuffer);
             } else {
-                PoolFree(ppStrings);
+                rr95_language_free(ppStrings);
             }
         }
     }
@@ -234,10 +242,10 @@ char **__fastcall LoadLocalizedStrings(HINSTANCE hModule, UINT nBaseId,
 void __fastcall FreeLocalizedStrings(void *pTable, void *pBuffer)
 {
     if (pTable) {
-        PoolFree(pTable);
+        rr95_language_free(pTable);
     }
     if (pBuffer) {
-        PoolFree(pBuffer);
+        rr95_language_free(pBuffer);
     }
 }
 

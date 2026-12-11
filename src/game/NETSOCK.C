@@ -1,3 +1,4 @@
+#include "../compat/lan_adapter_bridge.h"
 // stdio.h comes first: this order keeps WaitForSingleObject as the import cached in ESI.
 #include <stdio.h>
 #include "NETSESSION.H"
@@ -105,7 +106,7 @@ int __fastcall InitializeUdpAddress(void *pAddress, int *pFamily, int *pProtocol
     if (pProtocol) *pProtocol = 0;
     pInet->sin_family = AF_INET;
     pInet->sin_port = (WORD)dwPort;
-    pInet->sin_addr.s_addr = htonl(INADDR_ANY);
+    pInet->sin_addr.s_addr = rr95_lan_bind_address();
     return 16;
 }
 
@@ -157,7 +158,7 @@ int __fastcall ReceiveUdpPacket(void *pDest, DWORD dwCapacity)
     if (g_dwNetworkError == SOCKET_ERROR) return 0;
     if (dwAvailable) {
         if ((int)dwCapacity < (int)dwAvailable) dwAvailable = dwCapacity;
-        g_dwNetworkError = recvfrom(g_dwReceiveSocket, (char *)pDest, dwAvailable, 0, &g_pReceiveSockAddr.any, &g_nLocalSockAddrLength);
+        g_dwNetworkError = rr95_lan_received(g_nNetworkTransport == SESSION_UDP, recvfrom(g_dwReceiveSocket, (char *)pDest, dwAvailable, 0, &g_pReceiveSockAddr.any, &g_nLocalSockAddrLength), pDest, &g_pReceiveSockAddr);
         if (g_dwNetworkError == SOCKET_ERROR) return 0;
         return g_dwNetworkError;
     }
@@ -174,7 +175,11 @@ void __fastcall CloseNetworkSocket(int nClient)
     }
 }
 
+#if defined(_WIN64)
+#pragma pack(push, 8)
+#else
 #pragma pack(push, 1)
+#endif
 typedef struct NetworkConnectArgs {
     SOCKET hSocket; // 0x00
     const struct sockaddr *pAddress; // 0x04
@@ -182,7 +187,11 @@ typedef struct NetworkConnectArgs {
 } NetworkConnectArgs;
 
 #pragma pack(pop)
+#if defined(_WIN64)
+STATIC_ASSERT(sizeof(NetworkConnectArgs) == 0x18 && offsetof(NetworkConnectArgs, pAddress) == 0x08 && offsetof(NetworkConnectArgs, nLength) == 0x10, NetworkConnectArgsSize);
+#else
 STATIC_ASSERT(sizeof(NetworkConnectArgs) == 12, NetworkConnectArgsSize);
+#endif
 
 // OpenNetworkSocket @ 0x00441ea0 -- __fastcall(ECX = peer address), AL result.
 // Retail keeps the socket open on bind failure; only a failed connect closes it.
@@ -223,30 +232,7 @@ char __fastcall OpenNetworkSocket(const union PeerAddress *pPeer)
 // WaitForNetworkThread @ 0x00441fb0 -- __fastcall(ECX = socket, EDX = address), length on stack.
 // Retail makes up to three attempts while the wait times out and does not close the worker handles.
 // FUNCTION: ROADRASH 0x00441fb0
-DWORD __fastcall WaitForNetworkThread(SOCKET hSocket, const struct sockaddr *pAddress, int nLength)
-{
-    DWORD dwResult;
-    NetworkConnectArgs args;
-    DWORD dwThreadId;
-    int nAttempt;
-    HANDLE hThread;
-
-    args.hSocket = hSocket;
-    args.pAddress = pAddress;
-    args.nLength = nLength;
-    dwResult = 0;
-    nAttempt = 0;
-    do {
-        hThread = CreateThread(0, 0, ConnectNetworkSocket, &args, 0, &dwThreadId);
-        if (WaitForSingleObject(hThread, 2000) == WAIT_TIMEOUT) {
-            TerminateThread(hThread, 0);
-            dwResult = WAIT_TIMEOUT;
-        } else if (!GetExitCodeThread(hThread, &dwResult)) {
-            dwResult = 0xffffffff;
-        }
-    } while (dwResult == WAIT_TIMEOUT && ++nAttempt < 3);
-    return dwResult;
-}
+DWORD __fastcall WaitForNetworkThread(SOCKET hSocket, const struct sockaddr *pAddress, int nLength);
 
 // ConnectNetworkSocket @ 0x00442050 -- __stdcall thread entry, returns connect's status in EAX.
 // FUNCTION: ROADRASH 0x00442050
@@ -318,7 +304,7 @@ void __fastcall GetLocalAddress(void *pDest, char bRefresh)
         if (g_nNetworkTransport == SESSION_UDP) {
             pHost = gethostbyname(g_szLocalHostName);
             nLength = InitializeUdpAddress(&g_CachedLocalAddress, &nFamily, &nProtocol, htons(0));
-            g_CachedLocalAddress.udp.sin_addr.s_addr = *(DWORD *)pHost->h_addr_list[0];
+            g_CachedLocalAddress.udp.sin_addr.s_addr = rr95_lan_local_address(pHost);
         } else {
             memset(&g_CachedLocalAddress, 0, sizeof(g_CachedLocalAddress.ipx));
             nLength = InitializeIpxAddress(&g_CachedLocalAddress, &nFamily, &nProtocol, htons(0));
@@ -346,7 +332,7 @@ char __fastcall SendBroadcastPacket(const void *pPacket, int nLength)
     int nFamily;
     int nProtocol;
 
-    if (g_dwBroadcastSocket == INVALID_SOCKET) {
+    if (rr95_lan_broadcast(g_nNetworkTransport == SESSION_UDP, pPacket, nLength, htons(LOBBY_UDP_PORT))) return 1; if (g_dwBroadcastSocket == INVALID_SOCKET) {
         if (g_nNetworkTransport == SESSION_UDP) {
             memset(&g_BroadcastSockAddr, 0, sizeof(g_BroadcastSockAddr.udp));
             g_nBroadcastAddrLength = InitializeUdpAddress(&g_BroadcastSockAddr, &nFamily, &nProtocol, htons(LOBBY_UDP_PORT));
@@ -440,7 +426,7 @@ char __fastcall ReceiveBroadcastPacket(void *pData, int nSize)
     g_dwNetworkError = ioctlsocket(g_dwBroadcastSocket, FIONREAD, &dwAvailable);
     if (g_dwNetworkError == SOCKET_ERROR) return 0;
     if (dwAvailable) {
-        g_dwNetworkError = recvfrom(g_dwBroadcastSocket, (char *)pData, nSize, 0, &g_BroadcastRecvAddr.any, &g_nBroadcastRecvAddrLength);
+        g_dwNetworkError = rr95_lan_received(g_nNetworkTransport == SESSION_UDP, recvfrom(g_dwBroadcastSocket, (char *)pData, nSize, 0, &g_BroadcastRecvAddr.any, &g_nBroadcastRecvAddrLength), pData, &g_BroadcastRecvAddr);
         if (g_dwNetworkError == SOCKET_ERROR) return 0;
     }
     return (char)dwAvailable;

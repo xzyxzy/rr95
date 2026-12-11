@@ -2,10 +2,10 @@
 
 #include "DYNFRAME.H"
 #if defined(_WIN64)
-#include "texture_image_native.h"
-#include "rran_native.h"
-#include "maf_family_native.h"
-#include "sprite_assets_native.h"
+#include "../compat/texture_image_native.h"
+#include "../compat/rran_native.h"
+#include "../compat/maf_family_native.h"
+#include "../compat/sprite_assets_native.h"
 #else
 #include "MIPIMAGE.H"
 #endif

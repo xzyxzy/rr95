@@ -11,7 +11,11 @@
 #endif
 #endif
 
+#if defined(_WIN64)
+#pragma pack(push, 8)
+#else
 #pragma pack(push, 1)
+#endif
 typedef struct KeyCommand {
     void (__cdecl *pfnAction)(void); // 0x00
     BYTE *pFlag;                    // 0x04
@@ -19,7 +23,11 @@ typedef struct KeyCommand {
     int nOffset;                    // 0x0c: byte offset, advances by two
 } KeyCommand;
 #pragma pack(pop)
+#if defined(_WIN64)
+STATIC_ASSERT(sizeof(KeyCommand) == 0x20 && offsetof(KeyCommand, nOffset) == 0x18, KeyCommandSize);
+#else
 STATIC_ASSERT(sizeof(KeyCommand) == 0x10, KeyCommandSize);
+#endif
 
 extern KeyCommand g_aOfflineKeyCommands[8], g_aKeyCommands[6];
 extern BYTE g_bKeyCommandsUnlocked, g_bHudDebugInfoEnabled;

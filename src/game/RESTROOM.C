@@ -1,3 +1,7 @@
+#include "../compat/rider_colors_bridge.h"
+#include "../compat/save_dialog_layout.h"
+#include "../compat/upstream_declarations.h"
+#include "../compat/achievements_bridge.h"
 #include "MENU.H"
 #include "SAVEGAME.H"
 
@@ -52,7 +56,7 @@ void __fastcall SetGameMode(int nMode)
         }
         ++pControl;
     }
-    g_dwGameMode = nMode;
+    rr95_achievements_mode(nMode); g_dwGameMode = nMode;
     RefreshDialogFocus(0);
 }
 
@@ -273,7 +277,7 @@ DWORD __fastcall AdvanceLevelOrGetModeScreen(MenuControl *pControl);
 
 enum { SAVE_RETURN_HOME = 6, SAVE_DIALOG_WIDTH = 640, SAVE_DIALOG_HEIGHT = 480 };
 
-STATIC_ASSERT(sizeof(OPENFILENAME) == 0x4c, SaveFileDialogSize);
+STATIC_ASSERT(OPENFILENAME_SIZE_VERSION_400 == RR95_SAVE_DIALOG_PREFIX_BYTES, SaveFileDialogSize);
 
 
 // ConfirmSaveBeforeLeaving @ 0x004450e0 -- __cdecl, decision in AL; only a dirty named Big Game prompts.
@@ -321,7 +325,7 @@ DWORD __fastcall RestroomLoadGame(MenuControl *pControl)
 void __fastcall InitializeSaveFileDialog(DWORD dwFlags)
 {
     if (!g_SaveFileDialog.lStructSize) {
-        g_SaveFileDialog.lStructSize = sizeof(g_SaveFileDialog);
+        g_SaveFileDialog.lStructSize = OPENFILENAME_SIZE_VERSION_400;
         g_SaveFileDialog.hwndOwner = g_dwMainWindow;
         g_SaveFileDialog.hInstance = 0;
         g_SaveFileDialog.lpstrFilter = g_pLocaleStrings[SAVE_FILTER_TEXT];
@@ -350,7 +354,11 @@ void __fastcall InitializeSaveFileDialog(DWORD dwFlags)
 // OPENFILENAME hook: WM_WINDOWPOSCHANGING centers its parent in the fixed 640x480 area.
 // The parent handle is also published for the root window's activation handling.
 // FUNCTION: ROADRASH 0x00445290
+#if defined(_WIN64)
+UINT_PTR CALLBACK SaveFileDialogHookProc(HWND hWnd, UINT uMessage, WPARAM wParam, LPARAM lParam)
+#else
 UINT CALLBACK SaveFileDialogHookProc(HWND hWnd, UINT uMessage, WPARAM wParam, LPARAM lParam)
+#endif
 {
     RECT rect;
     HWND hParent;
@@ -373,10 +381,10 @@ UINT CALLBACK SaveFileDialogHookProc(HWND hWnd, UINT uMessage, WPARAM wParam, LP
 DWORD __fastcall SaveGameToFile(MenuControl *pControl)
 {
     InitializeSaveFileDialog(OFN_OVERWRITEPROMPT);
-    PushDialogCursor();
+    bool from_career = rr95_rider_colors_for_career(); PushDialogCursor();
     if (GetSaveFileName(&g_SaveFileDialog) && g_szSaveFilePath[0]) {
         g_bSaveDialogUsed = 1;
-        SaveGameData();
+        rr95_rider_colors_save_as(from_career, SaveGameData);
         SetGameMode(GAME_MODE_BIG_GAME);
     }
     SetCursor(LoadCursor(0, IDC_ARROW));
@@ -546,7 +554,9 @@ DWORD __fastcall ApplyJukeboxSong(MenuControl *pControl)
 // FUNCTION: ROADRASH 0x00445600
 DWORD __fastcall SelectMusicGroup(MenuControl *pControl)
 {
+#if !defined(_WIN64)
     DWORD *pSongId;
+#endif
     MenuControl *pSongs;
     int nCount;
     int nFocus;
@@ -566,11 +576,17 @@ DWORD __fastcall SelectMusicGroup(MenuControl *pControl)
     if (nRow - g_nSelectedMusicGroup == FIRST_MUSIC_GROUP) {
         nRow = 1;
         if (nRow < nCount) {
+#if !defined(_WIN64)
             pSongId = &pSongs[1].dwCtrlId;
+#endif
             do {
                 // MusicThreadProc @ 0x00403040 can change the track during this scan.
+#if defined(_WIN64)
+                if (pSongs[nRow].dwCtrlId - *(volatile int *)&g_dwCurrentSongIndex == FIRST_MUSIC_TRACK) nFocus = nRow;
+#else
                 if (*pSongId - *(volatile int *)&g_dwCurrentSongIndex == FIRST_MUSIC_TRACK) nFocus = nRow;
                 pSongId += sizeof(MenuControl) / sizeof(DWORD);
+#endif
                 ++nRow;
             } while (nRow < nCount);
         }

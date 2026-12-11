@@ -1,4 +1,8 @@
+#if defined(_WIN64)
+#include "../compat/codec_workspace.h"
+#else
 #include <windows.h>
+#endif
 #include <stddef.h>
 #include "CRCTABLE.H"
 #include "HUFFTAB.H"
@@ -47,8 +51,13 @@ typedef struct HuffmanState {
     WORD awLengthBase[16]; // 0x3114
 } HuffmanState;
 #pragma pack(pop)
+#if defined(_WIN64)
+STATIC_ASSERT(sizeof(HuffmanState) == RR95_HUFFMAN_WORKSPACE_SIZE, HuffmanStateSize);
+STATIC_ASSERT(offsetof(HuffmanState, abInput) == 0x2240, HuffmanInputOffset);
+#else
 STATIC_ASSERT(sizeof(HuffmanState) == 0x3134, HuffmanStateSize);
 STATIC_ASSERT(offsetof(HuffmanState, abInput) == 0x2234, HuffmanInputOffset);
+#endif
 
 enum { CMP_BINARY, CMP_ASCII };
 enum { HUFFMAN_MATCH = 0x100, HUFFMAN_END = 0x305, HUFFMAN_ERROR = 0x306 };
@@ -237,7 +246,11 @@ int __fastcall ReadHuffmanBits(HuffmanState *pState, DWORD nBits)
         if (!pState->dwInputSize) return 1;
         pState->dwInputPos = 0;
     }
+#if defined(_WIN64)
+    pState->dwBitBuffer |= (DWORD)pState->abInput[pState->dwInputPos++] << 8;
+#else
     pState->dwBitBuffer |= (DWORD)*(BYTE *)((DWORD)pState->abInput + pState->dwInputPos++) << 8;
+#endif
     pState->dwBitBuffer >>= nBits - pState->dwBitCount;
     pState->dwBitCount = pState->dwBitCount - nBits + 8;
     return 0;

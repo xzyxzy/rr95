@@ -15,7 +15,11 @@ enum { PHONEBOOK_DIALOG = 402, PHONEBOOK_NAME = 4001, PHONEBOOK_AREA = 4002,
        PHONEBOOK_NUMBER = 4003, PHONEBOOK_COUNTRY = 4004, PHONEBOOK_ADD = 4005,
        PHONEBOOK_EDIT = 4006, PHONEBOOK_DELETE = 4007 };
 
+#if defined(_WIN64)
+#pragma pack(push, 8)
+#else
 #pragma pack(push, 1)
+#endif
 // CreatePhonebookEntry @ 0x00412f00 copies 0x1d0 bytes before the list link.
 typedef struct PhonebookRecord {
     char szKey[16]; // 0x000
@@ -36,7 +40,11 @@ typedef struct TapiControlLayout {
 } TapiControlLayout;
 #pragma pack(pop)
 STATIC_ASSERT(sizeof(PhonebookRecord) == 0x1d0, PhonebookRecordSize);
+#if defined(_WIN64)
+STATIC_ASSERT(sizeof(PhonebookNode) == 0x1d8 && offsetof(PhonebookNode, pNext) == 0x1d0, PhonebookNodeSize);
+#else
 STATIC_ASSERT(sizeof(PhonebookNode) == 0x1d4, PhonebookNodeSize);
+#endif
 STATIC_ASSERT(sizeof(TapiControlLayout) == 0x10, TapiControlLayoutSize);
 
 extern PhonebookNode *g_pPhonebookHead;

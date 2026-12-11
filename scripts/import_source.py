@@ -13,9 +13,9 @@ import tempfile
 import zipfile
 
 if __package__:
-    from .prepare_game_sources import PreparationFailure, definitions
+    from .game_functions import PreparationFailure, definitions
 else:
-    from prepare_game_sources import PreparationFailure, definitions
+    from game_functions import PreparationFailure, definitions
 
 ROOT = Path(__file__).resolve().parent.parent
 REPOSITORY = "xzyxzy/rr95decomp"

@@ -13,7 +13,11 @@
 #endif
 
 // LoadMidiAsset @ 0x00434150 allocates 0x24 bytes; ParseMidiFile @ 0x00434230 fills headers.
+#if defined(_WIN64)
+#pragma pack(push, 8)
+#else
 #pragma pack(push, 1)
+#endif
 typedef struct MidiState {
     DWORD dwSignature; // 0x00
     DWORD dwTimeDiv; // 0x04, from the format chunk
@@ -26,7 +30,11 @@ typedef struct MidiState {
     DWORD nQueuedHeaders; // 0x20, headers queued on the stream
 } MidiState;
 #pragma pack(pop)
+#if defined(_WIN64)
+STATIC_ASSERT(sizeof(MidiState) == 0x30 && offsetof(MidiState, pHeaders) == 0x10 && offsetof(MidiState, hStream) == 0x18, MidiStateSize);
+#else
 STATIC_ASSERT(sizeof(MidiState) == 0x24, MidiStateSize);
+#endif
 
 // The race music LoadAndPlayMidiSong @ 0x004340a0 allocates. LoadMidiAsset fills pState;
 // bPlaying is 1 once StartMidiStream has started the stream, and 0 before that and after

@@ -1,3 +1,7 @@
+#include "../compat/course_runtime_native.h"
+#if defined(_WIN64)
+#include "../compat/course_assets_native.h"
+#endif
 #include "ASSETTAB.H"
 #include "RENDERREC.H"
 #include "RENDERVIEW.H"
@@ -37,15 +41,32 @@ void LoadRoadsideCelPair(void);                                         // 0x004
 void InitializeGlobalAssets(void)
 {
     char *pszPath;
+#if defined(_WIN64)
+    int error; if (g_pGlobalRscArchive) ShutdownGlobalAssets();
+#else
     int i;
+#endif
 
     pszPath = BuildAssetPath("Data/", g_szGlobalArchiveName, ".RSC");
+#if defined(_WIN64)
+    g_pGlobalRscArchive = pszPath ? LoadPreparedArchive(pszPath, g_bPreferVxdAllocation) : 0;
+#else
     g_pGlobalRscArchive = LoadPreparedArchive(pszPath, g_bPreferVxdAllocation);
+#endif
     if (!g_pGlobalRscArchive) {
+#if defined(_WIN64)
+        ReleaseGameResources(pszPath ? g_nResourceOpenError : ERROR_FILE_NOT_FOUND); return;
+#else
         ReleaseGameResources(g_nResourceOpenError);
+#endif
     }
+#if defined(_WIN64)
+    error = rr95_load_asset_table(g_pGlobalRscArchive, g_aCelAssetTable, 1); if (!error) { LoadRacerAnimations(); error = g_nResourceOpenError; } if (error) { ShutdownGlobalAssets(); g_nResourceOpenError = error; ReleaseGameResources(error); return; }
+#else
     LoadRacerAnimations();
+#endif
     LoadRoadsideCelPair();
+#if !defined(_WIN64)
     if (g_aCelAssetTable[0].ppDest) {
         i = 0;
         do {
@@ -78,6 +99,7 @@ void InitializeGlobalAssets(void)
         }
         *g_aCelAssetTable[i].ppDest = g_aCelAssetTable[i].pParsed;
     }
+#endif
     LoadBikerSpriteData();
 }
 
@@ -86,6 +108,9 @@ void InitializeGlobalAssets(void)
 // FUNCTION: ROADRASH 0x00441870
 void LoadRoadsideCelPair(void)
 {
+#if defined(_WIN64)
+    g_pRoadsideFillCel = rr95_load_roadside_cel(g_pGlobalRscArchive, ROADSIDE_CEL_FIRST, CEL_FLAG_ROADSIDE); g_pTerrainStripCel = rr95_load_roadside_cel(g_pGlobalRscArchive, ROADSIDE_CEL_FIRST + 1, CEL_FLAG_ROADSIDE);
+#else
     DWORD *pChunk;
 
     pChunk = LoadTaggedChunk(ASSET_TAG_CEL, ROADSIDE_CEL_FIRST, ASSET_CHUNK_FLAGS);
@@ -102,6 +127,7 @@ void LoadRoadsideCelPair(void)
     } else {
         g_pTerrainStripCel = 0;
     }
+#endif
 }
 
 // TRAFFICLIGHT.C owns the publish slots named by the CEL table; keep the declarations here.
@@ -132,8 +158,13 @@ int ReleaseBikerSpriteData(void);              // 0x00410210
 // FUNCTION: ROADRASH 0x004418f0
 void ShutdownGlobalAssets(void)
 {
+#if defined(_WIN64)
+    rr95_clear_asset_table(g_aCelAssetTable); g_apCrossStreetRoadShapes[1] = 0;
+#else
     int i;
+#endif
 
+#if !defined(_WIN64)
     if (g_aCelAssetTable[0].pResource) {
         i = 0;
         do {
@@ -144,10 +175,16 @@ void ShutdownGlobalAssets(void)
             i++;
         } while (g_aCelAssetTable[i].pResource);
     }
+#endif
     g_pRoadsideFillCel = 0;
     g_pTerrainStripCel = 0;
+#if defined(_WIN64)
+    if (!g_pGlobalRscArchive) return; ClearRacerAnimChunks();
+    FreeAssetCache(g_pGlobalRscArchive); g_pGlobalRscArchive = 0;
+#else
     ClearRacerAnimChunks();
     FreeAssetCache(g_pGlobalRscArchive);
+#endif
     ReleaseBikerSpriteData();
 }
 
@@ -159,16 +196,24 @@ void ShutdownGlobalAssets(void)
 struct TileNode *LoadCourseData(void)
 {
     char *pszPath;
+#if defined(_WIN64)
+    int error;
+#else
     int i;
     int j;
+#endif
+    if (g_pCourseArchive) FreeCourseData();
 
     // STRING: ROADRASH 0x0046e0e4
     // STRING: ROADRASH 0x0046e0f4
     pszPath = BuildAssetPath("Data/Courses/", g_CourseDataNames[(signed char)g_bCurrentCourseIndex], ".CRS");
-    g_pCourseArchive = LoadPreparedArchive(pszPath, g_bPreferVxdAllocation);
+    g_pCourseArchive = pszPath ? LoadPreparedArchive(pszPath, g_bPreferVxdAllocation) : NULL;
     if (!g_pCourseArchive) {
-        ReleaseGameResources(g_nResourceOpenError);
+        ReleaseGameResources(pszPath ? g_nResourceOpenError : ERROR_FILE_NOT_FOUND); return NULL;
     }
+#if defined(_WIN64)
+    error = rr95_load_asset_table(g_pCourseArchive, g_aCourseAssetTable, 0); if (error) { FreeCourseData(); g_nResourceOpenError = error; ReleaseGameResources(error); return 0;
+#else
     if (g_aCourseAssetTable[0].ppDest) {
         i = 0;
         do {
@@ -195,8 +240,9 @@ struct TileNode *LoadCourseData(void)
             }
             *g_aCourseAssetTable[j].ppDest = g_aCourseAssetTable[j].pParsed;
         }
+#endif
     }
-    return g_pCourseTree = FinalizeCourseTree();
+    g_pCourseTree = FinalizeCourseTree(); if (!g_pCourseTree) { DWORD status = g_nResourceOpenError; FreeCourseData(); g_nResourceOpenError = status; ReleaseGameResources(status); } return g_pCourseTree;
 }
 
 // FreeCourseData @ 0x00441a20 -- no arguments, declared __cdecl.
@@ -204,17 +250,16 @@ struct TileNode *LoadCourseData(void)
 // FUNCTION: ROADRASH 0x00441a20
 void FreeCourseData(void)
 {
-    int i;
+    int i; rr95_release_course_runtime();
 
-    if (g_aCourseAssetTable[0].pResource) {
+    if (g_aCourseAssetTable[0].ppDest) {
         i = 0;
         do {
-            if (g_aCourseAssetTable[i].pParsed) {
-                g_aCourseAssetTable[i].pResource = 0;
-                g_aCourseAssetTable[i].pParsed = 0;
-            }
+            *g_aCourseAssetTable[i].ppDest = NULL;
+            g_aCourseAssetTable[i].pResource = NULL;
+            g_aCourseAssetTable[i].pParsed = NULL;
             i++;
-        } while (g_aCourseAssetTable[i].pResource);
+        } while (g_aCourseAssetTable[i].ppDest);
     }
-    FreeAssetCache(g_pCourseArchive);
+    if (g_pCourseArchive) FreeAssetCache(g_pCourseArchive); g_pCourseArchive = NULL;
 }

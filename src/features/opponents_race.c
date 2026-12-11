@@ -1,3 +1,7 @@
+#if defined(_WIN64)
+#include "../compat/entity_template_native.h"
+#include "../compat/racer_data_native.h"
+#endif
 #include <windows.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -30,8 +34,13 @@ void shim_log(const char *format, ...);
 
 extern RacerStart g_aAiStartGrid[RACER_SLOT_COUNT];
 extern RacerStart g_aAiStartGridLevel5[RACER_SLOT_COUNT];
+#if defined(_WIN64)
+extern EntityTemplate g_adwAiBikeTemplate[1];
+extern EntityTemplate g_adwAiRiderTemplate[1];
+#else
 extern DWORD g_adwAiBikeTemplate[26];
 extern DWORD g_adwAiRiderTemplate[26];
+#endif
 extern struct RingSegment *g_pSegmentTable[RACER_SEGMENT_COUNT];
 extern BYTE g_abBikeSpecDataTable[RACER_SPEC_COUNT * RACER_SPEC_BYTES];
 extern DWORD g_adwJitteredRacerSpecs[JITTERED_SPEC_COUNT * RACER_SPEC_DWORDS + 2];
@@ -180,7 +189,11 @@ static void exact_grid(void)
 
 static struct RacerSpec *shared_spec(int id)
 {
+#if defined(_WIN64)
+    return id < 9 ? &rr95_racer_specs[id] : &rr95_jittered_specs[id - 9];
+#else
     return id < 9 ? (struct RacerSpec *)g_abBikeSpecDataTable + id : (struct RacerSpec *)g_adwJitteredRacerSpecs + (id - 9);
+#endif
 }
 
 static int next_id(int id)
@@ -541,7 +554,11 @@ void rr95_opponents_spawn(void)
         BYTE *road = segment ? (BYTE *)segment->apTiles[2] : NULL;
         if (!road) break;
         struct RacerSpec *spec = shared_spec(id), saved_spec;
+#if defined(_WIN64)
+        struct RiderStats *stat = &rr95_rider_stats[id], saved_stats;
+#else
         struct RiderStats *stat = (struct RiderStats *)g_abRiderStatsTable + id, saved_stats;
+#endif
         memcpy(&saved_spec, spec, sizeof saved_spec);
         memcpy(&saved_stats, stat, sizeof saved_stats);
         struct Racer *bike = CreateBikeRiderPair((BYTE *)g_adwAiBikeTemplate, (BYTE *)g_adwAiRiderTemplate, road,

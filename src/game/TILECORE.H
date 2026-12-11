@@ -20,7 +20,11 @@ typedef struct TileHazardRecord {
     DWORD dwData;           // 0x04, level filter and payload
 } TileHazardRecord;
 #pragma pack(pop)
+#if defined(_WIN64)
+STATIC_ASSERT(sizeof(RejoinEdgeNode) == 0x28, RejoinEdgeNodeSize);
+#else
 STATIC_ASSERT(sizeof(RejoinEdgeNode) == 0x18, RejoinEdgeNodeSize);
+#endif
 STATIC_ASSERT(sizeof(TileHazardRecord) == 8, TileHazardRecordSize);
 
 enum {
@@ -46,7 +50,11 @@ extern ObjList *g_pRejoinEdgeNodePool;
 #ifdef RR_TRACKREC_H
 extern struct TileNode *g_pFinishWalkOrigin;
 #else
+#if defined(_WIN64)
+extern struct TileNode *g_pFinishWalkOrigin;
+#else
 extern DWORD *g_pFinishWalkOrigin;
+#endif
 #endif
 extern BYTE g_abLocalPlayer[32];
 

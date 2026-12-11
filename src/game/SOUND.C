@@ -1,3 +1,4 @@
+#include "../compat/hq_effects_bridge.h"
 #include <windows.h>
 #include <unknwn.h>
 #include <mmreg.h>
@@ -16,7 +17,11 @@
 #include <dsound.h>
 
 STATIC_ASSERT(sizeof(DSCAPS) == 0x60, DirectSoundCapsSize);
+#if defined(_WIN64)
+STATIC_ASSERT(sizeof(DSBUFFERDESC) == 0x18 && offsetof(DSBUFFERDESC, lpwfxFormat) == 0x10, DSBUFFERDESCSize);
+#else
 STATIC_ASSERT(sizeof(DSBUFFERDESC) == 0x14, DSBUFFERDESCSize);
+#endif
 
 typedef HRESULT (WINAPI *CreateSoundBufferFn)(IUnknown *, DSBUFFERDESC *, IUnknown **, IUnknown *);
 typedef HRESULT (WINAPI *GetCapsFn)(IUnknown *, DSCAPS *);
@@ -193,7 +198,7 @@ int __fastcall InitializeAudioPlayback(HWND hWindow)
 SoundEffect *__fastcall LoadSoundEffect(char *pszFilename)
 {
     SoundEffect *pTrack;
-    DWORD dwUnused;
+    DWORD dwUnused; if ((pTrack = rr95_hq_effects_load(pszFilename)) != 0) return pTrack;
 
     if (pszFilename) {
         if ((pTrack = (SoundEffect *)GlobalLock(GlobalAlloc(GMEM_ZEROINIT, sizeof(SoundEffect)))) != 0) {
@@ -202,7 +207,7 @@ SoundEffect *__fastcall LoadSoundEffect(char *pszFilename)
             pTrack->pSoundBuffer = 0;
             if (!LoadWaveFile(pszFilename, (UINT *)&pTrack->dwSampleBytes, &dwUnused,
                               &pTrack->pWaveFormat, &pTrack->pSampleData)
-                && !InitializeSoundBuffer(pTrack) && pTrack->pSampleData) {
+                && !InitializeSoundBuffer(pTrack) && pTrack->pSoundBuffer && pTrack->pSampleData) {
                 GlobalFree(pTrack->pSampleData);
                 pTrack->pSampleData = 0;
                 pTrack->dwUnused1C = 0;
@@ -235,7 +240,11 @@ void ReleaseSoundEffectStreams(void)
     SoundEffect **ppTrack;
     SoundEffect **ppRelease;
 
+#if defined(_WIN64)
+    if (g_pRacePrimaryBuffer) ((SoundStopFn *)g_pRacePrimaryBuffer->lpVtbl)[18](g_pRacePrimaryBuffer);
+#else
     ((SoundStopFn *)g_pRacePrimaryBuffer->lpVtbl)[18](g_pRacePrimaryBuffer);
+#endif
     ppTrack = g_SoundEffectTable.apTracks;
     do {
         if (*ppTrack) {
@@ -251,8 +260,13 @@ void ReleaseSoundEffectStreams(void)
         if (*ppRelease) {
             (*ppRelease)->dwLooping = 0;
             ReleaseSoundBuffer(*ppRelease);
+#if defined(_WIN64)
+            GlobalFree((*ppRelease)->pWaveFormat); GlobalFree((*ppRelease)->pSampleData);
+            GlobalUnlock(GlobalHandle(*ppRelease)); GlobalFree(GlobalHandle(*ppRelease)); *ppRelease = 0;
+#else
             GlobalUnlock(GlobalHandle(*ppRelease));
             GlobalFree(GlobalHandle(*ppRelease));
+#endif
         }
         ++ppRelease;
     } while (ppRelease < g_SoundEffectTable.apTracks + 69);
@@ -310,7 +324,7 @@ void __fastcall ControlAudioStream(SoundEffect *pTrack, int nFrequency, int nVol
 {
     IUnknown *pBuffer;
 
-    if (pTrack) {
+    if (pTrack) { nFrequency = rr95_hq_effects_frequency(pTrack, nFrequency);
         nVolume = nVolume * 10000 / 0x4000 - 10000;
         if (nVolume > 0) nVolume = 0;
         if (nVolume < -10000) nVolume = -10000;
@@ -347,7 +361,7 @@ void __fastcall PlayAudioStream(SoundEffect *pTrack, int nVolume, int nPan, int 
 {
     IUnknown *pBuffer;
 
-    if (pTrack && !CheckAudioStreamStatus(pTrack)) {
+    if (pTrack && !CheckAudioStreamStatus(pTrack)) { nFrequency = rr95_hq_effects_frequency(pTrack, nFrequency);
         if (nFrequency < 100) nFrequency = 100;
         if (nFrequency > 100000) nFrequency = 100000;
         nVolume = nVolume * 10000 / 0x4000 - 10000;
@@ -404,9 +418,9 @@ DWORD __fastcall InitializeSoundBuffer(SoundEffect *pTrack)
                 pFirst, pTrack->dwSampleBytes, 0, 0);
         pFirst = 0;
     }
-    dwResult = (DWORD)pTrack->pSoundBuffer;
+    dwResult = (DWORD)E_FAIL;
     if (pTrack->pSoundBuffer) {
-        dwResult = pTrack->pSoundBuffer->lpVtbl->Release(pTrack->pSoundBuffer);
+        pTrack->pSoundBuffer->lpVtbl->Release(pTrack->pSoundBuffer);
         pTrack->pSoundBuffer = 0;
     }
     return dwResult;

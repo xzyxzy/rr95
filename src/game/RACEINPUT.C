@@ -1,3 +1,7 @@
+#include "../compat/cd_player_bridge.h"
+#include "../compat/symmetric_steering_bridge.h"
+#include "../compat/ps1_controls_bridge.h"
+#include "../compat/taunt_bridge.h"
 #include "RACEINPUT.H"
 
 extern RaceControlAction g_aControlActions[RACE_CONTROL_COUNT];
@@ -34,9 +38,9 @@ DWORD PollInput(void)
     DWORD dwInput;
     int nControl;
 
-    if (g_szChatDraftText[0]) dwInput = 0;
+    rr95_cd_player_poll(); if (g_szChatDraftText[0]) dwInput = 0;
     else dwInput = ReadKeyboardInput();
-    if (g_bJoystickEnabled) {
+    if (rr95_ps1_controls_enabled()) return rr95_taunt_poll(rr95_ps1_controls_poll(dwInput)); if (g_bJoystickEnabled) {
         info.dwSize = sizeof(info);
         info.dwFlags = 0x8cb;
         if (!joyGetPosEx(0, &info)) {
@@ -45,7 +49,7 @@ DWORD PollInput(void)
             }
         }
     }
-    return dwInput;
+    return rr95_taunt_poll(dwInput);
 }
 
 // ProcessJoystickInput @ 0x0044f880 -- __fastcall(ECX = control index, EDX = JOYINFOEX), AL boolean.
@@ -100,7 +104,7 @@ char __fastcall ProcessJoystickInput(int nControl, JOYINFOEX *pInfo)
             dwValue[0] = 0x7fff - dwPos;
             break;
         }
-        if (!bDigital) SetAxisValue(nControl, dwValue[0]);
+        if (!bDigital) SetAxisValue(nControl, rr95_symmetric_steering_value(nControl, (int)dwValue[0]));
         return 1;
     }
     return 0;
@@ -145,7 +149,7 @@ DWORD ReadKeyboardInput(void)
     RaceControlAction *pAction;
     int nControl;
 
-    if (GetKeyboardState(abKeys)) {
+    if (GetKeyboardState(abKeys)) { dwInput = rr95_cd_player_keys(abKeys);
         nCount = (int)g_dwControlBindingCount;
         for (; nKey < (int)sizeof(abKeys); ++nKey) {
             if ((abKeys[nKey] & 0x80) && g_abControlByVk[nKey]) {

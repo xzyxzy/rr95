@@ -144,7 +144,7 @@ ObjList *__fastcall CreateObjectPool(int nNodeSize, int nCount, ObjList *pList)
     }
     pList = InitializeList(pList);
     if (!pList) {
-        return 0;
+        PoolFree(pBlock); return 0;
     }
     pList->pBlock = pBlock;
     for (; nCount > 0; nCount--) {

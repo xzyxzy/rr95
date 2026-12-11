@@ -474,7 +474,11 @@ void FreeNetworkPacketPool(void)
 DWORD *AcquireNetworkPacket(void)
 {
     DWORD *pPacket = g_pNetworkPacketAvailableList;
+#if defined(_WIN64)
+    if (pPacket) memcpy(&g_pNetworkPacketAvailableList, pPacket, sizeof(g_pNetworkPacketAvailableList));
+#else
     if (pPacket) g_pNetworkPacketAvailableList = (DWORD *)*pPacket;
+#endif
     return pPacket;
 }
 
@@ -484,7 +488,11 @@ DWORD *AcquireNetworkPacket(void)
 void __fastcall ReturnNetworkPacketToPool(DWORD *pPacket)
 {
     if (g_pNetworkPacketPool && pPacket) {
+#if defined(_WIN64)
+        memcpy(pPacket, &g_pNetworkPacketAvailableList, sizeof(g_pNetworkPacketAvailableList));
+#else
         *pPacket = (DWORD)g_pNetworkPacketAvailableList;
+#endif
         g_pNetworkPacketAvailableList = pPacket;
     }
 }

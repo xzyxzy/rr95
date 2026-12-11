@@ -14,8 +14,13 @@ extern double g_adPaletteFadeRamp[RACE_FADE_STEPS];
 #define RACE_DIM_PALETTE ((PALETTEENTRY *)g_abHalfBrightPalette)
 #define RACE_FULL_PALETTE ((PALETTEENTRY *)g_abFullBrightPalette)
 
+#if defined(_WIN64)
+void CALLBACK AnimatePaletteFade(UINT nTimer, UINT nMessage, DWORD_PTR dwSemaphore, DWORD_PTR dw1, DWORD_PTR dw2);
+void CALLBACK AnimatePaletteFadeOut(UINT nTimer, UINT nMessage, DWORD_PTR dwSemaphore, DWORD_PTR dw1, DWORD_PTR dw2);
+#else
 void CALLBACK AnimatePaletteFade(UINT nTimer, UINT nMessage, DWORD dwSemaphore, DWORD dw1, DWORD dw2);
 void CALLBACK AnimatePaletteFadeOut(UINT nTimer, UINT nMessage, DWORD dwSemaphore, DWORD dw1, DWORD dw2);
+#endif
 void __fastcall RunPaletteFade(LPTIMECALLBACK pfnCallback);
 
 #endif

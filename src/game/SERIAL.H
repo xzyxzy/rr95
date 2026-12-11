@@ -12,7 +12,11 @@
 #endif
 
 // CreateSerialConnection @ 0x004339e0 allocates 0x178 bytes.
+#if defined(_WIN64)
+#pragma pack(push, 8)
+#else
 #pragma pack(push, 1)
+#endif
 typedef struct SerialPort {
     char szErrorText[0x12c];             // 0x000..0x12b
     short nError;                       // 0x12c
@@ -54,16 +58,28 @@ typedef struct SerialPort {
 #endif
 } SerialPort;
 #pragma pack(pop)
+#if defined(_WIN64)
+STATIC_ASSERT(sizeof(SerialPort) == 0x198 && offsetof(SerialPort, overlapped) == 0x150 && offsetof(SerialPort, pQueuedData) == 0x188, SerialPortSize);
+#else
 STATIC_ASSERT(sizeof(SerialPort) == 0x178, SerialPortSize);
+#endif
 
+#if defined(_WIN64)
+#pragma pack(push, 8)
+#else
 #pragma pack(push, 1)
+#endif
 typedef struct SerialErrorEntry {
     WORD wCode;                         // 0x00
     WORD wReserved;                     // 0x02
     const char *pszText;                // 0x04
 } SerialErrorEntry;
 #pragma pack(pop)
+#if defined(_WIN64)
+STATIC_ASSERT(sizeof(SerialErrorEntry) == 0x10 && offsetof(SerialErrorEntry, pszText) == 0x08, SerialErrorEntrySize);
+#else
 STATIC_ASSERT(sizeof(SerialErrorEntry) == 8, SerialErrorEntrySize);
+#endif
 
 // The secondary-image modem family is implemented in SERIALMODEM.CPP. Keep its
 // full interface together: the methods, helpers and real poll-state declaration

@@ -1,3 +1,11 @@
+#if defined(_WIN64)
+#include "../compat/entity_template_native.h"
+#include "../compat/race_finish_entry.h"
+#endif
+#include "../compat/race_detail_bridge.h"
+#include "../compat/native_120hz_bridge.h"
+#include "../compat/opponents_bridge.h"
+#include "../compat/draw_distance_bridge.h"
 #include "RACERFLOW.H"
 #include "OBJPOOL.H"
 #include "RACECOLL.H"
@@ -12,10 +20,12 @@ typedef struct RaceResultRow {
     DWORD dwTime;        // 0x04, hundredths of a second
 } RaceResultRow;
 
+#if !defined(_WIN64)
 typedef struct RaceFinishEntry {
     struct Rider *pRacer;  // 0x00
     int nFrame;            // 0x04, real or projected finish frame
 } RaceFinishEntry;
+#endif
 
 enum { RACE_FINISH_SLOTS = 15, RACE_RESULT_ROWS = 4 };
 
@@ -64,8 +74,8 @@ void __fastcall MarkRacerFinished(struct Rider *pRider)
         if (!g_pCopRacer || g_pCopRacer->pRider != pRider) {
             nIndex = g_nRaceFinishCount;
             nFrame = g_dwFrameCounter;
-            g_aRaceFinishOrder[nIndex].pRacer = pRider;
-            g_aRaceFinishOrder[nIndex].nFrame = nFrame;
+            RR95_FINISH_ORDER(g_aRaceFinishOrder)[nIndex].pRacer = pRider;
+            RR95_FINISH_ORDER(g_aRaceFinishOrder)[nIndex].nFrame = nFrame;
             RecordRacerFinish(pRider, nFrame);
         }
     }
@@ -114,7 +124,7 @@ void __fastcall RecordRacerFinish(struct Rider *pRacer, DWORD dwFrame)
             break;
         }
     } else {
-        pszName = g_pLocaleStrings[g_anRacerNameLocaleIds[pRacer->pSpec->bBikerId]];
+        pszName = rr95_opponents_result_name(pRacer, g_pLocaleStrings[g_anRacerNameLocaleIds[pRacer->pSpec->bBikerId]]);
     }
     if (!(g_bHasJoinedNetwork | g_bIsNetworkHost) ||
         pRacer->pBike->nRacerKind != -1) {
@@ -146,16 +156,16 @@ void __fastcall CalculateRaceStandings(int nFrame)
     }
     i = 0;
     nWrite = g_nRaceFinishCount;
-    ppRacer = g_apRacers.apRiders;
-    pWrite = g_aRaceFinishOrder + nWrite;
+    ppRacer = rr95_field.apRiders;
+    pWrite = RR95_FINISH_ORDER(g_aRaceFinishOrder) + nWrite;
     do {
-        if (g_nMaxRacerCount - 1 <= i) {
+        if (rr95_opponents_count(g_nMaxRacerCount) - 1 <= i) {
             break;
         }
         pRacer = *ppRacer;
         if (pRacer && !(pRacer->bFlags & 0x10)) {
-            if (pWrite >= g_aRaceFinishOrder + RACE_FINISH_SLOTS) {
-                nWrite = RACE_FINISH_SLOTS;
+            if (pWrite >= RR95_FINISH_ORDER(g_aRaceFinishOrder) + rr95_opponents_finish_slots(RACE_FINISH_SLOTS)) {
+                nWrite = rr95_opponents_finish_slots(RACE_FINISH_SLOTS);
                 break;
             }
             pOwner = pRacer->pBike;
@@ -169,7 +179,7 @@ void __fastcall CalculateRaceStandings(int nFrame)
             }
             nProjected = nFrame + UpdateRacerFinishDistance(pRacer) / nRate;
             for (nAt = g_nRaceFinishCount; nAt < nWrite; nAt++) {
-                if (g_aRaceFinishOrder[nAt].nFrame > nProjected) {
+                if (RR95_FINISH_ORDER(g_aRaceFinishOrder)[nAt].nFrame > nProjected) {
                     break;
                 }
             }
@@ -177,18 +187,18 @@ void __fastcall CalculateRaceStandings(int nFrame)
             for (nMove = nWrite; nMove > nAt; nMove--) {
                 pWrite[nMove - nWrite] = pWrite[nMove - nWrite - 1];
             }
-            g_aRaceFinishOrder[nAt].pRacer = pRacer;
-            g_aRaceFinishOrder[nAt].nFrame = nProjected;
+            RR95_FINISH_ORDER(g_aRaceFinishOrder)[nAt].pRacer = pRacer;
+            RR95_FINISH_ORDER(g_aRaceFinishOrder)[nAt].nFrame = nProjected;
             nWrite++;
             pWrite++;
         }
         ppRacer++;
         i++;
-    } while (ppRacer < g_apRacers.apRiders + RACER_SLOT_COUNT - 1);
+    } while (ppRacer < rr95_field.apRiders + rr95_field.nSlots - 1);
 
     for (i = g_nRaceFinishCount; nWrite > i; i++) {
-        if (g_aRaceFinishOrder[i].pRacer->pBike != g_pPlayerRacer) {
-            RecordRacerFinish(g_aRaceFinishOrder[i].pRacer, g_aRaceFinishOrder[i].nFrame);
+        if (RR95_FINISH_ORDER(g_aRaceFinishOrder)[i].pRacer->pBike != g_pPlayerRacer) {
+            RecordRacerFinish(RR95_FINISH_ORDER(g_aRaceFinishOrder)[i].pRacer, RR95_FINISH_ORDER(g_aRaceFinishOrder)[i].nFrame);
         }
     }
 }
@@ -313,7 +323,7 @@ void UpdateCameraTarget(void)
     nCameraX = nDelta - nDelta / 4;
     if (nDelta - nCameraX > 200) nCameraX = nDelta - 200;
     else if (nDelta - nCameraX < -200) nCameraX = nDelta + 200;
-    if ((g_pPlayerRacer->bFlags & 0x10) || g_nRaceEndDelay) {
+    if (rr95_native120_legacy_tick() && ((g_pPlayerRacer->bFlags & 0x10) || g_nRaceEndDelay)) {
         if ((int)g_dwCameraLift < 300) ++g_dwCameraLift;
         if ((int)g_dwCameraPullback < 900) g_dwCameraPullback += 3;
     }
@@ -322,7 +332,7 @@ void UpdateCameraTarget(void)
     g_nCameraY = (*ppRider)->nHeight + g_dwCameraLift;
     g_nCameraY = g_nCameraY > CAMERA_MIN_HEIGHT ? g_nCameraY : CAMERA_MIN_HEIGHT;
     g_nCameraZ = (*ppRider)->nStepToZ - g_dwCameraPullback - CAMERA_TRAIL_Z;
-    g_nCameraSpeed = (g_nCameraZ - nOldBase) * 256;
+    g_nCameraSpeed = (g_nCameraZ - nOldBase) * 256; rr95_native120_camera();
 }
 
 extern int g_nTrackPosition, g_nRenderFarClip, g_nTrackScrollBase;
@@ -346,7 +356,7 @@ void ReleaseDeadEntities(void)
     while (pNext->pNext) {
         pNode = pNext;
         pNext = pNext->pNext;
-        if (!(((struct Entity *)pNode)->bFlags & 4)) {
+        if (!(((struct Entity *)pNode)->bFlags & 4)) { rr95_native120_forget(pNode);
             if (pNode == g_pEntityMidBandCursor) g_pEntityMidBandCursor = g_pEntityMidBandCursor->pPrev;
             if (g_pEntityRearBandCursor == pNode) g_pEntityRearBandCursor = g_pEntityRearBandCursor->pPrev;
             if (((struct Entity *)pNode)->bFlags & 8) ReturnNodeToPool(pNode);
@@ -385,7 +395,7 @@ void __fastcall UpdateEntity(struct Entity *pEntity, int nFrame, char bCull)
         }
         dwKind = pEntity->dwKind;
         if (dwKind & ENTITY_SCHEDULE_MASK) {
-            if (dwKind == ENTITY_TRAFFIC_KIND) {
+            if (rr95_race_detail_full_rate(dwKind)) pEntity->nInterval = 1; else if (dwKind == ENTITY_TRAFFIC_KIND) {
                 nDistance = (pEntity->nZ - g_nTrackPosition) / 256;
                 nInterval = 2;
                 dwState = ((struct TrafficVehicle *)pEntity)->dwDirection;
@@ -411,7 +421,11 @@ void __fastcall UpdateEntity(struct Entity *pEntity, int nFrame, char bCull)
                 }
                 pEntity->nInterval = nInterval;
             } else if (dwKind & ENTITY_RACER_MASK) {
+#if defined(_WIN64)
+                if (!pEntity->pTile) pEntity->nInterval = 30;
+#else
                 if (!(DWORD)pEntity->pTile) pEntity->nInterval = 30;
+#endif
                 else {
                     nDistance = (pEntity->nZ - g_nTrackPosition) / 256;
                     nInterval = 1;
@@ -478,7 +492,7 @@ void __fastcall ProcessActiveEntities(int bBands)
     struct Entity *pEntity;
     int nBoundary, nFrame;
 
-    if (g_bEntityReleasePending) ReleaseDeadEntities();
+    if (rr95_native120_active()) { rr95_native120_entities(); return; } if (rr95_native120_managed()) rr95_native120_prepare_legacy_frame(); if (g_bEntityReleasePending) ReleaseDeadEntities();
     nFrame = g_dwFrameCounter;
     pEntity = (struct Entity *)g_pEntityList->pTail->pPrev;
     if (bBands) {
@@ -589,14 +603,14 @@ void UpdateRenderList(void)
     g_nVisibleEntityCount = 0;
     nNear = g_nCameraZ + 0x12;
     while (pEntity->pNext && pEntity->nZ < nNear) pEntity = (struct Entity *)pEntity->pNext;
-    nFar = (g_nCameraZ & ~255) + 0x2000;
-    while (pEntity->pNext && pEntity->nZ < nFar && g_nVisibleEntityCount < 50) {
+    nFar = (g_nCameraZ & ~255) + rr95_draw_tiles * 256;
+    while (pEntity->pNext && pEntity->nZ < nFar && g_nVisibleEntityCount < rr95_visible_cap()) {
         if (pEntity->pfnDraw) {
             *(RacerStateTriple *)&pEntity->nDrawPitch = *(RacerStateTriple *)&pEntity->nPitch;
             memcpy(&pEntity->pDrawCans, &pEntity->dwAnimCans, ENTITY_ANIM_BYTES);
             memcpy(&pEntity->nDrawZ, &pEntity->nZ, ENTITY_POSITION_BYTES);
             ++g_nVisibleEntityCount;
-            g_apVisibleEntities[g_nVisibleEntityCount - 1] = pEntity;
+            rr95_visible_entities[g_nVisibleEntityCount - 1] = pEntity;
         }
         pEntity = (struct Entity *)pEntity->pNext;
     }
@@ -618,8 +632,8 @@ void FindNearestRacers(void)
     int nDistance;
     struct Rider *pRider;
 
-    g_apRacers.apBikes[RACER_SLOT_COUNT - 1] = g_pCopRacer;
-    ppBike = g_apRacers.apBikes + 1;
+    rr95_field.apBikes[rr95_field.nSlots - 1] = g_pCopRacer;
+    ppBike = rr95_field.apBikes + 1;
     do {
         if (*ppBike) {
             pRider = (*ppBike)->pRider;
@@ -636,7 +650,7 @@ void FindNearestRacers(void)
             }
         }
         ++ppBike;
-    } while (ppBike < g_apRacers.apBikes + RACER_SLOT_COUNT);
+    } while (ppBike < rr95_field.apBikes + rr95_field.nSlots);
     if (nBehind * 2 < nAhead) {
         g_nNearestRiderGap = nBehind;
         g_pNearestRider = pBehind;
@@ -679,16 +693,14 @@ void __fastcall DrawViewEntitiesInRange(struct TileView *pView, int nMinPos, int
     struct RoadTile *pTile = pView->pTile;
     char bTileDrawn = 0;
     int nIndex, nSegment, nPos;
-    struct Entity **ppEntity;
 
     if (pTile->bHazardCount && pView->nDepth > NEAR_VIEW_DEPTH)
         EmitTileHazards(pView, TILE_HAZARD_FLAT_KINDS, nMinPos, nMaxPos);
     nSegment = pView->pOwner->nTile;
     nIndex = g_nEntityScanStart;
-    pEntity = g_apVisibleEntities[nIndex];
-    ppEntity = &g_apVisibleEntities[nIndex];
     if (nIndex >= 0) {
         do {
+            pEntity = rr95_visible_entities[nIndex];
             if (pEntity->nDrawZ >> 8 < nSegment) break;
             if ((struct RoadTile *)pEntity->pDrawTile == pTile) {
                 if (!bTileDrawn && (BYTE)pEntity->nDrawZ < 0x80) {
@@ -702,9 +714,8 @@ void __fastcall DrawViewEntitiesInRange(struct TileView *pView, int nMinPos, int
                 if (nMinPos <= nPos && nPos < nMaxPos && pEntity->pfnDraw)
                     pEntity->pfnDraw((BYTE *)pEntity, pView);
             }
-            pEntity = *--ppEntity;
             --nIndex;
-        } while (ppEntity >= g_apVisibleEntities);
+        } while (nIndex >= 0);
     }
     if (!bTileDrawn && pView->nDepth > NEAR_VIEW_DEPTH) {
         if (pTile->bHazardCount) EmitTileHazards(pView, ~(DWORD)TILE_HAZARD_FLAT_KINDS, nMinPos, nMaxPos);
@@ -726,8 +737,13 @@ typedef struct EntityPair {
     DWORD dwHi;
 } EntityPair;
 
+#if defined(_WIN64)
+STATIC_ASSERT(sizeof(EntityPlace) == 0x18, EntityPlaceSize);
+#else
 STATIC_ASSERT(sizeof(EntityPlace) == 0x14, EntityPlaceSize);
+#endif
 
+#if !defined(_WIN64)
 typedef struct EntityTemplate {
     BYTE bFlags;         // 0x00
     BYTE abPad01[3];     // 0x01
@@ -756,8 +772,13 @@ typedef struct EntityTemplate {
     DWORD adwUnusedTuning[2]; // 0x5c, 1, 1 in the racer templates, else 0, 0
     BYTE abPad64[4];     // 0x64
 } EntityTemplate;
+#endif
 
+#if defined(_WIN64)
+STATIC_ASSERT(sizeof(EntityTemplate) == 0x88, EntityTemplateSize);
+#else
 STATIC_ASSERT(sizeof(EntityTemplate) == 0x68, EntityTemplateSize);
+#endif
 
 struct Entity *__fastcall AllocateEntity(ObjList *pPool, EntityTemplate *pTemplate, int nLane, int nOffset, struct RoadTile *pOwner);
 
@@ -817,7 +838,7 @@ struct Entity *__fastcall CreateEntity(ObjList *pPool, EntityTemplate *pTemplate
     pEntity->nStepRise = 0;
     pEntity->nResistance = 0;
     pEntity->bSkid = 0;
-    return pEntity;
+    rr95_native120_forget(pEntity); return pEntity;
 }
 
 // AllocateEntity @ 0x00438930 -- __fastcall(ECX = pool, EDX = template, stack = lane,
@@ -839,12 +860,16 @@ struct Entity *__fastcall AllocateEntity(ObjList *pPool, EntityTemplate *pTempla
     pEntity->pfnUpdate = pTemplate->pfnUpdate;
     pEntity->pfnMove = pTemplate->pfnMove;
     pEntity->pfnLeave = pTemplate->pfnLeave;
-    pEntity->nInterval = pTemplate->nInterval;
+    pEntity->nInterval = rr95_race_detail_full_rate(pTemplate->dwKind) ? 1 : pTemplate->nInterval;
     pEntity->nLastFrame = g_dwFrameCounter - pEntity->nInterval;
     pEntity->nWakeFrame = g_dwFrameCounter;
     pEntity->nElapsed = 0;
     pEntity->pSpriteShape = 0;
+#if defined(_WIN64)
+    pEntity->pShapePalette = 0;
+#else
     pEntity->dwShapePlut = 0;
+#endif
     pEntity->nAnchorX = 0;
     pEntity->nAnchorY = 0;
     pEntity->nSpriteAngle = 0;

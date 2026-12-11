@@ -13,6 +13,9 @@ struct ResourceEntry {
     DWORD dwFlags;         /* 0x10, 1: the payload is pooled and owned; 2: resident in the image; 0x100: preload */
     void *pPayload;        /* 0x14 */
     DWORD adwTail[2];      /* 0x18 */
+#if defined(_WIN64)
+    void *pDerived; void (*pReleaseDerived)(void *);      /* 0x18 */
+#endif
 };
 
 // A directory of entries; an archive chains them through pNext.

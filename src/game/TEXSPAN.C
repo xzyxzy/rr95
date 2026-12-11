@@ -208,126 +208,72 @@
 // All spans use __fastcall(ECX = count, EDX = V), stack = U, dU, dV; RET 12.
 // BlitOpaqueTextureSpanPitch1 @ 0x00418910 -- width 1, opaque.
 // FUNCTION: ROADRASH 0x00418910
-__declspec(naked) void __fastcall BlitOpaqueTextureSpanPitch1(int nCount, DWORD dwV, DWORD dwU, DWORD dwStepU, DWORD dwStepV)
-{
-    OPAQUE_SPAN(0)
-}
+void __fastcall BlitOpaqueTextureSpanPitch1(int nCount, DWORD dwV, DWORD dwU, DWORD dwStepU, DWORD dwStepV);
 
 // BlitOpaqueTextureSpanPitch2 @ 0x00418bb0 -- width 2, opaque; same span ABI.
 // FUNCTION: ROADRASH 0x00418bb0
-__declspec(naked) void __fastcall BlitOpaqueTextureSpanPitch2(int nCount, DWORD dwV, DWORD dwU, DWORD dwStepU, DWORD dwStepV)
-{
-    OPAQUE_SPAN(1)
-}
+void __fastcall BlitOpaqueTextureSpanPitch2(int nCount, DWORD dwV, DWORD dwU, DWORD dwStepU, DWORD dwStepV);
 
 // BlitOpaqueTextureSpanPitch4 @ 0x00418e50 -- width 4, opaque; same span ABI.
 // FUNCTION: ROADRASH 0x00418e50
-__declspec(naked) void __fastcall BlitOpaqueTextureSpanPitch4(int nCount, DWORD dwV, DWORD dwU, DWORD dwStepU, DWORD dwStepV)
-{
-    OPAQUE_SPAN(2)
-}
+void __fastcall BlitOpaqueTextureSpanPitch4(int nCount, DWORD dwV, DWORD dwU, DWORD dwStepU, DWORD dwStepV);
 
 // BlitOpaqueTextureSpanPitch8 @ 0x004190f0 -- width 8, opaque; same span ABI.
 // FUNCTION: ROADRASH 0x004190f0
-__declspec(naked) void __fastcall BlitOpaqueTextureSpanPitch8(int nCount, DWORD dwV, DWORD dwU, DWORD dwStepU, DWORD dwStepV)
-{
-    OPAQUE_SPAN(3)
-}
+void __fastcall BlitOpaqueTextureSpanPitch8(int nCount, DWORD dwV, DWORD dwU, DWORD dwStepU, DWORD dwStepV);
 
 // BlitOpaqueTextureSpanPitch16 @ 0x00419390 -- width 16, opaque; same span ABI.
 // FUNCTION: ROADRASH 0x00419390
-__declspec(naked) void __fastcall BlitOpaqueTextureSpanPitch16(int nCount, DWORD dwV, DWORD dwU, DWORD dwStepU, DWORD dwStepV)
-{
-    OPAQUE_SPAN(4)
-}
+void __fastcall BlitOpaqueTextureSpanPitch16(int nCount, DWORD dwV, DWORD dwU, DWORD dwStepU, DWORD dwStepV);
 
 // BlitOpaqueTextureSpanPitch32 @ 0x00419630 -- width 32, opaque; same span ABI.
 // FUNCTION: ROADRASH 0x00419630
-__declspec(naked) void __fastcall BlitOpaqueTextureSpanPitch32(int nCount, DWORD dwV, DWORD dwU, DWORD dwStepU, DWORD dwStepV)
-{
-    OPAQUE_SPAN(5)
-}
+void __fastcall BlitOpaqueTextureSpanPitch32(int nCount, DWORD dwV, DWORD dwU, DWORD dwStepU, DWORD dwStepV);
 
 // BlitOpaqueTextureSpanPitch64 @ 0x004198d0 -- width 64, opaque; same span ABI.
 // FUNCTION: ROADRASH 0x004198d0
-__declspec(naked) void __fastcall BlitOpaqueTextureSpanPitch64(int nCount, DWORD dwV, DWORD dwU, DWORD dwStepU, DWORD dwStepV)
-{
-    OPAQUE_SPAN(6)
-}
+void __fastcall BlitOpaqueTextureSpanPitch64(int nCount, DWORD dwV, DWORD dwU, DWORD dwStepU, DWORD dwStepV);
 
 // BlitOpaqueTextureSpanPitch128 @ 0x00419b70 -- width 128, opaque; same span ABI.
 // FUNCTION: ROADRASH 0x00419b70
-__declspec(naked) void __fastcall BlitOpaqueTextureSpanPitch128(int nCount, DWORD dwV, DWORD dwU, DWORD dwStepU, DWORD dwStepV)
-{
-    OPAQUE_SPAN(7)
-}
+void __fastcall BlitOpaqueTextureSpanPitch128(int nCount, DWORD dwV, DWORD dwU, DWORD dwStepU, DWORD dwStepV);
 
 // BlitOpaqueTextureSpanPitch256 @ 0x00419e10 -- width 256, opaque; same span ABI.
 // FUNCTION: ROADRASH 0x00419e10
-__declspec(naked) void __fastcall BlitOpaqueTextureSpanPitch256(int nCount, DWORD dwV, DWORD dwU, DWORD dwStepU, DWORD dwStepV)
-{
-    OPAQUE_SPAN(8)
-}
+void __fastcall BlitOpaqueTextureSpanPitch256(int nCount, DWORD dwV, DWORD dwU, DWORD dwStepU, DWORD dwStepV);
 
 // BlitTransparentTextureSpanPitch1 @ 0x0041a0b0 -- width 1, zero-transparent; same span ABI.
 // FUNCTION: ROADRASH 0x0041a0b0
-__declspec(naked) void __fastcall BlitTransparentTextureSpanPitch1(int nCount, DWORD dwV, DWORD dwU, DWORD dwStepU, DWORD dwStepV)
-{
-    TRANSPARENT_SPAN(0)
-}
+void __fastcall BlitTransparentTextureSpanPitch1(int nCount, DWORD dwV, DWORD dwU, DWORD dwStepU, DWORD dwStepV);
 
 // BlitTransparentTextureSpanPitch2 @ 0x0041a420 -- width 2, zero-transparent; same span ABI.
 // FUNCTION: ROADRASH 0x0041a420
-__declspec(naked) void __fastcall BlitTransparentTextureSpanPitch2(int nCount, DWORD dwV, DWORD dwU, DWORD dwStepU, DWORD dwStepV)
-{
-    TRANSPARENT_SPAN(1)
-}
+void __fastcall BlitTransparentTextureSpanPitch2(int nCount, DWORD dwV, DWORD dwU, DWORD dwStepU, DWORD dwStepV);
 
 // BlitTransparentTextureSpanPitch4 @ 0x0041a780 -- width 4, zero-transparent; same span ABI.
 // FUNCTION: ROADRASH 0x0041a780
-__declspec(naked) void __fastcall BlitTransparentTextureSpanPitch4(int nCount, DWORD dwV, DWORD dwU, DWORD dwStepU, DWORD dwStepV)
-{
-    TRANSPARENT_SPAN(2)
-}
+void __fastcall BlitTransparentTextureSpanPitch4(int nCount, DWORD dwV, DWORD dwU, DWORD dwStepU, DWORD dwStepV);
 
 // BlitTransparentTextureSpanPitch8 @ 0x0041aaf0 -- width 8, zero-transparent; same span ABI.
 // FUNCTION: ROADRASH 0x0041aaf0
-__declspec(naked) void __fastcall BlitTransparentTextureSpanPitch8(int nCount, DWORD dwV, DWORD dwU, DWORD dwStepU, DWORD dwStepV)
-{
-    TRANSPARENT_SPAN(3)
-}
+void __fastcall BlitTransparentTextureSpanPitch8(int nCount, DWORD dwV, DWORD dwU, DWORD dwStepU, DWORD dwStepV);
 
 // BlitTransparentTextureSpanPitch16 @ 0x0041ae60 -- width 16, zero-transparent; same span ABI.
 // FUNCTION: ROADRASH 0x0041ae60
-__declspec(naked) void __fastcall BlitTransparentTextureSpanPitch16(int nCount, DWORD dwV, DWORD dwU, DWORD dwStepU, DWORD dwStepV)
-{
-    TRANSPARENT_SPAN(4)
-}
+void __fastcall BlitTransparentTextureSpanPitch16(int nCount, DWORD dwV, DWORD dwU, DWORD dwStepU, DWORD dwStepV);
 
 // BlitTransparentTextureSpanPitch32 @ 0x0041b1d0 -- width 32, zero-transparent; same span ABI.
 // FUNCTION: ROADRASH 0x0041b1d0
-__declspec(naked) void __fastcall BlitTransparentTextureSpanPitch32(int nCount, DWORD dwV, DWORD dwU, DWORD dwStepU, DWORD dwStepV)
-{
-    TRANSPARENT_SPAN(5)
-}
+void __fastcall BlitTransparentTextureSpanPitch32(int nCount, DWORD dwV, DWORD dwU, DWORD dwStepU, DWORD dwStepV);
 
 // BlitTransparentTextureSpanPitch64 @ 0x0041b540 -- width 64, zero-transparent; same span ABI.
 // FUNCTION: ROADRASH 0x0041b540
-__declspec(naked) void __fastcall BlitTransparentTextureSpanPitch64(int nCount, DWORD dwV, DWORD dwU, DWORD dwStepU, DWORD dwStepV)
-{
-    TRANSPARENT_SPAN(6)
-}
+void __fastcall BlitTransparentTextureSpanPitch64(int nCount, DWORD dwV, DWORD dwU, DWORD dwStepU, DWORD dwStepV);
 
 // BlitTransparentTextureSpanPitch128 @ 0x0041b8b0 -- width 128, zero-transparent; same span ABI.
 // FUNCTION: ROADRASH 0x0041b8b0
-__declspec(naked) void __fastcall BlitTransparentTextureSpanPitch128(int nCount, DWORD dwV, DWORD dwU, DWORD dwStepU, DWORD dwStepV)
-{
-    TRANSPARENT_SPAN(7)
-}
+void __fastcall BlitTransparentTextureSpanPitch128(int nCount, DWORD dwV, DWORD dwU, DWORD dwStepU, DWORD dwStepV);
 
 // BlitTransparentTextureSpanPitch256 @ 0x0041bc20 -- width 256, zero-transparent; same span ABI.
 // FUNCTION: ROADRASH 0x0041bc20
-__declspec(naked) void __fastcall BlitTransparentTextureSpanPitch256(int nCount, DWORD dwV, DWORD dwU, DWORD dwStepU, DWORD dwStepV)
-{
-    TRANSPARENT_SPAN(8)
-}
+void __fastcall BlitTransparentTextureSpanPitch256(int nCount, DWORD dwV, DWORD dwU, DWORD dwStepU, DWORD dwStepV);

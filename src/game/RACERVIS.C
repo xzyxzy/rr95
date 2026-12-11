@@ -1,3 +1,8 @@
+#if defined(_WIN64)
+#include "../compat/animation_archive_native.h"
+#endif
+#include "../compat/opponents_bridge.h"
+#include "../compat/upstream_declarations.h"
 #include "RACERVIS.H"
 #define RR_ANIMLOOK_CLIENT_RECORDS
 #include "ANIMLOOK.H"
@@ -89,6 +94,9 @@ int __fastcall FixupRelativePointers(DWORD *pChunk);
 // FUNCTION: ROADRASH 0x00445a60
 void LoadRacerAnimations(void)
 {
+#if defined(_WIN64)
+    extern void *g_pGlobalRscArchive; if (!rr95_bind_racer_animation_pairs(g_pGlobalRscArchive, g_adwRacerAnimChunks, g_adwRacerShadowChunks)) return;
+#else
     signed char bKind;
 
     for (bKind = 0; bKind < 2; bKind++) {
@@ -108,6 +116,7 @@ void LoadRacerAnimations(void)
             else if (*pAnim == ANIM_TAG_OFSS) FixupRelativePointers(pAnim);
         }
     }
+#endif
 
     BuildAnimTableFromIdList(&g_adwRacerAnimChunks[0], g_aRacerAnimIdsSml1, g_aRiderAnimSml1, 1);
     BuildAnimTableFromIdList(&g_adwRacerAnimChunks[0], g_aRacerAnimIdsSml2, g_aRiderAnimSml2, 1);
@@ -218,7 +227,7 @@ DWORD __fastcall LookupRiderRemapSlot(struct Rider *pRider)
     if (g_pCopRacer && g_pCopRacer->pRider == pRider) return BIKER_SPRITE_COP;
     if (g_bHasJoinedNetwork | g_bIsNetworkHost)
         return pRider->pBike->bSlot;
-    if (pRider == g_apRacers.apRiders[0])
+    if (rr95_opponents_big()) return rr95_opponents_rider_remap(pRider); if (pRider == g_apRacers.apRiders[0])
         return g_pPlayerRacer->pRider->pStats->bBikeType;
     nIndex = 1;
     if (RACERS_BELOW_COP > 1) {
@@ -240,7 +249,7 @@ DWORD __fastcall FindBikeRemapSlot(struct Racer *pBike)
     if (pBike->dwKind != ENTITY_KIND_BIKE) return (DWORD)-1;
     if (g_pCopRacer == pBike) return BIKER_SPRITE_COP;
     if (g_bHasJoinedNetwork | g_bIsNetworkHost) return pBike->bSlot;
-    if (g_apRacers.apBikes[0] == pBike)
+    if (rr95_opponents_big()) return rr95_opponents_bike_remap(pBike); if (g_apRacers.apBikes[0] == pBike)
         return g_pPlayerRacer->pRider->pStats->bBikeType;
     nIndex = 1;
     if (RACERS_BELOW_COP > 1) {
@@ -267,16 +276,28 @@ void __fastcall DrawBikeSpritePasses(struct Racer *pBike, struct TileView *pView
     SelectRacerAnimFrame((struct Entity *)pBike, pView);
     pSprite = (struct SpriteState *)&pBike->pSpriteShape;
     pBike->nSpriteAngle = 0;
+#if defined(_WIN64)
+    if (pSprite->pShape) {
+#else
     if (!pSprite->pShape) return;
+#endif
     ApplyRacerShadowRemap((struct Entity *)pBike);
     EmitTrackSpriteQuad(pView, pSprite, SPRITE_SCALE_DEFAULT, pBike->nDrawLane / 256,
                         pBike->nDrawHeight, (DWORD)pBike->nDrawZ, 0);
+#if defined(_WIN64)
+    }
+#endif
     pBike->pDrawAnim = pAnimation;
     SelectRacerAnimFrame((struct Entity *)pBike, pView);
     pBike->nSpriteAngle = 0;
     // Read as a dword: at the field's type this read and the store below swap registers.
+#if defined(_WIN64)
+    if (!pSprite->pShape) return;
+    if (pBike->pShapePalette) { pSprite->pShape->pPalette = pBike->pShapePalette; pSprite->pShape->dwPaletteCount = 0; }
+#else
     if (!*(DWORD *)pSprite) return;
     if (pBike->dwShapePlut) pSprite->pShape->dwPlut = pBike->dwShapePlut;
+#endif
     RefreshRacerSkinRemap((struct Entity *)pBike);
     EmitTrackSpriteQuad(pView, pSprite, SPRITE_SCALE_DEFAULT, pBike->nDrawLane / 256,
                         (pBike->nDrawRise >> 8) + pBike->nDrawHeight,
@@ -346,13 +367,23 @@ void __fastcall DrawRiderSpriteAndHazardEffect(struct Rider *pRider, struct Tile
     SelectRacerAnimFrame((struct Entity *)pRider, pView);
     pSprite = (struct SpriteState *)&pRider->pSpriteShape;
     pRider->nSpriteAngle = 0;
+#if defined(_WIN64)
+    if (pSprite->pShape) {
+#endif
     ApplyRacerShadowRemap((struct Entity *)pRider);
     EmitTrackSpriteQuad(pView, pSprite, SPRITE_SCALE_DEFAULT, pRider->nDrawLane / 256,
                         pRider->nDrawHeight, (DWORD)pRider->nDrawZ, 0);
+#if defined(_WIN64)
+    }
+#endif
     pRider->pDrawAnim = pAnimation;
     SelectRacerAnimFrame((struct Entity *)pRider, pView);
     if (!pSprite->pShape) return;
+#if defined(_WIN64)
+    if (pRider->pShapePalette) { pSprite->pShape->pPalette = pRider->pShapePalette; pSprite->pShape->dwPaletteCount = 0; }
+#else
     if (pRider->dwShapePlut) pSprite->pShape->dwPlut = pRider->dwShapePlut;
+#endif
     if (abs(pRider->nDrawHeading) > RIDER_TILT_HEADING) {
         if (pRider->nSpriteAngle > RIDER_TILT_MAX) pRider->nSpriteAngle = RIDER_TILT_MAX;
         if (pRider->nSpriteAngle < -RIDER_TILT_MAX) pRider->nSpriteAngle = -RIDER_TILT_MAX;

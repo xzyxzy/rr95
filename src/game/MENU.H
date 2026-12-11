@@ -3,6 +3,9 @@
 
 #include <windows.h>
 
+#if defined(_WIN64)
+#include <stddef.h>
+#endif
 #ifndef STATIC_ASSERT
 #if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
 #define STATIC_ASSERT(cond, name) _Static_assert(cond, #name)
@@ -38,7 +41,11 @@ enum {
 #define COURSE_COUNT 5
 #define ALL_COURSES_WON ((1 << COURSE_COUNT) - 1)
 
+#if defined(_WIN64)
+#pragma pack(push, 8)
+#else
 #pragma pack(push, 1)
+#endif
 typedef struct MenuControl {
     HWND hWnd; // 0x00
     int nNextScreen; // 0x04
@@ -57,6 +64,10 @@ typedef struct MenuControl {
 } MenuControl;
 #pragma pack(pop)
 
+#if defined(_WIN64)
+STATIC_ASSERT(sizeof(MenuControl) == 0x40 && offsetof(MenuControl, dwFlags) == 0x28 && offsetof(MenuControl, pCallback) == 0x30, MenuControlSize);
+#else
 STATIC_ASSERT(sizeof(MenuControl) == 0x38, MenuControlSize);
+#endif
 
 #endif

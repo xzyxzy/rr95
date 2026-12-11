@@ -20,6 +20,9 @@ struct DynamicFrame {
     DWORD dwFlatColor;     // 0x2c, the palette index RasterizeQuadQueue fills with when g_dwFlatPolygonMask selects the flat path
     DWORD adwUnusedMasks[2]; // 0x30, 2^count - 1 and -2^(count + 1), the first level's mask pair; never read
     BYTE *pPixels;         // 0x38, the first frame record's pixels
+#if defined(_WIN64)
+    BYTE **ppMipPixels;         // 0x38, the first frame record's pixels
+#endif
 };
 
 #endif

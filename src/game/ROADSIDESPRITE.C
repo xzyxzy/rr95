@@ -1,3 +1,8 @@
+#if defined(_WIN64)
+#include "../compat/pglc_native.h"
+#include "../compat/render_bucket_native.h"
+#endif
+#include "../compat/draw_distance_bridge.h"
 #include <windows.h>
 #include "DYNFRAME.H"
 #include "MIPIMAGE.H"
@@ -7,6 +12,9 @@
 // FUNCTION: ROADRASH 0x0040b7b0
 void __fastcall FixupPackedImagePointers(DWORD *pData)
 {
+#if defined(_WIN64)
+    return;
+#endif
     if (*pData == DYNAMIC_FRAME_MAGIC) {
         // Counter-before-pointer declaration keeps EAX/EDX allocation in VC4 C mode.
         int nIndex;
@@ -58,6 +66,9 @@ struct CelChunk {
 // FUNCTION: ROADRASH 0x0040b800
 struct RenderNode *__fastcall ParseDataChunks(DWORD *pChunk, DWORD *pPaletteOut)
 {
+#if defined(_WIN64)
+    (void)pChunk; if (pPaletteOut) *pPaletteOut = 0; return 0;
+#else
     DWORD *pData = 0;
     struct RenderNode *pRecord = 0;
     DWORD *pPalette = 0;
@@ -110,6 +121,7 @@ struct RenderNode *__fastcall ParseDataChunks(DWORD *pChunk, DWORD *pPaletteOut)
         pRecord = g_pDefaultRenderTemplate;
     }
     return pRecord;
+#endif
 }
 
 #include "RENDERVIEW.H"
@@ -140,9 +152,14 @@ void __fastcall BindRoadsideSprites(struct RoadTile *pTile, struct TileView *pVi
         if (pTile->abSideSprite[nSide] == ROADSIDE_NONE) {
             nHeight = 0;
         } else {
-            pResource = GetMafEntry(pView->pTile->abSideSprite[nSide], BANK_TABLE_SIDE_SPRITES);
+            pResource = rr95_draw_art(pView->pTile, pView->pTile->abSideSprite[nSide], BANK_TABLE_SIDE_SPRITES, -1, -1);
+#if defined(_WIN64)
+            if (!pResource) pResource = GetRootFamilyEntry(rr95_roadside_root_index(&pView->pBucket->abRootFallback[nSide]));
+            if (rr95_pglc_is_resource(pResource)) {
+#else
             if (!pResource) pResource = GetRootFamilyEntry(GetRandomInt() & 3);
             if (pResource) {
+#endif
                 pView->pBucket->apRowShape[nSide] = pResource;
                 nHeight = pResource->layout.bSizeIndex * ROADSIDE_SIZE_UNIT;
                 if (nHeight < ROADSIDE_MIN_HEIGHT) {
@@ -153,6 +170,9 @@ void __fastcall BindRoadsideSprites(struct RoadTile *pTile, struct TileView *pVi
                     pTile->aptProfile[2 + nSide].y = (BYTE)IsFirstPixelZero(pPrepared);
                 }
             } else {
+#if defined(_WIN64)
+                if (pResource) pView->pBucket->apRowShape[nSide] = 0;
+#endif
                 nHeight = ROADSIDE_FALLBACK_HEIGHT;
             }
         }

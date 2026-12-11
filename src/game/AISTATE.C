@@ -1,3 +1,9 @@
+#include "../compat/lean_fix_bridge.h"
+#include "../compat/native_120hz_bridge.h"
+#include "../compat/cop_aggression_bridge.h"
+#include "../compat/vibration_bridge.h"
+#include "../compat/rider_aggression_bridge.h"
+#include "../compat/upstream_declarations.h"
 #include "BIKEIMPACT.H"
 #include "ATTACKANIM.H"
 #include "SAVEGAME.H"
@@ -449,14 +455,14 @@ char __fastcall CanRiderStartAttack(struct Racer *pBike, struct Racer *pTarget)
     int nRange, nThreshold, nRoll;
     signed char bId;
 
-    if (pRider->dwHitGuard < g_dwFrameCounter) {
+    if (pRider->dwHitGuard < g_dwFrameCounter && !rr95_rider_aggression_refuse(pBike, pTarget)) {
         pOther = pTarget->pRider;
         if (pOther->dwHitGuard < g_dwFrameCounter) {
             nRange = pRider->pSpec->nAttackRange;
             if (abs(((pBike->nSpeed - pOther->nSpeed) >> 4) -
                     pOther->nZ + pBike->nZ) < nRange * 16 &&
                 abs(pBike->nLane - pOther->nLane) < nRange * 0x2000) {
-                nThreshold = g_anAttackChanceByLevel[g_abLocalPlayer[PLAYER_LEVEL]] * pBike->nElapsed;
+                nThreshold = rr95_rider_aggression_chance(pBike, g_anAttackChanceByLevel[g_abLocalPlayer[PLAYER_LEVEL]]) * pBike->nElapsed;
                 nRoll = GetRandomInt() & 0xff;
                 if (nThreshold > nRoll) {
                     if (!g_pCopRacer || g_pCopRacer->pRider != pRider) return 1;
@@ -609,7 +615,7 @@ void __fastcall ProcessCombatInteraction(struct Racer *pBike)
     int nLeft, nLimit;
     char bRight;
 
-    if (!(pChannel->pFrame->pFlagList[1] & COMBAT_CEL_FLAGS) &&
+    if (!rr95_native120_legacy_tick()) return; if (!(pChannel->pFrame->pFlagList[1] & COMBAT_CEL_FLAGS) &&
         pChannel->bFrame != COMBAT_ACTIVE_FRAME) return;
     pTarget = FindCombatTarget(pBike);
     pVictim = pSpec->pTarget;
@@ -619,7 +625,7 @@ void __fastcall ProcessCombatInteraction(struct Racer *pBike)
         case 2: QueueAudioEvent(COMBAT_TYPE2_SWING, (DWORD *)&pBike->nZ, (DWORD *)&pBike->nSpeed); break;
         }
     }
-    if (pVictim) {
+    if (pVictim && !rr95_rider_aggression_refuse(pBike, pVictim)) {
         pVictimRider = pVictim->pRider;
         pVictimChannel = (AnimChannel *)&pVictimRider->dwAnimCans;
         if (pVictimChannel->bSeq == COMBAT_ANIM_HIT) return;
@@ -649,13 +655,13 @@ void __fastcall ProcessCombatInteraction(struct Racer *pBike)
         if (pVictim->pRider->dwHitGuard < g_dwFrameCounter) {
             ApplyAttackHitDamage(pBike, pVictim);
             ApplyAttitudeDelta(pVictim, pBike, 2);
-            ApplyAttitudeDelta(pBike, pVictim, 4);
+            ApplyAttitudeDelta(pBike, pVictim, 4); rr95_vibration_combat(pBike, pVictim);
             if (GetRandomInt() % (6 - g_abLocalPlayer[PLAYER_LEVEL]) == 0) {
                 SetRacerNextAnimation(pChannel, (signed char)pChannel->bSeq);
             } else if (pBike != g_pPlayerRacer && (GetRandomInt() & 3) == 2) {
                 SetRacerNextAnimation(pChannel, COMBAT_ANIM_ONE_ARM);
             }
-            pVictim->pRider->dwHitGuard = g_dwFrameCounter + (5 - g_abLocalPlayer[PLAYER_LEVEL]) * 6;
+            pVictim->pRider->dwHitGuard = g_dwFrameCounter + rr95_rider_aggression_guard(pBike, (5 - g_abLocalPlayer[PLAYER_LEVEL]) * 6);
             if (IsAttackAnimBackhandOrKick(pBike)) {
                 pVictim->nSpeed -= 300;
                 pBike->nSpeed += 300;
@@ -766,10 +772,17 @@ char __fastcall ValidateCombatHit(struct Entity *pAttacker, struct Entity *pTarg
 
 // After the body so the assertion names do not change its allocation order.
 #define STATIC_ASSERT(cond, name) typedef char name[(cond) ? 1 : -1]
+#if defined(_WIN64)
+STATIC_ASSERT(sizeof(struct Entity) == 0x238, CombatEntitySize);
+STATIC_ASSERT(offsetof(struct Entity, nZ) == 0x28, CombatPositionOffset);
+STATIC_ASSERT(offsetof(struct Entity, nRise) == 0x2c, CombatRiseOffset);
+STATIC_ASSERT(offsetof(struct Entity, nLane) == 0x34, CombatLaneOffset);
+#else
 STATIC_ASSERT(sizeof(struct Entity) == 0x1c0, CombatEntitySize);
 STATIC_ASSERT(offsetof(struct Entity, nZ) == 0x1c, CombatPositionOffset);
 STATIC_ASSERT(offsetof(struct Entity, nRise) == 0x20, CombatRiseOffset);
 STATIC_ASSERT(offsetof(struct Entity, nLane) == 0x28, CombatLaneOffset);
+#endif
 
 #include "TRAFFICCONTROL.H"
 
@@ -794,7 +807,7 @@ void __fastcall HandleRacerStateCombatFollow(struct Racer *pBike)
         pTargetPos = &pTargetRider->nZ;
         nDelta = *pTargetPos - *pPosition;
         nDistance = abs(nDelta) >> 4;
-        if (g_pCopRacer && g_pCopRacer->pRider == pRider) nRange = 500;
+        if (g_pCopRacer && g_pCopRacer->pRider == pRider) nRange = rr95_cop_aggression_follow(500);
         else nRange = 160;
         if (nDelta > 0 && nDistance > nRange) {
             HandleRacerStateCruise(pBike);
@@ -1320,7 +1333,7 @@ extern int g_nRaceEndDelay;
 // FUNCTION: ROADRASH 0x0040adb0
 void __fastcall RampRacerThrottleToTarget(struct Racer *pBike, int nTarget)
 {
-    BYTE bFlags = pBike->bFlags;
+    if (rr95_native120_capture_throttle(pBike, nTarget)) return; BYTE bFlags = pBike->bFlags;
     int nThrottle, nStep, nLimit;
 
     if ((bFlags & RACER_FLOW_FINISHED) || (g_pPlayerRacer == pBike && g_nRaceEndDelay > 0)) {
@@ -1341,7 +1354,11 @@ void __fastcall RampRacerThrottleToTarget(struct Racer *pBike, int nTarget)
     }
     if (!pBike->bDriveCut) {
         if (nThrottle > 0) {
+#if defined(_WIN64)
+            pBike->nDriveForce = (pBike->aanGear[pBike->nGear][1] * nThrottle) >> 16;
+#else
             pBike->nDriveForce = (*(int *)(((BYTE *)pBike) + 0x1d0 + pBike->nGear * 16) * nThrottle) >> 16;
+#endif
             if (bFlags & 0x20) pBike->nDriveForce = (pBike->nDriveForce * g_anNitroParams[1]) >> 8;
         } else {
             pBike->nDriveForce = nThrottle >> 8;
@@ -1357,7 +1374,7 @@ void __fastcall RampRacerThrottleToTarget(struct Racer *pBike, int nTarget)
 // FUNCTION: ROADRASH 0x0040aea0
 void __fastcall RampRacerBrakeToTarget(struct Racer *pBike, int nTarget)
 {
-    int nSpeed = pBike->nSpeed;
+    if (rr95_native120_capture_brake(pBike, nTarget)) return; int nSpeed = pBike->nSpeed;
     int nStep, nBrake;
 
     if (nSpeed) {
@@ -1403,7 +1420,7 @@ void __fastcall IntegrateBikeLeanAngle(struct Racer *pBike, Angle nAngle, int nI
 {
     int nSpeed, nTarget, nLimit, nStep, nLean, nExtra;
 
-    nSpeed = pBike->nSpeed;
+    if (rr95_native120_capture_lean(pBike, nAngle, nInput)) return; nSpeed = pBike->nSpeed;
     if (nSpeed <= 0) {
         pBike->nSteerForce = 0;
         pBike->nLateralSpeed = 0;
@@ -1425,13 +1442,13 @@ void __fastcall IntegrateBikeLeanAngle(struct Racer *pBike, Angle nAngle, int nI
         if (nLean - nTarget > nStep) {
             if (nInput < 0) nLean -= pBike->nLeanGainWith * nStep / 256;
             if (nInput > 0) nLean -= pBike->nLeanGainAgainst * nStep / 256;
-            else nLean -= nStep;
+            else if (!rr95_lean_fix_enabled() || !nInput) nLean -= nStep;
         } else nLean = nTarget;
     } else if (nLean < nTarget) {
         if (nTarget - nLean > nStep) {
             if (nInput > 0) nLean += pBike->nLeanGainWith * nStep / 256;
             if (nInput < 0) nLean += pBike->nLeanGainAgainst * nStep / 256;
-            else nLean += nStep;
+            else if (!rr95_lean_fix_enabled() || !nInput) nLean += nStep;
         } else nLean = nTarget;
     }
     pBike->nSteerLean = nLean;

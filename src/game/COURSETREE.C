@@ -1,3 +1,4 @@
+#include "../compat/course_runtime_native.h"
 // COURSETREE.C -- the NOD course graph: node relocation, segment stamping and fork lane counts.
 #define RR_DISPLAY_RECORDS
 #include <string.h>
@@ -82,7 +83,7 @@ void __fastcall NormalizeSegmentStreams(struct TileNode *pNode)
     pRecords = pSegment->pShoulders;
     nLast = pRecords->nCount - 1;
     if (nLast < 1) {
-        pNew = (struct ShoulderChunk *)PoolAlloc(sizeof(struct ShoulderChunk) + sizeof(struct ShoulderRecord));
+        pNew = (struct ShoulderChunk *)rr95_course_alloc_shoulders();
         if (pNew) {
             memcpy(pNew, pRecords, sizeof(struct ShoulderChunk));
             pNew->nCount = 2;
@@ -269,11 +270,7 @@ void __fastcall ReconcileForkLaneCounts(struct TileNode *pNode)
 // FUNCTION: ROADRASH 0x00448030
 struct TileNode *FinalizeCourseTree(void)
 {
-    g_pCourseNodChunk->pRoot = RelocateCourseTreeNode((BYTE *)g_pCourseNodChunk, (DWORD)g_pCourseNodChunk->pRoot);
-    RelocatePointers(g_pCourseSgsChunk);
-    g_nSegmentNodeVisits = 0;
-    BindCourseTreeSegments(g_pCourseNodChunk->pRoot, g_pCourseSgsChunk);
-    return g_pCourseNodChunk->pRoot;
+    return rr95_finalize_course_runtime();
 }
 
 // Native course/cache allocation @ 0x00475330..0x0047535f, immediately before
@@ -529,6 +526,9 @@ void __fastcall SetSegmentCurve(struct TileNode *pNode, int nUnused, signed char
 // null and frees nothing.
 struct CourseSegment *__fastcall CloneCourseSegment(struct CourseSegment *pSource)
 {
+#if defined(_WIN64)
+    return rr95_clone_course_segment(pSource);
+#else
     struct CourseSegment *pSegment = (struct CourseSegment *)PoolAlloc(sizeof(struct CourseSegment));
     DWORD **ppChunk;
     DWORD *pChunk;
@@ -553,6 +553,7 @@ struct CourseSegment *__fastcall CloneCourseSegment(struct CourseSegment *pSourc
         }
     }
     return pSegment;
+#endif
 }
 
 // GetPathTileCount @ 0x0045f320 (anniversary) -- __fastcall(ECX = chunk), EAX = tiles.

@@ -1,3 +1,9 @@
+#if defined(_WIN64)
+#include "../compat/scene_art_native.h"
+#endif
+#include "../compat/draw_distance_bridge.h"
+#include "../compat/race_detail_bridge.h"
+#include "../compat/native_120hz_bridge.h"
 #include "HAZARDANIM.H"
 #include "RENDERVIEW.H"
 #include "CAMERAFRAME.H"
@@ -61,10 +67,14 @@ void __fastcall ProjectScenerySprite(struct TileView *pView, struct SceneryList 
     int nY;
     int aSpan[4];
 
-    nScale = g_anPerspectiveScale[PERSPECTIVE_INDEX(pView->nDepth + 0x80)];
+    nScale = rr95_draw_scale(pView->nDepth + 0x80);
     nSize = pList->bSize * nScale >> 2;
     // An unsigned stride on a byte pointer keeps the apHazardCache offset out of the scaled index, as retail does.
+#if defined(_WIN64)
+    if (bResolved) pRecord = pView->pBucket->apHazardCache[nIndex * 3];
+#else
     if (bResolved) pRecord = *(struct ShapeFrame **)((BYTE *)pView->pBucket->apHazardCache + nIndex * 12U);
+#endif
     else pRecord = pView->pBucket->pSceneryRecord;
     if (pRecord) pShape = pRecord->pNode;
     if (pRecord && pShape) {
@@ -72,31 +82,46 @@ void __fastcall ProjectScenerySprite(struct TileView *pView, struct SceneryList 
         pShape->nWidth = g_adwReciprocalTable[pRecord->nWidth];
         pShape->nHeight = g_adwReciprocalTable[pRecord->nHeight];
         pChunk = (struct DynamicFrame *)pRecord->pSource;
+#if defined(_WIN64)
+        if (pChunk && pChunk->dwMagic == SHAPE_DYNAMIC_FRAME && (unsigned)(pChunk->nRight - pChunk->nLeft) < 1024 && (unsigned)(pChunk->nBottom - pChunk->nTop) < 1024) {
+#else
         if (pChunk->dwMagic == SHAPE_DYNAMIC_FRAME) {
+#endif
             pShape->nWidth = g_adwReciprocalTable[pChunk->nRight - pChunk->nLeft];
             pShape->nHeight = g_adwReciprocalTable[pChunk->nBottom - pChunk->nTop];
         }
     } else {
         if (bResolved) {
             pSlot = &pView->pBucket->apHazardShape[nIndex];
-            if (!*pSlot) *pSlot = GetMafLeaf(pList->bShape, BANK_TABLE_HAZARDS, 0);
+            if (!*pSlot) *pSlot = rr95_draw_art(pView->pTile, pList->bShape, BANK_TABLE_HAZARDS, -1, 0);
         } else {
             pSlot = &pView->pBucket->pSceneryShape;
-            if (!*pSlot) *pSlot = GetMafEntry(pList->bShape, BANK_TABLE_SCENERY);
+            if (!*pSlot) *pSlot = rr95_draw_art(pView->pTile, pList->bShape, BANK_TABLE_SCENERY, -1, -1);
         }
         if (!*pSlot) return;
         pRecord = SelectShapeFrameRecord(*pSlot, 2);
         if (!pRecord) return;
         pShape = pRecord->pNode;
         if (!pShape) return;
+#if defined(_WIN64)
+        if (bResolved) pView->pBucket->apHazardCache[nIndex * 3] = pRecord;
+#else
         if (bResolved) *(struct ShapeFrame **)((BYTE *)pView->pBucket->apHazardCache + nIndex * 12U) = pRecord;
+#endif
         else pView->pBucket->pSceneryRecord = pRecord;
         pChunk = (struct DynamicFrame *)pRecord->pSource;
+#if defined(_WIN64)
+        if (pChunk && pChunk->dwMagic == SHAPE_DYNAMIC_FRAME && (unsigned)(pChunk->nRight - pChunk->nLeft) < 1024 && (unsigned)(pChunk->nBottom - pChunk->nTop) < 1024) {
+#else
         if (pChunk->dwMagic == SHAPE_DYNAMIC_FRAME) {
+#endif
             pShape->nWidth = g_adwReciprocalTable[pChunk->nRight - pChunk->nLeft];
             pShape->nHeight = g_adwReciprocalTable[pChunk->nBottom - pChunk->nTop];
         }
-        if (!(pList->bFlags & SCENERY_BOXES_KNOWN) && pRecord->nBoxCount) {
+        if (!rr95_native120_drawing() && !(pList->bFlags & SCENERY_BOXES_KNOWN) && pRecord->nBoxCount) {
+#if defined(_WIN64)
+            rr95_scene_copy_collision(pView->pTile, (unsigned)nIndex, bResolved, pList, pRecord);
+#else
             pList->bBoxCount = (BYTE)pRecord->nBoxCount;
             pList->pBoxes = pRecord->pBoxes;
             pChunk = (struct DynamicFrame *)pRecord->pSource;
@@ -105,24 +130,40 @@ void __fastcall ProjectScenerySprite(struct TileView *pView, struct SceneryList 
                 pList->pFrameData = (int *)pChunk->adwFrameData;
             }
             pList->bFlags |= SCENERY_BOXES_KNOWN;
+#endif
         }
     }
+#if defined(_WIN64)
+    const POINT origin = {0}; const POINT *pAnchor = pRecord->pAnchor ? pRecord->pAnchor : &origin;
+#endif
     pNext = pView->apNext[0];
     nX = (((pView->nWorldX + pNext->nWorldX) >> 1) + pList->anLane[nIndex] - g_nRenderCameraX) * nScale +
          VIEW_CENTER_X;
     if (pList->bFlags & SCENERY_MIRROR_X) {
+#if defined(_WIN64)
+        nX += pAnchor->x * nSize;
+#else
         nX += pRecord->pAnchor->x * nSize;
+#endif
         if (nX <= 0) return;
         aSpan[3] = -nSize;
         if (nX - nSize * CEL_SIZE(pShape->nWidth) >= VIEW_RIGHT_X) return;
     } else {
+#if defined(_WIN64)
+        nX -= pAnchor->x * nSize;
+#else
         nX -= pRecord->pAnchor->x * nSize;
+#endif
         if (VIEW_RIGHT_X <= nX) return;
         aSpan[3] = nSize;
         if (nSize * CEL_SIZE(pShape->nWidth) + nX <= 0) return;
     }
     nY = (g_nRenderCameraY - ((pView->nWorldY + pNext->nWorldY) >> 1) - pList->anHeight[nIndex]) * nScale -
+#if defined(_WIN64)
+         pAnchor->y * nSize + VIEW_HORIZON_Y;
+#else
          pRecord->pAnchor->y * nSize + VIEW_HORIZON_Y;
+#endif
     if (VIEW_BOTTOM_Y < pView->pOwner->nClipY) {
         if ((g_nViewHeight + 1) << 16 <= nY) return;
     } else if (pView->pOwner->nClipY <= nY) return;
@@ -133,8 +174,13 @@ void __fastcall ProjectScenerySprite(struct TileView *pView, struct SceneryList 
 }
 
 typedef struct TileHazard TileHazard;
+#if defined(_WIN64)
+STATIC_ASSERT(sizeof(TileHazard) == 0x18 && offsetof(TileHazard, pBoxes) == 0x08 && offsetof(TileHazard, nLane) == 0x10, TileHazardSize);
+STATIC_ASSERT(sizeof(((struct RoadTile *)0)->aHazard) == 0x30, TileHazardPairSize);
+#else
 STATIC_ASSERT(sizeof(TileHazard) == 0x10, TileHazardSize);
 STATIC_ASSERT(sizeof(((struct RoadTile *)0)->aHazard) == 0x20, TileHazardPairSize);
+#endif
 
 // EmitTileHazards @ 0x0044b980 -- __fastcall(ECX = tile view, EDX = type mask), stack = minimum, limit, RET 8.
 // Projects the tile's hazards (aHazard, from RHZD) whose kind bit is in the mask and whose
@@ -146,9 +192,19 @@ void __fastcall EmitTileHazards(struct TileView *pView, DWORD dwTypeMask, int nM
     struct RoadTile *pTile = pView->pTile;
     TileHazard *pHazard = pTile->aHazard;
     int i;
+#if defined(_WIN64)
+    struct SceneryList aList = {0};
+#else
     struct SceneryList aList;
+#endif
 
-    for (i = 0; i < pTile->bHazardCount; ++pHazard, ++i) {
+    for (i = 0;
+#if defined(_WIN64)
+    i < pTile->bHazardCount && i < 2;
+#else
+    i < pTile->bHazardCount;
+#endif
+    ++pHazard, ++i) {
         if ((dwTypeMask & (1 << pHazard->bKind)) && nMinPos <= pHazard->nLane && nMaxPos > pHazard->nLane) {
             aList.bSize = 8;
             aList.bShape = pHazard->bShape;
@@ -170,7 +226,11 @@ int g_nAutoScaleSpriteWidth = 448;
 extern int g_anRenderCameraSnapshot[10];
 
 #include "SPRITESTATE.H"
+#if defined(_WIN64)
+STATIC_ASSERT(sizeof(struct SpriteState) == 0x20, SpriteStateSize);
+#else
 STATIC_ASSERT(sizeof(struct SpriteState) == 0x18, SpriteStateSize);
+#endif
 
 // SPRITEQUAD.H's values and prototypes. That header cannot follow CAMERAFRAME.H, whose camera macros clash
 // with its externs, and ahead of it moves ProjectScenerySprite.
@@ -188,7 +248,7 @@ void __fastcall ComputeNodeStepsByReciprocal(struct RenderNode *pNode, int *pSpa
 // FUNCTION: ROADRASH 0x0044ba40
 void __fastcall EmitTrackSpriteQuad(struct TileView *pView, struct SpriteState *pSprite, int nScale, int nX, int nY, DWORD dwPosition, char bClip)
 {
-    int nSize, nFactor, nTop, nScaledWidth;
+    int nSize, nFactor, nTop, nScaledWidth; const int baseScale = nScale;
     struct RenderNode *pShape = pSprite->pShape;
     DWORD dwFlags, dwDepth;
     POINT ptAnchor;
@@ -196,9 +256,17 @@ void __fastcall EmitTrackSpriteQuad(struct TileView *pView, struct SpriteState *
     struct DynamicFrame *pDescriptor;
     struct RenderNode *pNode;
 
+#if defined(_WIN64)
+    if (!pShape || !pShape->pSource) return;
+#else
     if (!pShape) return;
+#endif
     pDescriptor = (struct DynamicFrame *)pShape->pSource;
+#if defined(_WIN64)
+    if (pDescriptor->dwMagic == SPRITE_DYNAMIC_FRAME && !(pDescriptor->dwFlags & SPRITE_FRAME_FIXED_SIZE) && (unsigned)(pDescriptor->nRight - pDescriptor->nLeft) < 1024 && (unsigned)(pDescriptor->nBottom - pDescriptor->nTop) < 1024) {
+#else
     if (pDescriptor->dwMagic == SPRITE_DYNAMIC_FRAME && !(pDescriptor->dwFlags & SPRITE_FRAME_FIXED_SIZE)) {
+#endif
         pShape->nWidth = g_adwReciprocalTable[pDescriptor->nRight - pDescriptor->nLeft];
         pShape->nHeight = g_adwReciprocalTable[pDescriptor->nBottom - pDescriptor->nTop];
     }
@@ -218,13 +286,16 @@ void __fastcall EmitTrackSpriteQuad(struct TileView *pView, struct SpriteState *
     nX += pView->nWorldX;
     nY += pView->nWorldY;
     dwDepth += pView->nDepth;
-    nFactor = g_anPerspectiveScale[PERSPECTIVE_INDEX(dwDepth)];
+    nFactor = rr95_draw_scale((int)dwDepth);
     nX = (nX - g_nRenderCameraX) * nFactor + VIEW_CENTER_X;
     nTop = (g_nRenderCameraY - nY) * nFactor + VIEW_HORIZON_Y;
     if (!nScale) {
         nSize = pShape->nWidth;
         if (nSize >= 0) nSize &= 0x1ff;
         else nSize = 1 << (nSize & 31);
+#if defined(_WIN64)
+        if (!nSize) return;
+#endif
         nScale = ((g_nAutoScaleSpriteWidth * 0x270 >> 8) * nFactor) / nSize;
     } else nScale = (nScale >> 6) * nFactor >> 2;
     // The scaled height reuses the position argument's slot, as retail does.
@@ -248,7 +319,7 @@ void __fastcall EmitTrackSpriteQuad(struct TileView *pView, struct SpriteState *
         aSpan[1] = nX;
         aSpan[3] = nScaledWidth;
     }
-    pNode = ReserveRenderPoolSlot(pShape);
+    pNode = ReserveRenderPoolSlot(pShape); rr95_race_detail_mark_sprite(pNode, baseScale);
     if (pView->pTile->bShape == SPRITE_TUNNEL &&
         pView->apNext[0]->pTile->bShape == SPRITE_TUNNEL) {
         pNode->dwPixc += SPRITE_TUNNEL_BIAS;
@@ -319,7 +390,7 @@ void __fastcall EmitEdgeBlockQuads(struct EdgeBlock *pBlock)
                 aCorners[2] = pBlock->pCorners[2];
                 aCorners[3] = pBlock->pCorners[3];
             } else {
-                nScale = g_anPerspectiveScale[PERSPECTIVE_INDEX(nDepth)];
+                nScale = rr95_draw_scale(nDepth);
                 nX = pBlock->ptEdge0Top.x + ((nAccX0 >> nShift) - g_nRenderCameraX);
                 if (nX >= 0) {
                     nX = nX * nScale + VIEW_CENTER_X;
@@ -428,7 +499,7 @@ void __fastcall EmitEdgeBlockSprites(struct EdgeBlock *pBlock)
                 aCorners[2] = pBlock->pCorners[2];
                 aCorners[3] = pBlock->pCorners[3];
             } else {
-                nScale = g_anPerspectiveScale[PERSPECTIVE_INDEX(nDepth)];
+                nScale = rr95_draw_scale(nDepth);
                 nX = nX0 + ((nAccX0 >> nShift) - g_nRenderCameraX);
                 if (nX >= 0) {
                     nX = nX * nScale + VIEW_CENTER_X;

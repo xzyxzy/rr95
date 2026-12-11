@@ -152,6 +152,9 @@ struct RingSegment {
 
 struct RenderBucket {
     int nKey;                  /* 0x000 */
+#if defined(_WIN64)
+    BYTE abRootFallback[2]; ULONGLONG qwArtEpoch;                  /* 0x000 */
+#endif
     void *apRowShape[6];       /* 0x004, PGLC resources (RENDERNODE.H), as are the two below */
     void *apLeafShape[4][2];   /* 0x01c */
     void *apArchShape[ARCH_SHAPE_GROUPS * ARCH_SHAPE_COLUMNS]; /* 0x03c */
@@ -223,9 +226,16 @@ struct RenderContext {
 
 struct RenderNode {
     DWORD dwFlags;               /* 0x000 */
+#if defined(_WIN64)
+    DWORD dwPaletteCount;               /* 0x000 */
+#endif
     struct RenderNode *pNext;    /* 0x004 */
     DWORD *pSource;              /* 0x008 */
+#if defined(_WIN64)
+    WORD *pPalette;                /* 0x00c */
+#else
     DWORD dwPlut;                /* 0x00c */
+#endif
     int nX;                      /* 0x010 */
     int nY;                      /* 0x014 */
     int nHdx;                    /* 0x018 */
@@ -235,7 +245,11 @@ struct RenderNode {
     int nHddx;                   /* 0x028 */
     int nHddy;                   /* 0x02c */
     DWORD dwPixc;                /* 0x030 */
+#if defined(_WIN64)
+    DWORD dwFrameIndex;     /* 0x034, frame index on a shape template; owning resource on a sprite node */
+#else
     DWORD dwFrameOrResource;     /* 0x034, frame index on a shape template; owning resource on a sprite node */
+#endif
     DWORD dwRemapIndex;          /* 0x038, remap page on a biker-sheet node (pSource is g_pBikerSheetSentinel) */
     int nWidth;                  /* 0x03c */
     int nHeight;                 /* 0x040 */
@@ -244,7 +258,11 @@ struct RenderNode {
     BYTE bFlipY;                 /* 0x065 */
     BYTE bFlatColor;             /* 0x066 */
     BYTE bColor;                 /* 0x067 */
+#if defined(_WIN64)
+    struct PglcResource *pResource; struct QuadQueueNode queue;  /* 0x068 */
+#else
     struct QuadQueueNode queue;  /* 0x068 */
+#endif
 };
 
 struct EdgeBlock {

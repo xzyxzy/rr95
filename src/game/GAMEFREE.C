@@ -1,3 +1,9 @@
+#include "../compat/skip_intro_bridge.h"
+#include "../compat/lan_adapter_bridge.h"
+#include "../compat/race_resolution_bridge.h"
+#include "../compat/widescreen_bridge.h"
+#include "../compat/upstream_declarations.h"
+#include "../compat/language_bridge.h"
 // The message-pump imports below come ahead of winuser.h, in this order: only it gives retail's
 // ESI = Peek, EBP = Get, EDI = Translate, EBX = Dispatch (0x00448313). winuser.h's order swaps Peek and Get.
 #if defined(_M_IX86) && !defined(_X86_)
@@ -35,7 +41,7 @@ int __fastcall ReleaseGameResources(int nCode)
 {
     typedef int (__cdecl *ExitFn)(int);
     ReleaseLocaleFonts();
-    FreeLocalizedStrings(g_pLocaleStrings, g_pszLocaleBuffer);
+    rr95_language_release_tables(); FreeLocalizedStrings(g_pLocaleStrings, g_pszLocaleBuffer);
     if (g_pDirectDraw) {
         ReleaseDisplaySurfaces();
         IDirectDraw_RestoreDisplayMode(g_pDirectDraw);
@@ -664,8 +670,8 @@ char InitResolution(void)
     DWORD nBackBuffers;
     HRESULT nResult;
 
-    g_dwScreenWidth = GAME_WIDTH >> nScale;
-    g_dwScreenHeight = GAME_HEIGHT >> nScale;
+    g_dwScreenWidth = rr95_wide_screen_width(GAME_WIDTH >> nScale);
+    g_dwScreenHeight = rr95_race_px(GAME_HEIGHT >> nScale);
     ReleaseDisplaySurfaces();
     if (g_bInset && !g_bHiRes) {
         g_dwInsetX = 160;
@@ -673,7 +679,7 @@ char InitResolution(void)
         nResult = IDirectDraw_SetDisplayMode(g_pDirectDraw, GAME_WIDTH, GAME_HEIGHT, 8);
     } else {
         g_dwInsetY = 0;
-        g_dwInsetX = 0;
+        g_dwInsetX = rr95_wide_dash_inset();
         nResult = IDirectDraw_SetDisplayMode(g_pDirectDraw, g_dwScreenWidth, g_dwScreenHeight, 8);
     }
     if (!nResult) {
@@ -732,17 +738,17 @@ char __fastcall CreateOffscreenSurfaces(DDSURFACEDESC *pDesc, int nScale, BYTE b
 {
     pDesc->dwFlags = OFFSCREEN_DESC_FLAGS;
     pDesc->ddsCaps.dwCaps = OFFSCREEN_CAPS;
-    pDesc->dwWidth = 720 >> (nScale + 1);
+    pDesc->dwWidth = rr95_race_px(720 >> (nScale + 1));
     if (g_bHiRes && !bDoubleBuffer) g_nHorizonHeight = 297;
     else g_nHorizonHeight = 320 >> nScale;
-    pDesc->dwHeight = g_nHorizonHeight;
+    pDesc->dwHeight = rr95_race_px(g_nHorizonHeight);
     if (!IDirectDraw_CreateSurface(g_pDirectDraw, pDesc, &g_pSceneSurface2, 0) &&
         !IDirectDraw_CreateSurface(g_pDirectDraw, pDesc, &g_pSceneSurface3, 0)) {
-        pDesc->dwWidth = 190 >> nScale;
-        pDesc->dwHeight = 64 >> nScale;
+        pDesc->dwWidth = rr95_race_px(190 >> nScale);
+        pDesc->dwHeight = rr95_race_px(64 >> nScale);
         if (!IDirectDraw_CreateSurface(g_pDirectDraw, pDesc, &g_pMeterSurface, 0)) {
-            pDesc->dwWidth = GAME_WIDTH >> nScale;
-            pDesc->dwHeight = 122 >> nScale;
+            pDesc->dwWidth = rr95_race_px(GAME_WIDTH >> nScale);
+            pDesc->dwHeight = rr95_race_px(122 >> nScale);
             if (!IDirectDraw_CreateSurface(g_pDirectDraw, pDesc, &g_pHudSurface, 0)) {
                 return 1;
             }
@@ -893,7 +899,7 @@ char InitializeGameConfiguration(void)
                 InitializeCriticalSection(&g_RaceSyncLock);
                 InitializeCriticalSection(&g_RaceStateCritSec);
                 InitializeCriticalSection(&g_NetSendLock);
-                g_hAudioSyncSemaphore = CreateSemaphore(0, 0, 1, "Audio synchonization");
+                g_hAudioSyncSemaphore = rr95_lan_semaphore(0, 0, 1, "Audio synchonization");
                 return 1;
             }
         }
@@ -1006,14 +1012,14 @@ char __fastcall PlayScreenTransitionVideo(int nScreen)
         return 1;
     }
     if (g_bIntroPending) {
-        Sleep(2222);
+        if (!rr95_skip_intro_enabled()) Sleep(2222);
         RestoreBackBuffer("Credits", 0);
         RestoreBackBuffer("Main", 0);
         ShowCursor(1);
         if (CheckDialupAdapter() && DialogBoxParam(0, MAKEINTRESOURCE(500), g_dwMainWindow, (DLGPROC)DialupWarningDialogProc, 0)) {
             return 0;
         }
-        PlayVideoClip("StudLogo", 0, 32);
+        if (rr95_skip_intro()) return 1; PlayVideoClip("StudLogo", 0, 32);
         PlayVideoClip("PapyLogo", 0, 32);
         PlayVideoClip("Intro", 0, 4);
         g_bIntroPending = 0;

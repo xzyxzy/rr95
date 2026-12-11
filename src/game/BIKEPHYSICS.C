@@ -1,3 +1,7 @@
+#include "../compat/taunt_bridge.h"
+#include "../compat/city_pedestrian_fix_bridge.h"
+#include "../compat/native_120hz_bridge.h"
+#include "../compat/vibration_bridge.h"
 #include "RACERFLOW.H"
 #include "BIKEIMPACT.H"
 #include "TRAFFICVIEW.H"
@@ -38,7 +42,7 @@ void __fastcall UpdateRacerSteering(struct Racer *pBike)
     if (*(DWORD *)&pBike->nGroundContact && !pBike->nMountState) {
         pBike->nSteerForce = 0;
         if (pBike->nSpeed <= 0) pBike->nSteerLean = 0;
-        pBike->nGripLossTimer -= *(DWORD *)&pBike->nElapsed;
+        pBike->nGripLossTimer += rr95_native120_delta(pBike, RR120_GRIP, -(int)*(DWORD *)&pBike->nElapsed);
         if (pBike->nGripLossTimer < 0) pBike->nGripLossTimer = 0;
         if (pBike->bSkid) {
             nCapacity = ((pBike->nSlideGrip - (pBike->nGripLossTimer << 12) / 256) *
@@ -49,11 +53,11 @@ void __fastcall UpdateRacerSteering(struct Racer *pBike)
                          pBike->nGripScale) / 256 * nBase / 256 * pBike->nGroundContact / 256;
             if (nCapacity < 0) nCapacity = 0;
         }
-        if (pBike == g_pPlayerRacer) {
+        if (pBike == g_pPlayerRacer) { rr95_vibration_surface(pBike, bSurface);
             if (!g_bDemoMode && pBike->nFullLeanGripNeed > nCapacity &&
                 abs(pBike->nSteerLean) >= pBike->nLeanLimit) {
                 pBike->bSteerFlags = STEER_BALANCE_LOST;
-                g_nBalanceLossTicks += pBike->nElapsed;
+                g_nBalanceLossTicks += rr95_native120_delta(pBike, RR120_BALANCE, pBike->nElapsed);
                 if (g_nBalanceLossTicks > 25) {
                     int anRiderImpulse[3], anBikeImpulse[3];
 
@@ -67,7 +71,7 @@ void __fastcall UpdateRacerSteering(struct Racer *pBike)
                 }
             } else {
                 pBike->bSteerFlags = 0;
-                g_nBalanceLossTicks = 0;
+                g_nBalanceLossTicks = 0; rr95_native120_clear(pBike, RR120_BALANCE);
             }
         } else pBike->bSteerFlags = 0;
         if (pBike->nDriveForce > pBike->nResistance)
@@ -83,18 +87,18 @@ void __fastcall UpdateRacerSteering(struct Racer *pBike)
                 int *pSteer = &pBike->nSteerLean;
 
                 *pSteer =
-                    *(int *)((BYTE *)g_anRoughSteerScale[(*(DWORD *)&pBike->nZ & 0x700) >> 8] + nOffset) * nSteer / 256;
+                    rr95_native120_rough_lean(pBike, nSteer, *(int *)((BYTE *)g_anRoughSteerScale[(*(DWORD *)&pBike->nZ & 0x700) >> 8] + nOffset));
                 if (pBike->nSteerLean > pBike->nLeanLimit)
                     pBike->nSteerLean = pBike->nLeanLimit;
                 else if (pBike->nSteerLean < -pBike->nLeanLimit)
                     pBike->nSteerLean = -pBike->nLeanLimit;
             }
-            nSteer = (pBike->nSteerLean - pBike->nPrevSteerLean) *
+            nSteer = rr95_native120_lean_rate(pBike->nSteerLean - pBike->nPrevSteerLean) *
                      *(int *)((BYTE *)g_anSurfaceSlideLeanGain + nOffset) / 256;
             nForce = *(int *)((BYTE *)g_anSurfaceSlideSteerGain + nOffset) * pBike->nSteerLean / 256 + nSteer;
             pBike->bSkid = (signed char)(nDemand - nCapacity);
             if (pBike->bSkid > 40) {
-                pBike->nSpeed -= *(int *)((BYTE *)g_anSurfaceSlideSpeedLoss + nOffset);
+                pBike->nSpeed += rr95_native120_delta(pBike, RR120_SPEED, -*(int *)((BYTE *)g_anSurfaceSlideSpeedLoss + nOffset));
                 if (pBike->nSpeed < 0) pBike->nSpeed = 0;
             }
             bFlags = pBike->bSteerFlags | STEER_SLIDING;
@@ -137,7 +141,11 @@ extern int DAT_0046dda8;
 #endif
 #endif
 
+#if defined(_WIN64)
+STATIC_ASSERT(sizeof(struct Entity) == 0x238, EntitySize);
+#else
 STATIC_ASSERT(sizeof(struct Entity) == 0x1c0, EntitySize);
+#endif
 
 // GLOBAL: ROADRASH 0x0046dce4
 signed char g_abSurfaceZoneDrag[4] = {0, 2, 20, 30};
@@ -168,12 +176,12 @@ void __fastcall CalculateRacerSpeed(struct Entity *pEntity)
     if (nSpeed >= 0) {
         nThrottle = pEntity->nDriveForce;
         nAcceleration = nThrottle - nResistance - nDamping;
-        nSpeed += pEntity->nElapsed * nAcceleration;
+        nSpeed += rr95_native120_delta(pEntity, RR120_SPEED, pEntity->nElapsed * nAcceleration);
         if (nSpeed <= 0) pEntity->nSpeed = ((nThrottle <= 0) - 1) & 100;
         else pEntity->nSpeed = nSpeed;
     } else {
         nAcceleration = pEntity->nDriveForce + abs(nDamping + nResistance);
-        nSpeed += pEntity->nElapsed * nAcceleration;
+        nSpeed += rr95_native120_delta(pEntity, RR120_SPEED, pEntity->nElapsed * nAcceleration);
         if (nSpeed > 0) pEntity->nSpeed = 0;
         else pEntity->nSpeed = nSpeed;
     }
@@ -344,15 +352,23 @@ void __fastcall UpdateRacerNode(struct Entity *pRacer, int nDistance)
     pRacer->pStepToTile = (BYTE *)pFirst;
     pRacer->pTile = (BYTE *)pFirst;
     if ((int)pRacer->dwKind == MOVEMENT_BIKE) {
+#if defined(_WIN64)
+        struct Racer *pBike = (struct Racer *)pRacer;
+        pBike->pCourseNode = pFirst->pNode;
+        pBike->nCourseOffset = pFirst->nNodePosition;
+#else
         DWORD *pSnapshot = (DWORD *)&((struct Racer *)pRacer)->pCourseNode;
         DWORD dwFirst = (DWORD)pFirst->pNode;
         DWORD dwSecond;
+#endif
 
         // Stepping the pointer to the second word keeps retail's load order.
+#if !defined(_WIN64)
         pFirst = (struct RoadTile *)&pFirst->nNodePosition;
         dwSecond = *(DWORD *)pFirst;
         pSnapshot[0] = dwFirst;
         pSnapshot[1] = dwSecond;
+#endif
     }
 }
 
@@ -434,8 +450,8 @@ void __fastcall AdvanceRacerFrame(struct Racer *pEntity)
         if (*pHeading > ANGLE_FULL_TURN * 3 / 32) *pHeading = ANGLE_FULL_TURN * 3 / 32;
         else if (*pHeading < -(ANGLE_FULL_TURN * 3 / 32)) *pHeading = -(ANGLE_FULL_TURN * 3 / 32);
     }
-    nDistance = ((pEntity->nVelForward * 2 - g_nRacerAcceleration * pEntity->nElapsed) *
-                 pEntity->nElapsed) >> 1;
+    nDistance = rr95_native120_forward(pEntity, ((pEntity->nVelForward * 2 - g_nRacerAcceleration * pEntity->nElapsed) *
+                 pEntity->nElapsed) >> 1, g_nRacerAcceleration, 256);
     nKind = pBike->nRacerKind;
     // Separate arms and trailing flags preserve retail's register allocation and store order.
     if (nKind == RACER_KIND_REMOTE) {
@@ -466,19 +482,19 @@ void __fastcall AdvanceRacerFrame(struct Racer *pEntity)
     if (nCurve) {
         if ((pEntity->bSteerFlags & 4) && pEntity->bSkid > 50) {
             if (pEntity == g_pPlayerRacer && !g_bDemoMode) {
-                pEntity->nVelLateral += nCurve * 800 / pEntity->nElapsed / 256;
+                pEntity->nVelLateral += rr95_native120_curve_speed(nCurve, 800, pEntity->nElapsed);
             } else {
-                pEntity->nVelLateral += nCurve * 600 / pEntity->nElapsed / 256;
+                pEntity->nVelLateral += rr95_native120_curve_speed(nCurve, 600, pEntity->nElapsed);
             }
         } else {
-            pEntity->nVelLateral += nCurve * 400 / pEntity->nElapsed / 256;
+            pEntity->nVelLateral += rr95_native120_curve_speed(nCurve, 400, pEntity->nElapsed);
         }
         nAngle = ComputeVectorAngle(nDistance, (nCurve * 400) / 256) << ANGLE_BYTE_SHIFT;
     }
     if (nAngle >= ANGLE_HALF_TURN) nAngle -= ANGLE_FULL_TURN;
     pEntity->nTravelHeading = nAngle;
     if (pEntity->nSpeed > 300) {
-        pEntity->nLane += pEntity->nElapsed * pEntity->nVelLateral;
+        pEntity->nLane += rr95_native120_delta(pEntity, RR120_LANE, pEntity->nElapsed * pEntity->nVelLateral);
         if (bRemote) pEntity->nLane = pState->nSnapLateral;
     }
 }
@@ -511,8 +527,8 @@ void __fastcall IntegratePassiveMotion(struct Entity *pRacer)
         pRacer->nVelLateral = ((nSin / 256) * pRacer->nSpeed) / 256;
     }
     memcpy(&pRacer->nPrevZ, &pRacer->nZ, ENTITY_POSITION_BYTES);
-    nStep = ((pRacer->nVelForward * 2 - g_nRacerAcceleration * pRacer->nElapsed) *
-             pRacer->nElapsed) >> 9;
+    nStep = rr95_native120_forward(pRacer, ((pRacer->nVelForward * 2 - g_nRacerAcceleration * pRacer->nElapsed) *
+             pRacer->nElapsed) >> 9, g_nRacerAcceleration, 1);
     if ((int)pRacer->dwKind == MOVEMENT_RIDER) {
         pRemote = ((struct Rider *)pRacer)->pSpec;
         pBike = ((struct Rider *)pRacer)->pBike;
@@ -530,7 +546,7 @@ void __fastcall IntegratePassiveMotion(struct Entity *pRacer)
         } while (0);
     }
     MoveRacerForward(pRacer, nStep, 1);
-    pRacer->nLane += pRacer->nElapsed * pRacer->nVelLateral;
+    pRacer->nLane += rr95_native120_delta(pRacer, RR120_LANE, pRacer->nElapsed * pRacer->nVelLateral);
 }
 
 // TILESTATE.C repeats it: a header for both moves GetSurfaceHeightAtOffset.
@@ -776,7 +792,7 @@ void __fastcall UpdateRacerVerticalMotion(struct Entity *pRacer)
     char bLanding;
     int nHeight, nLimit;
 
-    nHeight = GetSurfaceHeightAtOffset((struct RoadTile *)pRacer->pStepToTile, pRacer->nLane, pRacer->nStepToZ);
+    if (rr95_native120_vertical(pRacer)) return; nHeight = GetSurfaceHeightAtOffset((struct RoadTile *)pRacer->pStepToTile, pRacer->nLane, pRacer->nStepToZ);
     nKind = (int)pRacer->dwKind;
     pRacer->nHeight = nHeight;
     if (nKind & ACCEL_ROADSIDE) {
@@ -1388,14 +1404,22 @@ void __fastcall SelectRacerAnimFrame(struct Entity *pEntity, struct TileView *pV
         nYaw >>= 16;
         if (nYaw >= (signed char)pFrame->bYawSteps) nYaw = (signed char)pFrame->bYawSteps - 1;
         if (nYaw < 0) nYaw = 0;
-    } else nYaw = 0;
+    } else nYaw = 0; nYaw = rr95_taunt_yaw(pEntity, pFrame, nYaw);
+#if defined(_WIN64)
+    if (pFrame->bHasRoll && pFrame->bRollRange && (signed char)pFrame->bRollSteps > 1) {
+#else
     if (pFrame->bHasRoll && (signed char)pFrame->bRollSteps > 1) {
+#endif
         nStep = (pFrame->bRollRange << ANGLE_BYTE_SHIFT) / (signed char)pFrame->bRollSteps;
         nRoll = (signed char)((pFrame->bRollRange * 0x8000 + anAngles[2]) / nStep);
         if (nRoll > (signed char)pFrame->bRollSteps - 1) nRoll = (signed char)pFrame->bRollSteps - 1;
         else if (nRoll < 0) nRoll = 0;
+#if defined(_WIN64)
+        dwFlags = GetAnimFrameFlags((AnimChunkPair *)&pEntity->pDrawCans, pFrame->nGroup + nYaw, nRoll);
+#else
         pFlags = pFrame->pFlagList;
         dwFlags = pFlags[(pFlags[0] + 1) * nYaw + nRoll + 1];
+#endif
         nCorrection = ((dwFlags & CEL_ROLL_8TH) ? ANGLE_FULL_TURN / 8 : 0) +
                       ((dwFlags & CEL_ROLL_96TH) ? ANGLE_FULL_TURN / 96 : 0) +
                       ((dwFlags & CEL_ROLL_48TH) ? ANGLE_FULL_TURN / 48 : 0) +
@@ -1418,7 +1442,7 @@ void __fastcall SelectRacerAnimFrame(struct Entity *pEntity, struct TileView *pV
                               (signed char)pFrame->bFirstFrame + nRoll, (DWORD *)&pEntity->dwSpriteFlags);
     if (pCel) {
         pEntity->pSpriteShape = pCel->pNode;
-        pAnchor = pCel->pAnchor;
+        pAnchor = pCel->pAnchor; if (!pAnchor && rr95_city_pedestrian_anchor(pEntity, pCel)) return;
         if (pAnchor) {
             *(POINT *)&pEntity->nAnchorX = *pAnchor;
             return;

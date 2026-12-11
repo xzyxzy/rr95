@@ -1,3 +1,6 @@
+#include "../compat/gamepad_glyphs_bridge.h"
+#include "../compat/display_menu_bridge.h"
+#include "../compat/vibration_bridge.h"
 #include "INPUT.H"
 #include <stdio.h>
 #include <string.h>
@@ -24,9 +27,9 @@ extern BYTE g_bBindingAnyButtonPressed, g_bSkipJoystickButtonsUp;
 // FUNCTION: ROADRASH 0x0040e580
 int __fastcall BeginControlRebind(MenuControl *pControl)
 {
-    MenuControl *pRow = g_inputControls;
+    if (rr95_gamepad_glyphs_begin(pControl)) return 0; MenuControl *pRow = rr95_display_input_controls(); rr95_vibration_rebind(true);
 
-    while (pRow->dwCtrlId) {
+    while (pRow < rr95_display_input_controls() + 12) {
         pRow->bEnabled = 0;
         ++pRow;
     }
@@ -94,9 +97,9 @@ void __fastcall RebindControls(MenuControl *pControl)
 // FUNCTION: ROADRASH 0x0040e6d0
 void EnableControlRebind(void)
 {
-    MenuControl *pControl = g_inputControls;
+    MenuControl *pControl = rr95_display_input_controls(); rr95_vibration_rebind(false);
 
-    while (pControl->dwCtrlId) {
+    while (pControl < rr95_display_input_controls() + 12) {
         pControl->bEnabled = 1;
         ++pControl;
     }
@@ -563,7 +566,7 @@ int __fastcall InitControlConfigDialog(MenuControl *pControl)
 // FUNCTION: ROADRASH 0x0040fdf0
 int __fastcall ApplyControlDefaults(MenuControl *pControl)
 {
-    ControlBinding *pBinding = (ControlBinding *)g_aControlBindings;
+    if (rr95_gamepad_glyphs_defaults(pControl)) return 0; ControlBinding *pBinding = (ControlBinding *)g_aControlBindings;
     int nRemaining;
 
     switch (pControl->dwCtrlId) {

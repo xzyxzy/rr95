@@ -1,3 +1,8 @@
+#if defined(_WIN64)
+#include "../compat/music_stream_native.h"
+#endif
+#include "../compat/hq_music_bridge.h"
+#include "../compat/sound_mix_bridge.h"
 // stop the music worker and optionally release DirectSound.
 #include <windows.h>
 #include "MUSICMSG.H"
@@ -80,6 +85,7 @@ void RegisterMusicThreadMessages(void)
 
 #pragma pack(push, 1)
 // The streaming state that OpenMusicStream clears as eighteen dwords.
+#if !defined(_WIN64)
 typedef struct MusicStream {
     WAVEFORMATEX *pwfx; // 0x00
     HMMIO hmmio; // 0x04
@@ -94,10 +100,16 @@ typedef struct MusicStream {
     BYTE abPad42[2]; // 0x42
     int nSegmentsLeft; // 0x44: silent segments still to write after the file ended
 } MusicStream;
+#endif
 
 #pragma pack(pop)
+#if defined(_WIN64)
+STATIC_ASSERT(sizeof(DSBUFFERDESC) == 0x18 && offsetof(DSBUFFERDESC, lpwfxFormat) == 0x10, DSBUFFERDESCSize);
+STATIC_ASSERT(sizeof(MusicStream) == 0x58 && offsetof(MusicStream, nSegmentsLeft) == 0x50, MusicStreamSize);
+#else
 STATIC_ASSERT(sizeof(DSBUFFERDESC) == 0x14, DSBUFFERDESCSize);
 STATIC_ASSERT(sizeof(MusicStream) == 0x48, MusicStreamSize);
+#endif
 
 extern HWND g_dwMainWindow;
 
@@ -175,7 +187,11 @@ int __fastcall SwitchMusicSong(const char *pszSong);
 void __fastcall ApplyMusicMuteBoxes(HWND hDlg);
 void __fastcall ApplyMusicSliders(HWND hDlg);
 void UpdateMusicVolume(void);
+#if defined(_WIN64)
+void CALLBACK MusicTimerProc(UINT uID, UINT uMsg, DWORD_PTR dwUser, DWORD_PTR dw1, DWORD_PTR dw2);
+#else
 void CALLBACK MusicTimerProc(UINT uID, UINT uMsg, DWORD dwUser, DWORD dw1, DWORD dw2);
+#endif
 
 enum {
     MUSIC_SONG_COUNT = 14,
@@ -226,7 +242,7 @@ ready:
         if (!GetMessage(&msg, 0, 0, 0)) {
             continue;
         }
-        if (g_auMusicMessageIds[MUSIC_MSG_STOP] == msg.message) {
+        if (rr95_hq_music_refresh_menu(msg.message, apszSongs[g_nStreamingSong])) continue; if (g_auMusicMessageIds[MUSIC_MSG_STOP] == msg.message) {
             if (g_bMusicOpen) {
                 PauseMusicStream();
             }
@@ -340,16 +356,16 @@ int __fastcall OpenMusicStream(const char *pszSong)
         pszPath = BuildAssetPath("Audio/Music/", pszSong, ".WAV");
     }
     memset(&g_MusicStream, 0, sizeof(g_MusicStream));
-    if (pszPath && !OpenWaveFile(pszPath, &g_MusicStream.hmmio, &g_MusicStream.pwfx, &g_MusicStream.ckRiff)) {
+    if (!rr95_hq_music_open_wave(pszSong, pszPath, &g_MusicStream.hmmio, &g_MusicStream.pwfx, &g_MusicStream.ckRiff)) {
         if (g_MusicStream.pwfx->wFormatTag == WAVE_FORMAT_PCM
-            && !StartWaveDataRead(&g_MusicStream.hmmio, &g_MusicStream.ckData, &g_MusicStream.ckRiff)) {
+            && !rr95_music_wave_data(&g_MusicStream.hmmio, &g_MusicStream.ckData, &g_MusicStream.ckRiff, g_MusicStream.pwfx)) {
             g_MusicStream.dwBufferSize = g_MusicStream.pwfx->nAvgBytesPerSec << 4;
-            g_MusicStream.dwSegmentSize = g_MusicStream.dwBufferSize / MUSIC_SEGMENTS;
+            g_MusicStream.dwSegmentSize = rr95_hq_music_segment_size(g_MusicStream.hmmio, g_MusicStream.dwBufferSize / MUSIC_SEGMENTS, g_MusicStream.pwfx->nBlockAlign);
             g_MusicStream.dwBufferSize = g_MusicStream.dwSegmentSize * MUSIC_SEGMENTS;
             memset(&desc, 0, sizeof(desc));
             desc.dwSize = sizeof(desc);
             desc.dwFlags = DSBCAPS_CTRLDEFAULT;
-            desc.dwBufferBytes = g_MusicStream.dwBufferSize + 1;
+            desc.dwBufferBytes = rr95_hq_music_buffer_size(g_MusicStream.hmmio, g_MusicStream.dwBufferSize + 1);
             desc.lpwfxFormat = g_MusicStream.pwfx;
             if (!((CreateMusicBufferFn *)g_pDirectSound->lpVtbl)[3](g_pDirectSound, &desc, &g_pMusicBuffer, 0)) {
                 g_MusicStream.pBuffer = g_pMusicBuffer;
@@ -358,7 +374,7 @@ int __fastcall OpenMusicStream(const char *pszSong)
                 if (!g_pMusicBuffer->lpVtbl->Lock(g_pMusicBuffer, 0, g_MusicStream.dwBufferSize, &pAudio1,
                                                   &dwBytes1, &pAudio2, &dwBytes2, 0)) {
                     if (dwBytes1) {
-                        ReadWaveFile(g_MusicStream.hmmio, dwBytes1, pAudio1, &g_MusicStream.ckData, &cbRead);
+                        if (!ReadWaveFile(g_MusicStream.hmmio, dwBytes1, pAudio1, &g_MusicStream.ckData, &cbRead)) rr95_music_wave_pad(pAudio1, cbRead, dwBytes1, g_MusicStream.pwfx->wBitsPerSample);
                     }
                     if (!g_pMusicBuffer->lpVtbl->Unlock(g_pMusicBuffer, pAudio1, dwBytes1, pAudio2, 0)) {
                         g_MusicStream.dwNextWrite = 0;
@@ -372,7 +388,7 @@ int __fastcall OpenMusicStream(const char *pszSong)
         CloseWaveFile(&g_MusicStream.hmmio, &g_MusicStream.pwfx);
     }
 fail:
-    return 1;
+    rr95_hq_music_open_failed(&g_MusicStream.hmmio, &g_MusicStream.pwfx, &g_pMusicBuffer, &g_MusicStream.pBuffer); return 1;
 }
 
 // StartMusicStream @ 0x004035f0 -- no arguments; 0 on success, 1 if Play fails.
@@ -380,14 +396,14 @@ fail:
 // FUNCTION: ROADRASH 0x004035f0
 int StartMusicStream(void)
 {
-    DWORD dwVolume = g_aMixerRows[MIXER_ROW_SONG][MIXER_LEVEL] * g_aMixerRows[MIXER_ROW_MASTER][MIXER_LEVEL]
+    DWORD dwVolume = rr95_menu_music_level() * g_aMixerRows[MIXER_ROW_MASTER][MIXER_LEVEL]
                    / MUSIC_VOLUME_MAX;
 
     g_pMusicBuffer->lpVtbl->SetCurrentPosition(g_pMusicBuffer, 0);
     g_MusicStream.pBuffer->lpVtbl->SetCurrentPosition(g_MusicStream.pBuffer, 0);
-    g_pMusicBuffer->lpVtbl->SetVolume(g_pMusicBuffer, MUSIC_ATTENUATION((int)dwVolume));
+    g_pMusicBuffer->lpVtbl->SetVolume(g_pMusicBuffer, -g_alMusicVolumeCurve[rr95_music_curve_index((int)dwVolume)]);
     if (!g_pMusicBuffer->lpVtbl->Play(g_pMusicBuffer, 0, 0, DSBPLAY_LOOPING)) {
-        g_uMusicTimer = timeSetEvent(MUSIC_TIMER_MS, MUSIC_TIMER_RESOLUTION, MusicTimerProc, 0, TIME_PERIODIC);
+        g_uMusicTimer = rr95_music_timer_start(MUSIC_TIMER_MS, MUSIC_TIMER_RESOLUTION, MusicTimerProc);
         if (g_uMusicTimer) {
             g_bMusicTimerActive = 1;
             g_bMusicMixerRunning = 1;
@@ -403,17 +419,17 @@ int StartMusicStream(void)
 // FUNCTION: ROADRASH 0x004036a0
 void CloseMusicStream(void)
 {
-    g_MusicStream.bDonePlaying = 1;
+    int hqStream = rr95_hq_music_stream_active(g_MusicStream.hmmio); g_MusicStream.bDonePlaying = 1;
     if (g_bMusicTimerActive) {
         g_bMusicTimerActive = 0;
-        timeKillEvent(g_uMusicTimer);
+        rr95_music_timer_stop(g_uMusicTimer);
     }
-    if (!g_bMusicStreamIdle && g_bMusicOpen && g_pMusicBuffer) {
+    if ((!g_bMusicStreamIdle || hqStream) && g_bMusicOpen && g_pMusicBuffer) {
         g_pMusicBuffer->lpVtbl->Stop(g_pMusicBuffer);
         ((StopPrimaryFn *)g_pMusicPrimaryBuffer->lpVtbl)[18](g_pMusicPrimaryBuffer);
         CloseWaveFile(&g_MusicStream.hmmio, &g_MusicStream.pwfx);
         if (g_pMusicBuffer) {
-            g_pMusicBuffer->lpVtbl->Release(g_pMusicBuffer);
+            g_pMusicBuffer->lpVtbl->Release(g_pMusicBuffer); if (hqStream) { g_pMusicBuffer = 0; g_MusicStream.pBuffer = 0; }
         }
     }
 }
@@ -425,7 +441,7 @@ void PauseMusicStream(void)
     if (g_bMusicMixerRunning) {
         if (g_bMusicTimerActive) {
             g_bMusicTimerActive = 0;
-            timeKillEvent(g_uMusicTimer);
+            rr95_music_timer_stop(g_uMusicTimer);
         }
         g_pMusicBuffer->lpVtbl->Stop(g_pMusicBuffer);
         g_bMusicMixerRunning = 0;
@@ -438,7 +454,7 @@ void PauseMusicStream(void)
 int ResumeMusicStream(void)
 {
     if (!g_bMusicMixerRunning && !g_pMusicBuffer->lpVtbl->Play(g_pMusicBuffer, 0, 0, DSBPLAY_LOOPING)) {
-        g_uMusicTimer = timeSetEvent(MUSIC_TIMER_MS, MUSIC_TIMER_RESOLUTION, MusicTimerProc, 0, TIME_PERIODIC);
+        g_uMusicTimer = rr95_music_timer_start(MUSIC_TIMER_MS, MUSIC_TIMER_RESOLUTION, MusicTimerProc);
         if (g_uMusicTimer) {
             g_bMusicTimerActive = 1;
             g_bMusicMixerRunning = 1;
@@ -458,7 +474,7 @@ int __fastcall SwitchMusicSong(const char *pszSong)
     g_MusicStream.bDonePlaying = 1;
     if (g_bMusicTimerActive) {
         g_bMusicTimerActive = 0;
-        timeKillEvent(g_uMusicTimer);
+        rr95_music_timer_stop(g_uMusicTimer);
     }
     g_pMusicBuffer->lpVtbl->Stop(g_pMusicBuffer);
     g_bMusicStreamIdle = 1;
@@ -508,7 +524,7 @@ void __fastcall ApplyMusicSliders(HWND hDlg)
                 * (MUSIC_VOLUME_MAX - SendMessage(GetDlgItem(hDlg, MUSIC_MASTER_SLIDER), TBM_GETPOS, 0, 0))
                 / MUSIC_VOLUME_MAX;
 
-    g_pMusicBuffer->lpVtbl->SetVolume(g_pMusicBuffer, MUSIC_ATTENUATION(nVolume));
+    g_pMusicBuffer->lpVtbl->SetVolume(g_pMusicBuffer, -g_alMusicVolumeCurve[rr95_music_curve_index(nVolume)]);
 }
 
 // UpdateMusicVolume @ 0x004039b0 -- no arguments.
@@ -516,7 +532,7 @@ void __fastcall ApplyMusicSliders(HWND hDlg)
 // FUNCTION: ROADRASH 0x004039b0
 void UpdateMusicVolume(void)
 {
-    DWORD dwVolume = g_aMixerRows[MIXER_ROW_SONG][MIXER_LEVEL] * g_aMixerRows[MIXER_ROW_MASTER][MIXER_LEVEL]
+    DWORD dwVolume = rr95_menu_music_level() * g_aMixerRows[MIXER_ROW_MASTER][MIXER_LEVEL]
                    / MUSIC_VOLUME_MAX;
 
     if ((*(BYTE *)&g_aMixerRows[MIXER_ROW_MASTER][MIXER_MUTED] || *(BYTE *)&g_aMixerRows[MIXER_ROW_SONG][MIXER_MUTED])
@@ -526,7 +542,7 @@ void UpdateMusicVolume(void)
                                           *(BYTE *)&g_aMixerRows[MIXER_ROW_SONG][MIXER_MUTED])) {
         ResumeMusicStream();
     }
-    g_pMusicBuffer->lpVtbl->SetVolume(g_pMusicBuffer, MUSIC_ATTENUATION((int)dwVolume));
+    g_pMusicBuffer->lpVtbl->SetVolume(g_pMusicBuffer, -g_alMusicVolumeCurve[rr95_music_curve_index((int)dwVolume)]);
 }
 
 // MusicTimerProc @ 0x00403a30 -- timeSetEvent callback, RET 0x14.
@@ -534,10 +550,14 @@ void UpdateMusicVolume(void)
 // write silence until the tail has played, then post Done Playing once.
 // A failed GetCurrentPosition leaves the busy flag set, as in the original.
 // FUNCTION: ROADRASH 0x00403a30
+#if defined(_WIN64)
+void CALLBACK MusicTimerProc(UINT uID, UINT uMsg, DWORD_PTR dwUser, DWORD_PTR dw1, DWORD_PTR dw2)
+#else
 void CALLBACK MusicTimerProc(UINT uID, UINT uMsg, DWORD dwUser, DWORD dw1, DWORD dw2)
+#endif
 {
     DWORD dwBytes1;
-    BYTE *pAudio1;
+    void *pAudio1;
     UINT cbRead;
     DWORD dwPlay;
     DWORD dwBytes2;
@@ -551,7 +571,7 @@ void CALLBACK MusicTimerProc(UINT uID, UINT uMsg, DWORD dwUser, DWORD dw1, DWORD
     if (g_MusicStream.pBuffer->lpVtbl->GetCurrentPosition(g_MusicStream.pBuffer, &dwPlay, &dwWrite)) {
         return;
     }
-    if (g_MusicStream.dwNextWrite <= dwPlay && g_MusicStream.dwNextWrite + g_MusicStream.dwSegmentSize > dwPlay) {
+    int songEnd = rr95_music_wave_end(g_MusicStream.hmmio, dwPlay); if (songEnd > 0) goto songFinished; if (g_MusicStream.dwNextWrite <= dwPlay && g_MusicStream.dwNextWrite + g_MusicStream.dwSegmentSize > dwPlay) {
         g_bMusicTimerBusy = 0;
         return;
     }
@@ -575,7 +595,7 @@ void CALLBACK MusicTimerProc(UINT uID, UINT uMsg, DWORD dwUser, DWORD dw1, DWORD
             g_bMusicTimerBusy = 0;
             return;
         }
-        if (!g_MusicStream.bDonePlaying) {
+        songFinished: if (songEnd != 0 && !g_MusicStream.bDonePlaying) {
             g_MusicStream.bDonePlaying = 1;
             PostThreadMessage(g_dwMusicThreadId, g_auMusicMessageIds[MUSIC_MSG_SONG_DONE], 0, 0);
         }
@@ -589,9 +609,9 @@ void CALLBACK MusicTimerProc(UINT uID, UINT uMsg, DWORD dwUser, DWORD dw1, DWORD
             && !ReadWaveFile(g_MusicStream.hmmio, dwBytes1, pAudio1, &g_MusicStream.ckData, &cbRead)
             && cbRead < dwBytes1) {
             if (g_MusicStream.pwfx->wBitsPerSample == 8) {
-                memset(pAudio1 + cbRead, 0x80, dwBytes1 - cbRead);
+                memset((BYTE *)pAudio1 + cbRead, 0x80, dwBytes1 - cbRead);
             } else if (g_MusicStream.pwfx->wBitsPerSample == 16) {
-                memset(pAudio1 + cbRead, 0, dwBytes1 - cbRead);
+                memset((BYTE *)pAudio1 + cbRead, 0, dwBytes1 - cbRead);
             }
             g_MusicStream.bFoundEnd = 1;
             if (g_MusicStream.dwNextWrite < dwPlay) {

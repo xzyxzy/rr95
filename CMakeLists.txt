@@ -39,18 +39,37 @@ add_custom_target(rr95_build_info ALL
     BYPRODUCTS "${RR95_BUILD_INFO_HEADER}"
     VERBATIM
 )
-set(RR95_COMPILER_VIEWS "${CMAKE_CURRENT_BINARY_DIR}/compiler_sources")
-execute_process(
-    COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/scripts/prepare_game_sources.py"
-        --root "${PROJECT_SOURCE_DIR}" --output "${RR95_COMPILER_VIEWS}"
-    RESULT_VARIABLE prepare_result OUTPUT_VARIABLE prepare_output ERROR_VARIABLE prepare_error
+set(RR95_PORT_C_SOURCES ${RR95_GAME_C_SOURCES})
+set(RR95_PORT_CXX_SOURCES ${RR95_GAME_CXX_SOURCES})
+set(RR95_OVERRIDE_OWNER_SOURCES
+    "${RR95_GAME_DIR}/BIKEMOVE.C"
+    "${RR95_GAME_DIR}/HUD.C"
+    "${RR95_GAME_DIR}/HUDDRAW.C"
+    "${RR95_GAME_DIR}/NETSOCK.C"
+    "${RR95_GAME_DIR}/RACEREPLICATION.C"
+    "${RR95_GAME_DIR}/TEXSPAN.C"
+    "${RR95_GAME_DIR}/TEXVIEW.C"
+    "${RR95_GAME_DIR}/TILESTATE.C"
 )
-if(NOT prepare_result EQUAL 0)
-    message(FATAL_ERROR "Compiler override preparation failed: ${prepare_error}")
+set(RR95_COMPAT_SOURCES
+    "${PROJECT_SOURCE_DIR}/src/compat/texture_spans.c"
+    "${PROJECT_SOURCE_DIR}/src/compat/fill_buffer.c"
+    "${PROJECT_SOURCE_DIR}/src/compat/fork_profiles_i686.S"
+    "${PROJECT_SOURCE_DIR}/src/compat/fork_profiles_layout.c"
+)
+set(RR95_GAME_FUNCTIONS "${CMAKE_CURRENT_BINARY_DIR}/game_functions")
+execute_process(
+    COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/scripts/game_functions.py"
+        --root "${PROJECT_SOURCE_DIR}" --output "${RR95_GAME_FUNCTIONS}" --arch "${RR95_ARCH}"
+    RESULT_VARIABLE functions_result OUTPUT_VARIABLE functions_output ERROR_VARIABLE functions_error
+)
+if(NOT functions_result EQUAL 0)
+    message(FATAL_ERROR "Cutting test functions out of src/game failed: ${functions_error}")
 endif()
-string(STRIP "${prepare_output}" prepare_output)
-message(STATUS "${prepare_output}")
-include("${RR95_COMPILER_VIEWS}/sources.cmake")
+string(STRIP "${functions_output}" functions_output)
+message(STATUS "${functions_output}")
+include("${RR95_GAME_FUNCTIONS}/sources.cmake")
+set_source_files_properties(${RR95_JPEG_C_SOURCES} PROPERTIES COMPILE_DEFINITIONS RR95_JPEG_ABI=1)
 set(RR95_BEHAVIOR_COMPAT_SOURCES ${RR95_COMPAT_SOURCES})
 list(APPEND RR95_COMPAT_SOURCES
     "${PROJECT_SOURCE_DIR}/src/compat/lan_connect.c"
@@ -83,35 +102,20 @@ if(RR95_ARCH STREQUAL "x64")
         "${PROJECT_SOURCE_DIR}/src/compat/maf_tree_native.c"
         "${PROJECT_SOURCE_DIR}/src/compat/maf_family_native.c"
         "${PROJECT_SOURCE_DIR}/src/compat/maf_runtime_native.c")
-    set(RR95_NATIVE_DIR "${RR95_COMPILER_VIEWS}/native")
-    file(GLOB_RECURSE native_inputs CONFIGURE_DEPENDS
-        "${PROJECT_SOURCE_DIR}/src/*.c" "${PROJECT_SOURCE_DIR}/src/*.cpp"
-        "${PROJECT_SOURCE_DIR}/src/*.h" "${PROJECT_SOURCE_DIR}/src/*.hpp"
-        "${PROJECT_SOURCE_DIR}/src/*.S" "${PROJECT_SOURCE_DIR}/src/*.inc"
-        "${PROJECT_SOURCE_DIR}/tests/*.c" "${PROJECT_SOURCE_DIR}/tests/*.cpp"
-        "${PROJECT_SOURCE_DIR}/tests/*.h" "${PROJECT_SOURCE_DIR}/tests/*.hpp"
-        "${PROJECT_SOURCE_DIR}/tests/*.S" "${PROJECT_SOURCE_DIR}/tests/*.inc")
-    execute_process(
-        COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/scripts/prepare_native_sources.py"
-            --root "${PROJECT_SOURCE_DIR}" --compiler-views "${RR95_COMPILER_VIEWS}" --output "${RR95_NATIVE_DIR}"
-        RESULT_VARIABLE native_result OUTPUT_VARIABLE native_output ERROR_VARIABLE native_error)
-    if(NOT native_result EQUAL 0)
-        message(FATAL_ERROR "Native source preparation failed: ${native_error}")
-    endif()
-    string(STRIP "${native_output}" native_output)
-    message(STATUS "${native_output}")
-    include("${RR95_NATIVE_DIR}/sources.cmake")
-    include(cmake/native_sources.cmake)
-    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
-        "${PROJECT_SOURCE_DIR}/scripts/prepare_native_sources.py"
-        "${PROJECT_SOURCE_DIR}/src/compat/x64_layouts.json" ${native_inputs})
+    foreach(swap "RSRC.C;archive_native.c" "POOL.C;pool_native.c")
+        list(GET swap 0 game)
+        list(GET swap 1 native)
+        list(FIND RR95_PORT_C_SOURCES "${RR95_GAME_DIR}/${game}" index)
+        list(REMOVE_AT RR95_PORT_C_SOURCES ${index})
+        list(INSERT RR95_PORT_C_SOURCES ${index} "${PROJECT_SOURCE_DIR}/src/compat/${native}")
+    endforeach()
 endif()
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
-    "${PROJECT_SOURCE_DIR}/scripts/prepare_game_sources.py"
-    "${PROJECT_SOURCE_DIR}/src/compat/overrides.json"
+    "${PROJECT_SOURCE_DIR}/scripts/game_functions.py"
+    "${PROJECT_SOURCE_DIR}/tests/game_functions.txt"
     "${PROJECT_SOURCE_DIR}/upstream/rr95-files.txt"
     "${PROJECT_SOURCE_DIR}/cmake/game_sources.cmake"
-    ${RR95_GAME_SOURCE_INPUTS}
+    ${RR95_GAME_C_SOURCES} ${RR95_GAME_CXX_SOURCES}
 )
 set_source_files_properties(${RR95_PORT_C_SOURCES} PROPERTIES LANGUAGE C)
 set_source_files_properties(${RR95_PORT_CXX_SOURCES} PROPERTIES LANGUAGE CXX)
@@ -323,28 +327,28 @@ if(BUILD_TESTING)
     endif()
     set_tests_properties(fork_profiles PROPERTIES TIMEOUT 120)
     rr95_add_unit_test(rr95_object_pool_tests NAME object_pool
-        SOURCES tests/object_pool.c "${RR95_COMPILER_VIEWS}/views/OBJLIST.C")
+        SOURCES tests/object_pool.c "${RR95_GAME_DIR}/OBJLIST.C")
     target_include_directories(rr95_object_pool_tests PRIVATE "${RR95_GAME_DIR}")
     rr95_add_unit_test(rr95_codec_tests NAME codec GAME_OBJECTS
-        SOURCES tests/codec.c "${RR95_COMPILER_VIEWS}/views/DECOMPRESS.C"
+        SOURCES tests/codec.c "${RR95_GAME_DIR}/DECOMPRESS.C"
             "${RR95_GAME_DIR}/HUFFMAN.C" "${RR95_GAME_DIR}/IMPLODE.C")
     set_source_files_properties(tests/codec.c PROPERTIES COMPILE_OPTIONS -Werror)
     set_tests_properties(codec PROPERTIES TIMEOUT 120)
     rr95_add_unit_test(rr95_archive_tests NAME archive GAME_OBJECTS
         SOURCES tests/archive.c src/compat/archive_native.c
-            "${RR95_COMPILER_VIEWS}/views/DECOMPRESS.C"
+            "${RR95_GAME_DIR}/DECOMPRESS.C"
             "${RR95_GAME_DIR}/HUFFMAN.C" "${RR95_GAME_DIR}/IMPLODE.C")
     set_source_files_properties(tests/archive.c src/compat/archive_native.c PROPERTIES COMPILE_OPTIONS -Werror)
     set_tests_properties(archive PROPERTIES TIMEOUT 120)
     rr95_add_unit_test(rr95_asset_table_tests NAME course_assets GAME_OBJECTS
-        SOURCES tests/course_assets.c "${RR95_COMPILER_VIEWS}/views/COURSE.C" "${RR95_GAME_DIR}/COURSETABLES.C"
+        SOURCES tests/course_assets.c "${RR95_GAME_DIR}/COURSE.C" "${RR95_GAME_DIR}/COURSETABLES.C"
             "${RR95_GAME_DIR}/common/ROADBUCKETCOMMON.C")
     if(RR95_ARCH STREQUAL "x64")
         target_sources(rr95_asset_table_tests PRIVATE src/compat/course_assets_native.c)
     endif()
     set_source_files_properties(tests/course_assets.c PROPERTIES COMPILE_OPTIONS -Werror)
     rr95_add_unit_test(rr95_entity_runtime_tests NAME entity_runtime GAME_OBJECTS
-        SOURCES tests/entity_runtime.c ${RR95_ENTITY_RUNTIME_TEST_SOURCES} "${RR95_COMPILER_VIEWS}/views/OBJLIST.C"
+        SOURCES tests/entity_runtime.c ${RR95_ENTITY_RUNTIME_TEST_SOURCES} "${RR95_GAME_DIR}/OBJLIST.C"
         OPTIONS "SHELL:-include \"${PROJECT_SOURCE_DIR}/tests/entity_runtime_declarations.h\"")
     target_link_options(rr95_entity_runtime_tests PRIVATE -Wl,--gc-sections)
     set_source_files_properties(tests/entity_runtime.c PROPERTIES COMPILE_OPTIONS -Werror)
@@ -357,8 +361,8 @@ if(BUILD_TESTING)
             ${RR95_SPRITE_NATIVE_SOURCES})
     target_link_options(rr95_maf_family_tests PRIVATE -Wl,--gc-sections)
     rr95_add_unit_test(rr95_maf_runtime_tests NAME maf_runtime GAME_OBJECTS
-        SOURCES tests/maf_runtime.c "${RR95_COMPILER_VIEWS}/views/MAF.C" src/compat/archive_native.c
-            "${RR95_COMPILER_VIEWS}/views/DECOMPRESS.C" "${RR95_GAME_DIR}/HUFFMAN.C" "${RR95_GAME_DIR}/IMPLODE.C")
+        SOURCES tests/maf_runtime.c "${RR95_GAME_DIR}/MAF.C" src/compat/archive_native.c
+            "${RR95_GAME_DIR}/DECOMPRESS.C" "${RR95_GAME_DIR}/HUFFMAN.C" "${RR95_GAME_DIR}/IMPLODE.C")
     if(RR95_ARCH STREQUAL "x64")
         target_sources(rr95_maf_runtime_tests PRIVATE
             src/compat/maf_runtime_native.c src/compat/maf_family_native.c src/compat/maf_tree_native.c
@@ -380,8 +384,8 @@ if(BUILD_TESTING)
     set_tests_properties(pglc_runtime PROPERTIES TIMEOUT 30)
     rr95_add_unit_test(rr95_cel_runtime_tests NAME cel_runtime GAME_OBJECTS
         SOURCES tests/cel_runtime.c ${RR95_CEL_RUNTIME_TEST_SOURCES}
-            "${RR95_COMPILER_VIEWS}/views/COURSE.C" "${RR95_GAME_DIR}/COURSETABLES.C" "${RR95_GAME_DIR}/common/ROADBUCKETCOMMON.C"
-            src/compat/archive_native.c "${RR95_COMPILER_VIEWS}/views/DECOMPRESS.C"
+            "${RR95_GAME_DIR}/COURSE.C" "${RR95_GAME_DIR}/COURSETABLES.C" "${RR95_GAME_DIR}/common/ROADBUCKETCOMMON.C"
+            src/compat/archive_native.c "${RR95_GAME_DIR}/DECOMPRESS.C"
             "${RR95_GAME_DIR}/HUFFMAN.C" "${RR95_GAME_DIR}/IMPLODE.C"
         OPTIONS "SHELL:-include \"${PROJECT_SOURCE_DIR}/tests/cel_runtime_declarations.h\"")
     target_link_options(rr95_cel_runtime_tests PRIVATE -Wl,--gc-sections)
@@ -421,7 +425,7 @@ if(BUILD_TESTING)
         PROPERTIES COMPILE_OPTIONS -Werror)
     rr95_add_unit_test(rr95_track_runtime_tests NAME track_runtime GAME_OBJECTS
         SOURCES tests/track_runtime.c src/compat/track_runtime_native.c
-            "${RR95_COMPILER_VIEWS}/views/TILESTATE.C" "${RR95_COMPILER_VIEWS}/views/OBJLIST.C"
+            "${RR95_GAME_DIR}/TILESTATE.C" "${RR95_GAME_DIR}/OBJLIST.C"
             "${RR95_GAME_DIR}/common/SEGRINGCOMMON.C" "${RR95_GAME_DIR}/common/REJOINEDGECOMMON.C"
             "${RR95_GAME_DIR}/common/TILEBUILDCOMMON.C" "${RR95_GAME_DIR}/common/TILEBUILDCOMMON2.C"
             "${RR95_GAME_DIR}/common/TILEBUILDCOMMON3.C" "${RR95_GAME_DIR}/bss/TRACKGRAPHBSS.CPP")
@@ -734,7 +738,7 @@ if(BUILD_TESTING)
 
     rr95_add_unit_test(rr95_save_slots_tests NAME save_slots SOURCES tests/save_slots.c src/features/save_slots.c
         OPTIONS -Wall -Wextra -Werror -Wno-format-truncation ARGS "${CMAKE_CURRENT_BINARY_DIR}/save_slots"
-        "${RR95_COMPILER_VIEWS}/views")
+        "${RR95_GAME_DIR}")
     rr95_add_unit_test(rr95_save_runtime_tests NAME save_runtime GAME_OBJECTS
         SOURCES tests/save_runtime.c src/features/save_slots.c ${RR95_SAVE_RUNTIME_TEST_SOURCES}
             ${RR95_GAME_DIR}/common/BIKEMOVECOMMON.C ${RR95_GAME_DIR}/common/FRAMEPUBLISHCOMMON.C
@@ -909,7 +913,7 @@ if(BUILD_TESTING)
     rr95_add_unit_test(rr95_cop_frequency_tests NAME cop_frequency
         SOURCES tests/cop_frequency.c src/features/cop_frequency.c src/app/display_strings.c
         LIBRARIES rr95_settings user32 ARGS "${CMAKE_CURRENT_BINARY_DIR}/cop-frequency.ini"
-        "${RR95_COMPILER_VIEWS}/views")
+        "${RR95_GAME_DIR}")
     rr95_add_unit_test(rr95_rider_colors_tests NAME rider_colors
         SOURCES tests/rider_colors.c src/features/rider_colors.c src/features/rider_livery.c src/features/bike_colors.c
             src/features/bike_colors_saturn.c src/features/save_slots.c src/app/display_strings.c
@@ -922,11 +926,11 @@ if(BUILD_TESTING)
     rr95_add_unit_test(rr95_achievements_tests NAME achievements
         SOURCES tests/achievements.c src/features/achievements.c
         LIBRARIES rr95_settings user32 ARGS "${CMAKE_CURRENT_BINARY_DIR}/achievements-test"
-        "${RR95_COMPILER_VIEWS}/views")
+        "${RR95_GAME_DIR}")
     rr95_add_unit_test(rr95_cop_aggression_tests NAME cop_aggression
         SOURCES tests/cop_aggression.c src/features/cop_aggression.c src/app/display_strings.c
         LIBRARIES rr95_settings user32 ARGS "${CMAKE_CURRENT_BINARY_DIR}/cop-aggression.ini"
-        "${RR95_COMPILER_VIEWS}/views")
+        "${RR95_GAME_DIR}")
     rr95_add_unit_test(rr95_rider_aggression_tests NAME rider_aggression GAME_OBJECTS
         SOURCES tests/rider_aggression.c src/features/rider_aggression.c src/features/rider_aggression_race.c
             src/features/cop_aggression.c src/features/cop_aggression_race.c
@@ -934,7 +938,7 @@ if(BUILD_TESTING)
         LIBRARIES rr95_settings user32 gdi32
         OPTIONS "SHELL:-include \"${PROJECT_SOURCE_DIR}/tests/ps1_controls_declarations.h\""
         ARGS "${CMAKE_CURRENT_BINARY_DIR}/rider-aggression.ini"
-        "${RR95_COMPILER_VIEWS}/views")
+        "${RR95_GAME_DIR}")
     set_source_files_properties(tests/rider_aggression.c src/features/rider_aggression.c
         src/features/rider_aggression_race.c PROPERTIES COMPILE_OPTIONS -Werror)
     target_link_options(rr95_rider_aggression_tests PRIVATE -Wl,--gc-sections)
@@ -1015,16 +1019,16 @@ if(BUILD_TESTING)
     add_test(NAME tool_setup COMMAND "${Python3_EXECUTABLE}" -m unittest discover
         -s tests -p test_setup_tools.py -v)
     set_tests_properties(tool_setup PROPERTIES WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}" LABELS portability)
-    add_test(NAME native_source_views COMMAND "${Python3_EXECUTABLE}" -m unittest discover
-        -s tests -p test_prepare_native_sources.py -v)
-    set_tests_properties(native_source_views PROPERTIES WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}" LABELS portability)
-    add_test(NAME compiler_views COMMAND "${Python3_EXECUTABLE}" -m unittest discover
-        -s tests -p test_prepare_game_sources.py -v)
+    add_test(NAME game_functions COMMAND "${Python3_EXECUTABLE}" -m unittest discover
+        -s tests -p test_game_functions.py -v)
+    set_tests_properties(game_functions PROPERTIES WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}" LABELS portability)
+    add_test(NAME game_hooks COMMAND "${Python3_EXECUTABLE}" -m unittest discover
+        -s tests -p test_game_hooks.py -v)
     add_test(NAME fork_assembly_provenance COMMAND "${Python3_EXECUTABLE}" -m unittest discover
         -s tests -p test_fork_assembly.py -v)
     add_test(NAME settings_doc COMMAND "${Python3_EXECUTABLE}"
         "${PROJECT_SOURCE_DIR}/scripts/check_settings_doc.py")
-    set_tests_properties(postcard_tools import_safety compiler_views fork_assembly_provenance PROPERTIES
+    set_tests_properties(postcard_tools import_safety game_hooks fork_assembly_provenance PROPERTIES
         WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}")
 
     # Native-width foundation checks stay runnable while the original game layouts
@@ -1077,8 +1081,4 @@ if(BUILD_TESTING)
         list(APPEND runtime_package_dependencies compiler_behavior)
     endif()
     set_tests_properties(runtime_package PROPERTIES TIMEOUT 300 DEPENDS "${runtime_package_dependencies}")
-endif()
-
-if(RR95_ARCH STREQUAL "x64")
-    rr95_use_native_sources()
 endif()

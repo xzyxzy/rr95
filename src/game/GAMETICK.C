@@ -1,3 +1,9 @@
+#if defined(_WIN64)
+#include "../compat/maf_runtime_native.h"
+#include "../compat/scene_art_native.h"
+#endif
+#include "../compat/native_120hz_bridge.h"
+#include "../compat/cop_frequency_bridge.h"
 #include <windows.h>
 #include "NEARBYNET.H"
 
@@ -21,6 +27,9 @@ void ReleaseRaceSimulation(void)
     ReleaseHazardActorPool();
     DestroyRacers();
     ReleaseTrafficSystem();
+#if defined(_WIN64)
+    rr95_scene_clear_collision();
+#endif
     ShutdownTileRenderer();
     DestroyEntityList();
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_NORMAL);
@@ -146,20 +155,24 @@ void ProcessGameTick(void)
     struct Rider *pRider;
     int nPosition;
 
-    --g_nTwoTickCountdown;
+    if (rr95_native120_legacy_tick()) --g_nTwoTickCountdown;
     g_bTickCadenceFlags = 0;
     if (!g_nTwoTickCountdown) {
         g_nTwoTickCountdown = 2;
         g_bTickCadenceFlags = 1;
     }
-    --g_nThreeTickCountdown;
+    if (rr95_native120_legacy_tick()) --g_nThreeTickCountdown;
     if (!g_nThreeTickCountdown) {
         g_nThreeTickCountdown = 3;
         g_bTickCadenceFlags |= 2;
     }
-    DrainMafBankRequestRing();
+    if (rr95_native120_legacy_tick()) DrainMafBankRequestRing();
+#if defined(_WIN64)
+    rr95_maf_render_begin(); ProcessActiveEntities(0); rr95_maf_render_end();
+#else
     ProcessActiveEntities(0);
-    if ((DWORD)g_pPlayerRacer->pRider->nLastFrame == g_dwFrameCounter) UpdateCameraTarget();
+#endif
+    if (rr95_native120_active() || (DWORD)g_pPlayerRacer->pRider->nLastFrame == g_dwFrameCounter) UpdateCameraTarget();
     pRider = g_pPlayerRacer->pRider;
     nPosition = g_nCameraZ;
     nDistance = nPosition - g_nLastCameraZ;
@@ -192,7 +205,7 @@ void ProcessGameTick(void)
             g_nRoadScroll += ((struct RoadTile *)pRider->pStepToTile)->nCurve * ((nPosition & 255) - 256) * 256;
         }
     }
-    g_nLastCameraZ = nPosition;
+    g_nLastCameraZ = nPosition; rr95_cop_frequency_tick();
 }
 
 

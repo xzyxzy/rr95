@@ -26,7 +26,11 @@ typedef struct AnimFrame {
     BYTE _pad0e[2];           // 0x0e
     DWORD *pFlagList;         // 0x10, count-prefixed per-cel flag words; zero on an empty sequence
 } AnimFrame;
+#if defined(_WIN64)
+STATIC_ASSERT(sizeof(AnimFrame) == 0x18, AnimFrameSize);
+#else
 STATIC_ASSERT(sizeof(AnimFrame) == 0x14, AnimFrameSize);
+#endif
 
 // The CANS/ANIM chunk pair a channel draws from.
 typedef struct AnimChunkPair {

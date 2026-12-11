@@ -1,3 +1,5 @@
+#include "../compat/native_120hz_bridge.h"
+#include "../compat/upstream_declarations.h"
 #include "OBJPOOL.H"
 #include "RENDERREC.H"
 typedef struct CollisionBox {
@@ -27,7 +29,7 @@ BYTE __fastcall DetectCollisions(ObjNode **ppHead)
     g_bCollisionResolved = 0;
     pEntity = (struct Entity *)(*ppHead)->pNext;
     while (pEntity->pNext) {
-        if ((DWORD)pEntity->nLastFrame == dwFrame && (pEntity->bFlags & 6) == 6) {
+        if (rr95_native120_updated(pEntity, dwFrame) && (pEntity->bFlags & 6) == 6) {
             if (abs((pEntity->nZ & 255) - 128) < pEntity->nHalfLength)
                 CheckRoadsideObjectCollisions(pEntity);
             bBranches = ((struct RoadTile *)pEntity->pTile)->bLaneFlags;
@@ -44,11 +46,11 @@ BYTE __fastcall DetectCollisions(ObjNode **ppHead)
                             pEntity->nHalfHeight + pOther->nHalfHeight) {
                         pEntity->pCollider = pOther;
                         pOther->pCollider = pEntity;
-                        ResolveCollision(pEntity, pOther);
-                        pfnCollision = pEntity->pfnCollide;
+                        rr95_native120_contact(pEntity, pOther); ResolveCollision(pEntity, pOther);
+                        pfnCollision = rr95_native120_contact_effects(pEntity, pOther) ? pEntity->pfnCollide : 0;
                         if (pfnCollision) pfnCollision(pEntity);
-                        pfnCollision = pOther->pfnCollide;
-                        if (pfnCollision) pfnCollision(pOther);
+                        pfnCollision = rr95_native120_contact_effects(pEntity, pOther) ? pOther->pfnCollide : 0;
+                        if (pfnCollision) pfnCollision(pOther); rr95_native120_contact_end(pEntity, pOther);
                     }
                 }
                 pOther = (struct Entity *)pOther->pNext;
@@ -387,9 +389,9 @@ void __fastcall CollideWithFixedObstacle(struct Entity *pEntity, int nLane, Coll
     pBody->nMass = 0x1000000;
     pBody->pfnCollide = 0;
     pEntity->pCollider = pBody;
-    ResolveCollision(pEntity, pBody);
-    pfnCollision = pEntity->pfnCollide;
-    if (pfnCollision) pfnCollision(pEntity);
+    rr95_native120_contact(pEntity, pBody); ResolveCollision(pEntity, pBody);
+    pfnCollision = rr95_native120_contact_effects(pEntity, pBody) ? pEntity->pfnCollide : 0;
+    if (pfnCollision) pfnCollision(pEntity); rr95_native120_contact_end(pEntity, pBody);
 }
 
 // A tile hazard's bKind. Traffic hits only kind 0, a full-height block; 1 and 2 are cut down to a

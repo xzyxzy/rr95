@@ -83,7 +83,11 @@ void __fastcall RemoveRosterNode(RosterNode *pNode, RosterNode *pPrevious)
 // RosterDialogProc @ 0x00416820 -- __stdcall(HWND, UINT, WPARAM, LPARAM), RET 16.
 // The command handler's result is discarded, unlike initialization/notification.
 // FUNCTION: ROADRASH 0x00416820
+#if defined(_WIN64)
+INT_PTR CALLBACK RosterDialogProc(HWND hWnd, UINT nMessage, WPARAM wParam, LPARAM lParam)
+#else
 BOOL CALLBACK RosterDialogProc(HWND hWnd, UINT nMessage, WPARAM wParam, LPARAM lParam)
+#endif
 {
     switch (nMessage) {
     case WM_NOTIFY: return HandleRosterNotify(hWnd, wParam, (NMHDR *)lParam);
@@ -102,7 +106,11 @@ BOOL __fastcall InitRosterDialog(HWND hWnd, WPARAM wParam, int nTransport)
     g_hRosterListView = CreateRosterListView(hWnd, nTransport);
     if (nTransport == ROSTER_IPX) UpdateRosterButtons(hWnd, g_nRosterHostFindMode ? g_nRosterHostFindMode : ROSTER_DISCOVER);
     LoadIpxHosts(hWnd);
+#if defined(_WIN64)
+    SetTimer(g_hRosterListView, 0, 500, RosterTimerCallback);
+#else
     SetTimer(g_hRosterListView, 0, 500, (TIMERPROC)RosterTimerCallback);
+#endif
     SetFocus(g_hRosterListView);
     return 0;
 }
@@ -234,7 +242,11 @@ LRESULT __fastcall CreateIpxHostEntry(HWND hWnd, IpxHostRecord *pHost, char bPer
 // RosterTimerCallback @ 0x00416e80 -- __stdcall TIMERPROC; arguments unused, RET 16.
 // The receive result is tested in AL, not as the unrelated integer packet API.
 // FUNCTION: ROADRASH 0x00416e80
+#if defined(_WIN64)
+void CALLBACK RosterTimerCallback(HWND hWnd, UINT nMessage, UINT_PTR nTimer, DWORD dwTime)
+#else
 void CALLBACK RosterTimerCallback(HWND hWnd, UINT nMessage, UINT nTimer, DWORD dwTime)
+#endif
 {
     RosterPacket packet;
 
@@ -491,7 +503,11 @@ void __fastcall DeleteRosterEntry(HWND hWnd, const char *pszName)
 // HostEntryDialogProc @ 0x004178b0 -- __stdcall(HWND, UINT, WPARAM, LPARAM), RET 16.
 // The edit controls cap network/node text at eight/twelve hex characters.
 // FUNCTION: ROADRASH 0x004178b0
+#if defined(_WIN64)
+INT_PTR CALLBACK HostEntryDialogProc(HWND hWnd, UINT nMessage, WPARAM wParam, LPARAM lParam)
+#else
 BOOL CALLBACK HostEntryDialogProc(HWND hWnd, UINT nMessage, WPARAM wParam, LPARAM lParam)
+#endif
 {
     char szName[64];
     RosterControlLayout *pLayout;
