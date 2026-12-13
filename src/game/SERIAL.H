@@ -26,7 +26,7 @@ typedef struct SerialPort {
     HANDLE hPort;                       // 0x138
     short nComPort;                      // 0x13c
     BYTE abPad13E[0x140 - 0x13e];        // 0x13e..0x13f
-    long nBaudRate;                      // 0x140
+    LONG nBaudRate;                      // 0x140
     short nDataFormat;                   // 0x144
     BYTE abPad146[0x148 - 0x146];        // 0x146..0x147
     OVERLAPPED overlapped;               // 0x148
@@ -39,7 +39,7 @@ typedef struct SerialPort {
     int nQueueRead;                      // 0x170
     int nQueueWrite;                     // 0x174
 #ifdef __cplusplus
-    SerialPort(short nPort, long nBaud, short nFormat, DWORD dwReadSize, DWORD dwWriteSize);
+    SerialPort(short nPort, LONG nBaud, short nFormat, DWORD dwReadSize, DWORD dwWriteSize);
     SerialPort(HANDLE hHandle, DWORD dwReadSize, DWORD dwWriteSize);
     void GetSerialErrorText(short nCode);
     void GetCommErrorText(short nCode);

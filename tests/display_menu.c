@@ -640,7 +640,7 @@ static void test_fixed_help_text(const char *font_directory)
             int height = DrawTextExA(dc, rr_display_text((RRDisplayText)id), -1, &rect,
                                     DT_WORDBREAK | DT_EXPANDTABS | DT_NOPREFIX | DT_CALCRECT, NULL);
             if (height > limit || rect.right > 300)
-                fprintf(stderr, "language %u, text %d: %ldx%d exceeds 300x%d\n", language, id, rect.right, height, limit);
+                fprintf(stderr, "language %u, text %d: %ldx%d exceeds 300x%d\n", language, id, (long)rect.right, height, limit);
             CHECK(height <= limit && rect.right <= 300);
         }
     }
@@ -687,7 +687,7 @@ static void test_translated_layout(void)
             DRAWTEXTPARAMS params = g_DialogTextParams;
             int height = DrawTextExA(dc, rr_display_text((RRDisplayText)inset), -1, &rect, 0xcd0, &params);
             if (height + 4 > 30 || rect.right > 260)
-                fprintf(stderr, "language %u, inset label %d: %ldx%d exceeds 260x26\n", language, inset, rect.right, height);
+                fprintf(stderr, "language %u, inset label %d: %ldx%d exceeds 260x26\n", language, inset, (long)rect.right, height);
             CHECK(height + 4 <= 30 && rect.right <= 260);
         }
         bool saw_skip = false, saw_background = false, saw_bike = false, saw_frame = false, saw_effects = false;
@@ -1841,7 +1841,7 @@ static void test_language_popup_text_fit(const char *font_directory)
             SIZE extent = {0};
             CHECK(GetTextExtentPoint32A(dc, text, (int)strlen(text), &extent));
             int available = shown[caption].nW - 8 - g_DialogTextParams.iLeftMargin - g_DialogTextParams.iRightMargin - 2;
-            if (extent.cx > available) fprintf(stderr, "language %u caption %s: %ld > %d\n", language, text, extent.cx, available);
+            if (extent.cx > available) fprintf(stderr, "language %u caption %s: %ld > %d\n", language, text, (long)extent.cx, available);
             CHECK(extent.cx <= available && extent.cy + 2 <= shown[caption].nH);
         }
         for (int value = 0; value < RR_LANGUAGE_COUNT + RR_UNITS_COUNT; ++value) {
@@ -1851,7 +1851,7 @@ static void test_language_popup_text_fit(const char *font_directory)
             SIZE extent = {0};
             CHECK(GetTextExtentPoint32A(dc, text, (int)strlen(text), &extent));
             int available = cell->nW - g_DialogTextParams.iLeftMargin - g_DialogTextParams.iRightMargin - 2;
-            if (extent.cx > available) fprintf(stderr, "language %u value %s: %ld > %d\n", language, text, extent.cx, available);
+            if (extent.cx > available) fprintf(stderr, "language %u value %s: %ld > %d\n", language, text, (long)extent.cx, available);
             CHECK(extent.cx <= available && extent.cy + 2 <= cell->nH);
         }
         click(&shown[9]);

@@ -113,7 +113,7 @@ void __fastcall rr95_reconcile_fork_profiles(struct RingSegment *segment, DWORD 
     }
 }
 
-#if defined(__x86_64__)
+#if defined(_WIN64)
 void __fastcall ReconcileForkProfiles(struct RingSegment *segment, DWORD forward)
 {
     rr95_reconcile_fork_profiles(segment, forward);

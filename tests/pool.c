@@ -28,7 +28,7 @@ static void guarded_arena(void)
     size_t alignment = _Alignof(max_align_t), i, j;
     unsigned attempt;
     for (attempt = 0; attempt < 64 && !reservation; ++attempt) {
-#if defined(__x86_64__)
+#if defined(_WIN64)
         uintptr_t hint = (uintptr_t)UINT64_C(0x89ab000000) + ((uintptr_t)attempt << 20);
 #else
         uintptr_t hint = 0;
@@ -36,7 +36,7 @@ static void guarded_arena(void)
         reservation = VirtualAlloc((void *)hint, 0x6000, MEM_RESERVE, PAGE_NOACCESS);
     }
     REQUIRE(reservation);
-#if defined(__x86_64__)
+#if defined(_WIN64)
     REQUIRE((uintptr_t)reservation > UINT32_MAX);
 #endif
     g_pPoolArenaBase = VirtualAlloc(reservation + 0x1000, 0x4000, MEM_COMMIT, PAGE_READWRITE);

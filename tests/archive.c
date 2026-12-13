@@ -40,7 +40,7 @@ DWORD *__fastcall PoolAlloc(unsigned size)
     ++allocation_calls;
     if (allocation_calls == fail_at) return NULL;
     REQUIRE(size && size < 1024 * 1024);
-#if defined(__x86_64__)
+#if defined(_WIN64)
     for (i = 0; i < 64 && !base; ++i) {
         uintptr_t hint = (uintptr_t)UINT64_C(0x6789000000) + ((uintptr_t)allocation_serial++ << 16);
         base = VirtualAlloc((void *)hint, (SIZE_T)size + 64, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
@@ -76,7 +76,7 @@ void __fastcall PoolFree(void *data)
         REQUIRE(allocations[i].base[j] == 0xa5);
         REQUIRE(allocations[i].data[allocations[i].size + j] == 0xa5);
     }
-#if defined(__x86_64__)
+#if defined(_WIN64)
     REQUIRE(VirtualFree(allocations[i].base, 0, MEM_RELEASE));
 #else
     free(allocations[i].base);
@@ -298,7 +298,7 @@ static void prepared_and_links(const char *path)
     REQUIRE(first && second && second->pNext == first && first->pPrev == second);
     entry = FindEntryInDirectory(second->pDirectory, CEL_TAG, 1);
     REQUIRE(entry && entry->pPayload == (BYTE *)second->pImage + 0x300 && entry->dwFlags == 2);
-#if defined(__x86_64__)
+#if defined(_WIN64)
     REQUIRE((uintptr_t)entry->pPayload > UINT32_MAX);
 #endif
     REQUIRE(LoadTaggedChunk(CEL_TAG, 1, 0x10) == entry->pPayload);

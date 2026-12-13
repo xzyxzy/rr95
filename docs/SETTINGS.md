@@ -1,6 +1,8 @@
 # rr95.ini settings
 
-rr95 prefers a writable `rr95.ini` beside `rr95.exe`. If it cannot save or create that file, it
+On Linux and Steam Deck, look for `rr95.ini` beside `rr95` or in `$XDG_DATA_HOME/rr95` (usually `~/.local/share/rr95`).
+
+On Windows, rr95 prefers a writable `rr95.ini` beside `rr95.exe`. If it cannot save or create that file, it
 uses `rr95\rr95.ini` under your Windows Documents folder (including a redirected Documents
 folder). An existing writable Documents INI is preferred over a missing or unwritable portable
 INI. If there is no Documents INI yet, rr95 carries over the settings it can read from the
@@ -49,6 +51,25 @@ the last column shows where. Open **Options** from the **Restroom**.
 | `videos` | `off`, `small`, `full` | `full` | The original video setting. The video quality choices write `off` or `full`. |
 | `video_quality` | `standard`, `hi_res`, `hi_res_upscaled` | `hi_res_upscaled` | Cutscene version: the original videos, or the 30th Anniversary Edition's hi-res or upscaled ones. A missing version falls back to another. Options > Videos > Cutscenes. |
 | `showroom_quality` | `original`, `restored`, `upscaled` | `upscaled` | Bike showroom video version. Options > Videos > Showroom Videos. |
+| `menu_fonts` | `shareable`, `windows` | `windows` | Linux and Steam Deck use [Windows fonts](#menu-fonts) by default. If `windows-fonts.bin` is missing or unreadable, rr95 automatically uses `shareable` (the game's fonts and bundled Liberation fonts). |
+
+<a id="menu-fonts"></a>
+<details>
+<summary>Use Windows fonts on Linux or Steam Deck</summary>
+
+To skip the bundled `rr95data/FONTS/windows-fonts.bin`, set `menu_fonts = shareable` under `[Display]` in `rr95.ini` and restart rr95. Futura Condensed and Badloc still come from the game's own DLLs.
+
+To make a personal replacement, [build rr95 on Windows](BUILDING.md) and run this in PowerShell from the source folder.
+
+```powershell
+.\build\release\bin\rr95-fontbake.exe --standard --out windows-fonts.bin
+```
+
+Back up the bundled file before replacing it. For missing sizes, rr95 uses the shareable fonts and writes `rr95data/FONTS/windows-fonts-missing.txt`. To add them, copy the list and your current file to Windows, rename the binary to `old.bin` and add `--merge old.bin --keys windows-fonts-missing.txt` to the command above.
+
+Windows builds use this setting only when testing the [Linux menu renderer](BUILDING.md#test-menu-renderer).
+
+</details>
 
 ## [Race]
 
@@ -87,6 +108,8 @@ the last column shows where. Open **Options** from the **Restroom**.
 | `group`, `track` | `0` to `5`, `0` to `13` | `0` | The jukebox song played last. Saved by the game. |
 | `cd_order`, `cd_repeat` | `normal`, `shuffle_disc`, `shuffle_all`; `true`, `false` | `normal`, `false` | The CD player's play order and repeat, kept while `cd_remember_settings` is on. |
 | `cd_disc`, `cd_track`, `cd_position` | `pc_midi`, `3do`, `band`, `ps1`; `0` to `13`; `0` to `3600000` | none | Where the last race's song stopped, in milliseconds. Written at the end of each race while `cd_remember_song` is on. |
+
+On Linux and Steam Deck, MIDI music uses the bundled `GM.sf2`. To use another bank, put a General MIDI `.sf2` in `rr95data/SOUNDFONTS/` or set `RR95_SOUNDFONT` to its full path.
 
 ## [Sound]
 

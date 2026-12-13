@@ -9,7 +9,7 @@ struct TileView;
 struct RenderNode;
 #include "RENDERVIEW.H"
 
-_Static_assert(sizeof(int) == 4 && sizeof(LONG) == 4 && INT_MIN == LONG_MIN && INT_MAX == LONG_MAX,
+_Static_assert(sizeof(int) == 4 && sizeof(LONG) == 4 && (LONG)-1 < 0,
                "render coordinates require signed 32-bit int and LONG");
 _Static_assert(sizeof(POINT) == 8 && offsetof(POINT, x) == 0 && offsetof(POINT, y) == 4,
                "render points require adjacent 32-bit coordinates");

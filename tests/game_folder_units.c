@@ -388,6 +388,44 @@ static void test_lookup_order(void)
     CHECK(fake.logs >= 1 && strstr(fake.last_log, "skipped"));
 }
 
+#ifndef _WIN32
+static const char *native(const char *path)
+{
+    static char out[MAX_PATH];
+    const char *from = path + (path[1] == ':' ? 2 : 0);
+    size_t i = 0;
+    for (; from[i] && i + 1 < sizeof out; ++i) out[i] = from[i] == '\\' ? '/' : from[i];
+    out[i] = 0;
+    return out;
+}
+
+static void test_linux_launchers(void)
+{
+    make_game("heroic\\Games\\Heroic\\Road Rash 30th Anniversary Edition");
+    make_game("steamhome\\.local\\share\\Steam\\steamapps\\common\\Road Rash 30th Anniversary Edition");
+    write_file(at("steamhome\\.local\\share\\Steam\\steamapps\\appmanifest_2448570.acf"),
+               "\"AppState\"\n{\n\t\"appid\"\t\t\"2448570\"\n\t\"installdir\"\t\t\"Road Rash 30th Anniversary Edition\"\n}\n");
+    static const char *const homes[] = {"heroic", "steamhome"};
+    static const RRFolderSource sources[] = {RR_FOLDER_GOG, RR_FOLDER_STEAM};
+    static const char *const folders[] = {
+        "heroic\\Games\\Heroic\\Road Rash 30th Anniversary Edition",
+        "steamhome\\.local\\share\\Steam\\steamapps\\common\\Road Rash 30th Anniversary Edition",
+    };
+    for (int i = 0; i < 2; ++i) {
+        Fake fake;
+        memset(&fake, 0, sizeof fake);
+        add_env(&fake, "HOME", native(at(homes[i])));
+        RRFolderSystem system = fake_system(&fake);
+        RRFolderRequest request = {NULL, NULL, at("order\\empty")};
+        RRFolderResult result;
+        CHECK(rr95_find_game_folder(&request, &system, &result));
+        CHECK(result.source == sources[i]);
+        CHECK(!_stricmp(result.folder, at(folders[i])));
+        if (_stricmp(result.folder, at(folders[i]))) fprintf(stderr, "found %s (%s)\n", result.folder, result.problem);
+    }
+}
+#endif
+
 static void test_settings_paths(void)
 {
     RRSettingsPaths paths;
@@ -663,19 +701,43 @@ static void test_paths(void)
     CHECK(!rr95_path_inside("C:\\Games\\RoadRash\\..\\x.wav", "C:\\Games\\RoadRash"));
 }
 
+static void remove_tree(const char *path)
+{
+    char pattern[2 * MAX_PATH];
+    snprintf(pattern, sizeof pattern, "%s\\*", path);
+    WIN32_FIND_DATAA found;
+    HANDLE search = FindFirstFileA(pattern, &found);
+    if (search != INVALID_HANDLE_VALUE) {
+        do {
+            if (!strcmp(found.cFileName, ".") || !strcmp(found.cFileName, "..")) continue;
+            char child[2 * MAX_PATH];
+            snprintf(child, sizeof child, "%s\\%s", path, found.cFileName);
+            if (found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+                remove_tree(child);
+            } else {
+                SetFileAttributesA(child, FILE_ATTRIBUTE_NORMAL);
+                DeleteFileA(child);
+            }
+        } while (FindNextFileA(search, &found));
+        FindClose(search);
+    }
+    RemoveDirectoryA(path);
+}
+
 int main(int argc, char **argv)
 {
     const char *directory = argc > 1 ? argv[1] : "game_folder_test";
     if (!GetFullPathNameA(directory, sizeof base, base, NULL)) {
         return 1;
     }
-    char command[MAX_PATH + 64];
-    snprintf(command, sizeof command, "rmdir /s /q \"%s\" 2>nul", base);
-    system(command);
+    remove_tree(base);
     make_folder(base);
     test_validation();
     test_steam_files();
     test_lookup_order();
+#ifndef _WIN32
+    test_linux_launchers();
+#endif
     test_settings_paths();
     test_remembered_folder();
     test_settings_startup();

@@ -11,6 +11,9 @@
 #include "../compat/race_close.h"
 #include "../compat/pad_controls.h"
 #include "../features/sharp_text.h"
+#ifdef RR95_PORTABLE_GDI
+#include "../features/menu_fonts.h"
+#endif
 #include "../features/race_picture.h"
 #include "../features/race_resolution.h"
 #include "../features/bike_shadows.h"
@@ -38,6 +41,9 @@
 #include "../features/race_music.h"
 #include "../features/hq_music.h"
 #include "../features/hq_effects.h"
+#ifndef _WIN32
+#include "../compat/text_entry_bridge.h"
+#endif
 #include "../features/achievements.h"
 #include "../features/achievements_runtime.h"
 #include "../features/achievements_screen.h"
@@ -334,6 +340,15 @@ static void controller_pump(const RRPadState *pad)
     rr95_vibration_pump(pad);
     rr95_taunt_pad(pad);
     rr95_cd_player_pad(pad);
+#ifndef _WIN32
+    extern BYTE g_nDialogCursorDepth, g_bChatEntryActive;
+    static bool typed;
+    bool typing = (rr95_text_entry_open() && (g_nDialogCursorDepth || g_shim.modal_panel)) || g_bChatEntryActive;
+    if (typing != typed && rr_platform_sdl3_text_input(g_shim.window, typing) == RR_OK) {
+        typed = typing;
+        shim_log("text input %s", typing ? "on while a text field is open" : "off");
+    }
+#endif
 }
 
 static void race_layers(RRPresentation *presentation)
@@ -612,6 +627,9 @@ int main(int argc, char **argv)
     if (!rr95_twin_startup(g_shim.settings, config.twin_check)) shim_log("cannot load full-color twin settings");
     rr95_distance_haze_startup(g_shim.settings);
     rr95_distance_haze_race_startup();
+#ifdef RR95_PORTABLE_GDI
+    if (!rr95_menu_fonts_startup(g_shim.settings)) shim_log("cannot save the menu fonts setting");
+#endif
     rr95_sharp_text_startup(g_shim.settings);
     rr95_save_screen_startup(config.settings_path);
     if (!rr95_grudge_sheet_startup(g_shim.settings)) shim_log("cannot load grudge sheet settings");

@@ -361,7 +361,7 @@ static HRESULT WINAPI device_CreateSoundBuffer(IDirectSound *iface, LPCDSBUFFERD
     }
     if (desc->dwFlags & (DSBCAPS_CTRL3D | DSBCAPS_CTRLPOSITIONNOTIFY | DSBCAPS_CTRLFX)) {
         char detail[64];
-        snprintf(detail, sizeof detail, "buffer flags 0x%lx", desc->dwFlags);
+        snprintf(detail, sizeof detail, "buffer flags 0x%lx", (unsigned long)desc->dwFlags);
         shim_not_implemented("IDirectSound::CreateSoundBuffer", detail);
         return DSERR_CONTROLUNAVAIL;
     }

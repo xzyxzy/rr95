@@ -1,5 +1,7 @@
 # Build rr95 on Windows
 
+[Build for Linux and Steam Deck](BUILDING_LINUX.md)
+
 1. On 64-bit Windows, install [Python 3.11 or newer](https://www.python.org/downloads/windows/) and make sure `python` is on your PATH. [7-Zip](https://www.7-zip.org/) is optional: without it, setup extracts the compiler with `bsdtar` from PATH or the `tar.exe` built into Windows 10 and later.
 2. [Download the rr95 source](https://github.com/xzyxzy/rr95/archive/refs/heads/main.zip) and unzip it. Open PowerShell in the folder that contains `scripts`.
 3. Run these commands to download the build tools, compile rr95 and run the tests:
@@ -41,3 +43,19 @@ Both packages require your own Road Rash game data. The Full ZIP only adds optio
 Packaging also works in the unzipped source folder from step 2, which has no git history.
 
 The win64 ZIP uses the Universal C Runtime, so it needs Windows 10 or later, or Windows 8.1 with the Universal C Runtime update (KB2999226).
+
+<a id="test-menu-renderer"></a>
+<details>
+<summary>Test the Linux menu renderer on Windows</summary>
+
+Windows normally uses GDI to draw menus and text. Linux uses rr95's own renderer automatically. To try it on Windows, run these commands after the Release build above.
+
+```powershell
+$cmake = (Get-Content .tools/paths.json -Raw | ConvertFrom-Json).cmake
+& $cmake -DRR95_PORTABLE_GDI=ON build/release
+python scripts/build.py --config Release
+```
+
+To switch back, repeat with `OFF`. See [menu fonts](SETTINGS.md#menu-fonts) for font options.
+
+</details>

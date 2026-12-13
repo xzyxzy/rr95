@@ -996,6 +996,24 @@ static void test_street_region(const RRPlatformApi *api, RRPlatform *platform, c
     CHECK(strstr(api->last_error(platform), "Street region base") != NULL);
 }
 
+static void test_text_input(const RRPlatformApi *api, RRPlatform *platform)
+{
+    RRWindow *window = NULL;
+    CHECK(api->window_create(platform, &(RRWindowDesc){"text input", 64, 32, RR_WINDOW_HIDDEN}, &window) == RR_OK);
+    if (!window) return;
+    SDL_Window *handle = rr_platform_sdl3_window_handle(window);
+#ifdef _WIN32
+    CHECK(SDL_TextInputActive(handle));
+#else
+    CHECK(!SDL_TextInputActive(handle));
+    CHECK(rr_platform_sdl3_text_input(window, true) == RR_OK && SDL_TextInputActive(handle));
+    CHECK(rr_platform_sdl3_text_input(window, true) == RR_OK && SDL_TextInputActive(handle));
+    CHECK(rr_platform_sdl3_text_input(window, false) == RR_OK && !SDL_TextInputActive(handle));
+    CHECK(rr_platform_sdl3_text_input(NULL, true) == RR_ERROR_ARGUMENT);
+#endif
+    api->window_destroy(window);
+}
+
 int main(int argc, char **argv)
 {
     const char *directory = argc > 1 ? argv[1] : ".";
@@ -1014,6 +1032,7 @@ int main(int argc, char **argv)
     CHECK(!strcmp(platform_api->data_directory(platform), "data"));
     test_detail_art(platform_api, platform, directory);
     test_street_region(platform_api, platform, directory);
+    test_text_input(platform_api, platform);
     RRWindowDesc window_desc = {"rr95 backend test", 64, 32, 0};
     RRWindow *window = NULL;
     CHECK(platform_api->window_create(platform, &window_desc, &window) == RR_OK);

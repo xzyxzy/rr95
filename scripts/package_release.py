@@ -87,6 +87,7 @@ def data_files():
     else:
         data = ROOT / "assets/rr95data"
         names = sorted(path.relative_to(ROOT).as_posix() for path in data.rglob("*") if path.is_file())
+    names = [name for name in names if name != "assets/rr95data/FONTS/windows-fonts.bin"]
     if not names:
         raise RuntimeError("No files in assets/rr95data")
     return names

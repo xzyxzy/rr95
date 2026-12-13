@@ -66,7 +66,7 @@ int main(int argc, char **argv)
     CHECK(file != NULL);
     if (file) {
         char content[4096] = {0};
-        fread(content, 1, sizeof content - 1, file);
+        CHECK(fread(content, 1, sizeof content - 1, file) > 0);
         fclose(file);
         CHECK(strstr(content, "units = auto") && !strstr(content, "unit_selection"));
     }

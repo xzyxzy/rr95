@@ -1,7 +1,7 @@
 #ifndef RR95_COMPAT_MAF_FAMILY_BRIDGE_H
 #define RR95_COMPAT_MAF_FAMILY_BRIDGE_H
 
-#if defined(__x86_64__)
+#if defined(_WIN64)
 #include "maf_family_native.h"
 #include "maf_runtime_native.h"
 #define RR95_MAF_ROOT_ENTRY(index) rr95_maf_root_entry(index)

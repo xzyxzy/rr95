@@ -35,7 +35,7 @@ static NativeCreateSemaphore native_semaphore;
 
 static void name_for(char *out, size_t size, const char *game_name)
 {
-    snprintf(out, size, "%s rr95 sync test %lu", game_name, GetCurrentProcessId());
+    snprintf(out, size, "%s rr95 sync test %lu", game_name, (unsigned long)GetCurrentProcessId());
 }
 
 static int signaled(HANDLE handle)

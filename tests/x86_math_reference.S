@@ -3,10 +3,16 @@
 .text
 
 .macro math_function name
-#if defined(__x86_64__)
+#if defined(__x86_64__) && defined(_WIN32)
 .globl \name
 .def \name; .scl 2; .type 32; .endef
 \name:
+#elif defined(__x86_64__)
+.globl \name
+.type \name, @function
+\name:
+    mov ecx, edi
+    mov edx, esi
 #else
 .globl _\name
 .def _\name; .scl 2; .type 32; .endef
@@ -54,3 +60,7 @@ product RefFixedMul, 16
 .endm
 divide RefDivShift8, 8
 divide RefFixedDiv, 16
+
+#if defined(__ELF__)
+.section .note.GNU-stack,"",@progbits
+#endif

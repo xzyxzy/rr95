@@ -346,6 +346,9 @@ static void test_friendly_round_trip(const char *directory)
         {"RR95AnniversaryVideos", RR_SETTING_BINARY, &one, 1},
         {"RR95ShowroomVideos", RR_SETTING_BINARY, &one, 1},
         {"RR95ShowroomQuality", RR_SETTING_UINT32, (uint8_t[]){2, 0, 0, 0}, 4},
+#ifdef RR95_PORTABLE_GDI
+        {"RR95MenuFonts", RR_SETTING_UINT32, (uint8_t[]){1, 0, 0, 0}, 4},
+#endif
         {"RR95MenuArt", RR_SETTING_BINARY, &one, 1},
         {"RR95SharpText", RR_SETTING_BINARY, &one, 1},
         {"RR95FullColorSky", RR_SETTING_BINARY, &one, 1},
@@ -516,6 +519,9 @@ static void test_friendly_round_trip(const char *directory)
     CHECK(has_line(first, "\"Unnamed\"=uint32:01 00 00 00"));
     CHECK(has_line(first, "[Features]"));
     CHECK(strstr(first, "units = imperial") != NULL);
+#ifdef RR95_PORTABLE_GDI
+    CHECK(strstr(first, "\nmenu_fonts = windows") != NULL);
+#endif
     CHECK(has_line(first, "native_120hz = true"));
     CHECK(has_line(first, "full_race_detail = false"));
     CHECK(has_line(first, "draw_distance = very_high ; normal (100%), high (150%), very_high (200%)"));
@@ -964,10 +970,14 @@ static void test_video_fit(void)
 int main(int argc, char **argv)
 {
     const char *directory = argc > 1 ? argv[1] : ".";
-    char command[1100];
-    snprintf(command, sizeof command, "mkdir \"%s\" 2>nul", directory);
     if (argc > 1) {
+#ifdef _WIN32
+        char command[1100];
+        snprintf(command, sizeof command, "mkdir \"%s\" 2>nul", directory);
         system(command);
+#else
+        mkdir(directory, 0777);
+#endif
     }
     test_pixels();
     test_video_fit();

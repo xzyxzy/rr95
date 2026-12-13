@@ -1,5 +1,8 @@
 cmake_minimum_required(VERSION 3.24)
-project(rr95 VERSION 1.0.0 LANGUAGES C CXX RC ASM)
+project(rr95 VERSION 1.0.0 LANGUAGES C CXX ASM)
+if(WIN32)
+    enable_language(RC)
+endif()
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -9,10 +12,21 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 
-set(RR95_ARCH "x86" CACHE STRING "Target architecture (x86 or x64)")
+set(RR95_POSIX OFF)
+if(UNIX AND NOT MINGW)
+    set(RR95_POSIX ON)
+    set(rr95_default_arch "x64")
+else()
+    set(rr95_default_arch "x86")
+endif()
+set(RR95_ARCH "${rr95_default_arch}" CACHE STRING "Target architecture (x86 or x64)")
 set_property(CACHE RR95_ARCH PROPERTY STRINGS x86 x64)
-if(NOT MINGW)
-    message(FATAL_ERROR "rr95 currently requires MinGW-w64; set RR95_ARCH to x86 or x64.")
+if(RR95_POSIX)
+    if(NOT RR95_ARCH STREQUAL "x64" OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
+        message(FATAL_ERROR "POSIX builds use the 64-bit layouts: set RR95_ARCH to x64 with a 64-bit compiler.")
+    endif()
+elseif(NOT MINGW)
+    message(FATAL_ERROR "rr95 requires MinGW-w64 on Windows; set RR95_ARCH to x86 or x64.")
 elseif(RR95_ARCH STREQUAL "x86" AND NOT CMAKE_SIZEOF_VOID_P EQUAL 4)
     message(FATAL_ERROR "The x86 target requires 32-bit MinGW. Use cmake/toolchains/mingw-i686.cmake.")
 elseif(RR95_ARCH STREQUAL "x64" AND NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
@@ -21,10 +35,15 @@ elseif(NOT RR95_ARCH STREQUAL "x86" AND NOT RR95_ARCH STREQUAL "x64")
     message(FATAL_ERROR "Unsupported RR95_ARCH='${RR95_ARCH}'; choose x86 or x64.")
 endif()
 
+option(RR95_PORTABLE_GDI "Draw menus and text with rr95's portable GDI replacement instead of Windows GDI" OFF)
+
 find_package(SDL3 3.4.20 CONFIG REQUIRED)
 
 add_library(rr95_api INTERFACE)
 target_include_directories(rr95_api INTERFACE "${PROJECT_SOURCE_DIR}/include")
+if(RR95_POSIX)
+    include(cmake/posix.cmake)
+endif()
 
 include(cmake/game_sources.cmake)
 find_package(Python3 3.11 REQUIRED COMPONENTS Interpreter)
@@ -169,18 +188,35 @@ if(version_info_arch STREQUAL version_info)
 endif()
 file(GENERATE OUTPUT "${version_resource}" CONTENT "${version_info_arch}")
 
-add_library(rr95_resources OBJECT src/compat/rr95_resources.rc)
-target_include_directories(rr95_resources PRIVATE "${RR95_GENERATED_DIR}" "${PROJECT_SOURCE_DIR}/assets" "${RR95_GAME_DIR}")
-set_source_files_properties(src/compat/rr95_resources.rc PROPERTIES OBJECT_DEPENDS "${PROJECT_SOURCE_DIR}/assets/rr95.ico;${version_resource}")
+if(RR95_POSIX)
+    rr95_posix_resources(rr95_resources)
+else()
+    add_library(rr95_resources OBJECT src/compat/rr95_resources.rc)
+    target_include_directories(rr95_resources PRIVATE "${RR95_GENERATED_DIR}" "${PROJECT_SOURCE_DIR}/assets" "${RR95_GAME_DIR}")
+    set_source_files_properties(src/compat/rr95_resources.rc PROPERTIES OBJECT_DEPENDS "${PROJECT_SOURCE_DIR}/assets/rr95.ico;${version_resource}")
+endif()
 
 function(rr95_configure_executable target)
-    # Include the thread runtime too when MinGW uses the POSIX threading model.
-    target_link_options(${target} PRIVATE -static)
+    if(RR95_POSIX)
+        target_link_libraries(${target} PRIVATE rr95_posix)
+        # The player gets libSDL3 beside the program, the same layout as SDL3.dll on Windows.
+        set_target_properties(${target} PROPERTIES BUILD_WITH_INSTALL_RPATH ON INSTALL_RPATH "\$ORIGIN")
+        target_link_options(${target} PRIVATE -static-libgcc -static-libstdc++)
+        rr95_stage_sdl3(${target})
+    else()
+        # Include the thread runtime too when MinGW uses the POSIX threading model.
+        target_link_options(${target} PRIVATE -static)
+    endif()
 endfunction()
 
 function(rr95_stage_sdl3 target)
+    if(RR95_POSIX)
+        set(library "$<TARGET_SONAME_FILE:SDL3::SDL3>")
+    else()
+        set(library "$<TARGET_FILE:SDL3::SDL3>")
+    endif()
     add_custom_command(TARGET ${target} POST_BUILD
-        COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:SDL3::SDL3>" "$<TARGET_FILE_DIR:${target}>"
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${library}" "$<TARGET_FILE_DIR:${target}>"
         VERBATIM)
 endfunction()
 
@@ -196,23 +232,59 @@ add_library(rr95_port_core STATIC src/renderer/pixel_convert.c src/renderer/side
 target_link_libraries(rr95_port_core PUBLIC rr95_api rr95_settings)
 target_compile_options(rr95_port_core PRIVATE -Wall -Wextra -Wpedantic -Werror)
 
+if(MINGW)
+    get_filename_component(rr95_cc_dir "${CMAKE_C_COMPILER}" DIRECTORY)
+    list(PREPEND CMAKE_PREFIX_PATH "${rr95_cc_dir}/../opt")
+endif()
+find_package(LibLZMA REQUIRED)
+add_library(rr95_gdi STATIC src/compat/gdi_native.c src/compat/gdi_text.c src/compat/gdi_fonts.c
+    src/compat/gdi_truetype.c src/compat/gdi_symbols.c)
+target_link_libraries(rr95_gdi PUBLIC LibLZMA::LibLZMA)
+if(MINGW)
+    target_compile_definitions(rr95_gdi PUBLIC LZMA_API_STATIC)
+endif()
+target_compile_options(rr95_gdi PRIVATE -Wall -Wextra -Wpedantic -Werror)
+if(RR95_POSIX)
+    # Like Windows GDI, the layer allocates outside the program's C library heap, and it opens its
+    # files through the POSIX layer's path translation.
+    target_compile_options(rr95_gdi PRIVATE -include "${RR95_POSIX_DIR}/system_alloc.h")
+    target_link_libraries(rr95_gdi PUBLIC rr95_posix)
+endif()
+
+if(NOT RR95_POSIX)
+    # Bakes the Windows font file from real Windows GDI.
+    add_executable(rr95_fontbake tools/fontbake/fontbake.c tools/fontbake/fontbake_core.c)
+    set_target_properties(rr95_fontbake PROPERTIES OUTPUT_NAME "rr95-fontbake")
+    target_link_libraries(rr95_fontbake PRIVATE rr95_gdi gdi32 user32)
+    target_compile_options(rr95_fontbake PRIVATE -Wall -Wextra -Werror)
+    rr95_configure_executable(rr95_fontbake)
+endif()
+
 add_library(rr95_music_codecs STATIC src/audio/rrm.c src/audio/mp3.c)
 target_link_libraries(rr95_music_codecs PUBLIC rr95_api)
 target_compile_options(rr95_music_codecs PRIVATE -Wall -Wextra -Werror)
 
-add_executable(rrm_convert tools/rrm/convert.c)
-set_target_properties(rrm_convert PROPERTIES OUTPUT_NAME "rrm-convert")
-target_link_libraries(rrm_convert PRIVATE rr95_music_codecs)
-target_compile_options(rrm_convert PRIVATE -Wall -Wextra -Werror)
-target_link_options(rrm_convert PRIVATE -municode)
-rr95_configure_executable(rrm_convert)
+if(NOT RR95_POSIX)
+    add_executable(rrm_convert tools/rrm/convert.c)
+    set_target_properties(rrm_convert PROPERTIES OUTPUT_NAME "rrm-convert")
+    target_link_libraries(rrm_convert PRIVATE rr95_music_codecs)
+    target_compile_options(rrm_convert PRIVATE -Wall -Wextra -Werror)
+    target_link_options(rrm_convert PRIVATE -municode)
+    rr95_configure_executable(rrm_convert)
+endif()
 
-add_library(rr95_mp4 STATIC src/platform/windows/mp4_mf.c)
-target_link_libraries(rr95_mp4 PUBLIC rr95_api mfuuid ole32)
-# CoIncrementMTAUsage/CoDecrementMTAUsage require the Windows 8 declarations.
-# MinGW's default API level differs between its x86 and x64 distributions.
-target_compile_definitions(rr95_mp4 PRIVATE _WIN32_WINNT=0x0602)
-target_compile_options(rr95_mp4 PRIVATE -Wall -Wextra -Werror -Wno-cast-function-type)
+if(RR95_POSIX)
+    add_library(rr95_mp4 STATIC src/platform/posix/mp4_none.c)
+    target_link_libraries(rr95_mp4 PUBLIC rr95_api)
+    target_compile_options(rr95_mp4 PRIVATE -Wall -Wextra -Werror)
+else()
+    add_library(rr95_mp4 STATIC src/platform/windows/mp4_mf.c)
+    target_link_libraries(rr95_mp4 PUBLIC rr95_api mfuuid ole32)
+    # CoIncrementMTAUsage/CoDecrementMTAUsage require the Windows 8 declarations.
+    # MinGW's default API level differs between its x86 and x64 distributions.
+    target_compile_definitions(rr95_mp4 PRIVATE _WIN32_WINNT=0x0602)
+    target_compile_options(rr95_mp4 PRIVATE -Wall -Wextra -Werror -Wno-cast-function-type)
+endif()
 
 add_library(rr95_sdl3_backend STATIC src/platform/sdl3/platform_sdl3.c src/platform/sdl3/renderer_sdl3.c
     src/platform/sdl3/renderer_sdl3_wide.c src/platform/sdl3/renderer_sdl3_sky.c src/platform/sdl3/audio_sdl3.c
@@ -250,6 +322,15 @@ add_library(rr95_shim OBJECT
 )
 target_link_libraries(rr95_shim PRIVATE rr95_api SDL3::SDL3)
 target_include_directories(rr95_shim PRIVATE "${RR95_GAME_DIR}" "${RR95_GENERATED_DIR}")
+# POSIX builds always draw through the portable layer; its GDI entry points come with rr95_posix.
+if(RR95_PORTABLE_GDI OR RR95_POSIX)
+    target_sources(rr95_shim PRIVATE src/features/menu_fonts.c)
+    target_compile_definitions(rr95_shim PRIVATE RR95_PORTABLE_GDI)
+    target_compile_definitions(rr95_settings PRIVATE RR95_PORTABLE_GDI)
+    if(NOT RR95_POSIX)
+        target_sources(rr95_shim PRIVATE src/shim/shim_gdi.c)
+    endif()
+endif()
 add_dependencies(rr95_shim rr95_build_info)
 target_compile_definitions(rr95_shim PRIVATE
     WIN32 _WINDOWS CINTERFACE COBJMACROS DIRECTDRAW_VERSION=0x0300 DIRECTSOUND_VERSION=0x0300)
@@ -262,12 +343,15 @@ add_executable(rr95 WIN32
     $<TARGET_OBJECTS:rr95_resources>
 )
 set_target_properties(rr95 PROPERTIES LINKER_LANGUAGE CXX)
-target_link_libraries(rr95 PRIVATE rr95_sdl3_backend rr95_settings rr95_port_core rr95_mp4 rr95_music_codecs
+target_link_libraries(rr95 PRIVATE rr95_sdl3_backend rr95_settings rr95_port_core rr95_mp4 rr95_music_codecs rr95_gdi
     gdi32 user32 winmm msacm32 ws2_32 iphlpapi comctl32)
 rr95_configure_executable(rr95)
+rr95_stage_sdl3(rr95)
+if(TARGET rr95_soundfont)
+    add_dependencies(rr95 rr95_soundfont)
+endif()
 add_custom_command(TARGET rr95 POST_BUILD
-    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:SDL3::SDL3>" "$<TARGET_FILE_DIR:rr95>"
-    COMMAND "${CMAKE_COMMAND}" -E copy_directory_if_different "${PROJECT_SOURCE_DIR}/assets/rr95data"
+    COMMAND "${CMAKE_COMMAND}" -E copy_directory "${PROJECT_SOURCE_DIR}/assets/rr95data"
         "$<TARGET_FILE_DIR:rr95>/rr95data"
     VERBATIM
 )
@@ -313,8 +397,14 @@ if(BUILD_TESTING)
         LIBRARIES rr95_api OPTIONS -Wall -Wextra -Wpedantic -Werror)
     target_compile_definitions(rr95_contract_tests PRIVATE RR95_EXPECTED_POINTER_SIZE=${CMAKE_SIZEOF_VOID_P})
 
+    # The original instructions can only be checked against on an x86 CPU.
+    if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86|i[3-6]86|x86_64|AMD64|amd64)$")
+        set(fixed_math_reference tests/x86_math_reference.S)
+    else()
+        set(fixed_math_reference)
+    endif()
     rr95_add_unit_test(rr95_fixed_math_tests NAME fixed_math
-        SOURCES tests/fixed_math.c tests/x86_math_reference.S)
+        SOURCES tests/fixed_math.c ${fixed_math_reference})
     set_tests_properties(fixed_math PROPERTIES TIMEOUT 120)
     rr95_add_unit_test(rr95_shim_import_slot_tests NAME shim_import_slots
         SOURCES tests/shim_import_slots.c LIBRARIES rr95_api)
@@ -518,9 +608,19 @@ if(BUILD_TESTING)
         string(APPEND fixture "END\n")
         set(resource "${CMAKE_CURRENT_BINARY_DIR}/language-fixtures/${code}.rc")
         file(GENERATE OUTPUT "${resource}" CONTENT "${fixture}")
-        add_library(rr95_language_fixture_${code} SHARED "${resource}")
-        set_target_properties(rr95_language_fixture_${code} PROPERTIES LINKER_LANGUAGE C PREFIX ""
-            OUTPUT_NAME "${code}" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/language-fixtures/TEXT")
+        if(RR95_POSIX)
+            # No resource compiler here: write the same string table into a resource-only PE file.
+            set(dll "${CMAKE_CURRENT_BINARY_DIR}/language-fixtures/TEXT/${code}.dll")
+            add_custom_command(OUTPUT "${dll}"
+                COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/scripts/pe_strings.py" "${resource}" "${dll}"
+                DEPENDS "${resource}" "${PROJECT_SOURCE_DIR}/scripts/pe_strings.py" "${PROJECT_SOURCE_DIR}/scripts/rc_strings.py"
+                VERBATIM)
+            add_custom_target(rr95_language_fixture_${code} DEPENDS "${dll}")
+        else()
+            add_library(rr95_language_fixture_${code} SHARED "${resource}")
+            set_target_properties(rr95_language_fixture_${code} PROPERTIES LINKER_LANGUAGE C PREFIX ""
+                OUTPUT_NAME "${code}" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/language-fixtures/TEXT")
+        endif()
     endforeach()
 
     rr95_add_unit_test(rr95_language_tests NAME language GAME_OBJECTS
@@ -573,6 +673,9 @@ if(BUILD_TESTING)
 
     rr95_add_unit_test(rr95_port_tests NAME port_units SOURCES tests/port_units.c
         LIBRARIES rr95_port_core rr95_settings ARGS "${CMAKE_CURRENT_BINARY_DIR}/port_units")
+    if(RR95_PORTABLE_GDI OR RR95_POSIX)
+        target_compile_definitions(rr95_port_tests PRIVATE RR95_PORTABLE_GDI)
+    endif()
     rr95_add_unit_test(rr95_wide_layout_tests NAME wide_layout SOURCES tests/wide_layout.c LIBRARIES rr95_port_core)
     rr95_add_unit_test(rr95_full_color_sky_tests NAME full_color_sky
         SOURCES tests/full_color_sky.c src/features/full_color_sky.c src/features/sky_gradient.c LIBRARIES rr95_port_core)
@@ -822,6 +925,16 @@ if(BUILD_TESTING)
         LIBRARIES rr95_port_core rr95_settings SDL3::SDL3 OPTIONS -Wall -Wextra -Werror -Wno-cast-function-type
         ARGS "${CMAKE_CURRENT_BINARY_DIR}/background-audio.ini")
     target_link_options(rr95_background_audio_tests PRIVATE -Wl,--gc-sections)
+    if(RR95_POSIX)
+        rr95_add_unit_test(rr95_midi_synth_tests NAME midi_synth SOURCES tests/midi_synth.c LIBRARIES winmm)
+        if(TARGET rr95_soundfont)
+            add_dependencies(rr95_midi_synth_tests rr95_soundfont)
+            target_compile_definitions(rr95_midi_synth_tests PRIVATE RR95_FLUIDSYNTH)
+            set_tests_properties(midi_synth PROPERTIES ENVIRONMENT "RR95_SOUNDFONT=;XDG_DATA_HOME=/dev/null")
+            add_test(NAME midi_bundled_bank COMMAND rr95_midi_synth_tests)
+            set_tests_properties(midi_bundled_bank PROPERTIES ENVIRONMENT "RR95_SOUNDFONT=${bank_dir}/GM.sf2")
+        endif()
+    endif()
 
     rr95_add_unit_test(rr95_music_silence_tests NAME music_silence SOURCES tests/music_silence.c src/features/skip_music_silence.c
         LIBRARIES rr95_music_codecs rr95_settings ARGS "${CMAKE_CURRENT_BINARY_DIR}/music-silence-test.ini")
@@ -831,8 +944,10 @@ if(BUILD_TESTING)
     target_include_directories(rr95_background_play_tests PRIVATE "${RR95_GAME_DIR}")
 
     rr95_add_unit_test(rr95_rrm_tests NAME rrm_format SOURCES tests/rrm.c LIBRARIES rr95_music_codecs)
-    add_test(NAME rrm_converter COMMAND "${Python3_EXECUTABLE}"
-        "${PROJECT_SOURCE_DIR}/tests/test_rrm_converter.py" "$<TARGET_FILE:rrm_convert>" -v)
+    if(TARGET rrm_convert)
+        add_test(NAME rrm_converter COMMAND "${Python3_EXECUTABLE}"
+            "${PROJECT_SOURCE_DIR}/tests/test_rrm_converter.py" "$<TARGET_FILE:rrm_convert>" -v)
+    endif()
 
     rr95_add_unit_test(rr95_hq_music_tests NAME hq_music GAME_OBJECTS
         SOURCES tests/hq_music.c src/features/hq_music.c src/features/skip_music_silence.c src/shim/shim_mmio.c ${RR95_HQ_MUSIC_TEST_SOURCES}
@@ -892,20 +1007,25 @@ if(BUILD_TESTING)
     set_source_files_properties(tests/race_music.c src/features/race_music.c src/features/ps1_music.c PROPERTIES COMPILE_OPTIONS -Werror)
     target_include_directories(rr95_race_music_tests PRIVATE "${RR95_GAME_DIR}")
 
-    add_executable(rr95_mp4_fixture tests/mp4_fixture.c)
-    target_link_libraries(rr95_mp4_fixture PRIVATE mfplat mfreadwrite mfuuid ole32)
-    target_compile_options(rr95_mp4_fixture PRIVATE -Wall -Wextra -Werror)
-    rr95_configure_executable(rr95_mp4_fixture)
     set(RR95_MP4_FIXTURE "${CMAKE_CURRENT_BINARY_DIR}/mp4-fixture.mp4")
     set(RR95_MP4_WIDE_FIXTURE "${CMAKE_CURRENT_BINARY_DIR}/mp4-sidebars.mp4")
-    add_custom_command(OUTPUT "${RR95_MP4_FIXTURE}" "${RR95_MP4_WIDE_FIXTURE}"
-        COMMAND "$<TARGET_FILE:rr95_mp4_fixture>" "${RR95_MP4_FIXTURE}"
-        COMMAND "$<TARGET_FILE:rr95_mp4_fixture>" "${RR95_MP4_WIDE_FIXTURE}" --sidebars
-        DEPENDS rr95_mp4_fixture VERBATIM)
-    add_custom_target(rr95_mp4_fixture_data DEPENDS "${RR95_MP4_FIXTURE}" "${RR95_MP4_WIDE_FIXTURE}")
-    rr95_add_unit_test(rr95_mp4_tests NAME mp4 SOURCES tests/mp4.c LIBRARIES rr95_mp4 rr95_port_core
-        ARGS "${RR95_MP4_FIXTURE}" "${CMAKE_CURRENT_BINARY_DIR}")
-    add_dependencies(rr95_mp4_tests rr95_mp4_fixture_data)
+    if(RR95_POSIX)
+        # MP4 decoding uses Media Foundation; other platforms play the original Cinepak videos.
+        add_custom_target(rr95_mp4_fixture_data)
+    else()
+        add_executable(rr95_mp4_fixture tests/mp4_fixture.c)
+        target_link_libraries(rr95_mp4_fixture PRIVATE mfplat mfreadwrite mfuuid ole32)
+        target_compile_options(rr95_mp4_fixture PRIVATE -Wall -Wextra -Werror)
+        rr95_configure_executable(rr95_mp4_fixture)
+        add_custom_command(OUTPUT "${RR95_MP4_FIXTURE}" "${RR95_MP4_WIDE_FIXTURE}"
+            COMMAND "$<TARGET_FILE:rr95_mp4_fixture>" "${RR95_MP4_FIXTURE}"
+            COMMAND "$<TARGET_FILE:rr95_mp4_fixture>" "${RR95_MP4_WIDE_FIXTURE}" --sidebars
+            DEPENDS rr95_mp4_fixture VERBATIM)
+        add_custom_target(rr95_mp4_fixture_data DEPENDS "${RR95_MP4_FIXTURE}" "${RR95_MP4_WIDE_FIXTURE}")
+        rr95_add_unit_test(rr95_mp4_tests NAME mp4 SOURCES tests/mp4.c LIBRARIES rr95_mp4 rr95_port_core
+            ARGS "${RR95_MP4_FIXTURE}" "${CMAKE_CURRENT_BINARY_DIR}")
+        add_dependencies(rr95_mp4_tests rr95_mp4_fixture_data)
+    endif()
 
     rr95_add_unit_test(rr95_bike_colors_tests NAME bike_colors
         SOURCES tests/bike_colors.c src/features/bike_colors.c src/features/bike_colors_saturn.c src/app/display_strings.c
@@ -991,20 +1111,40 @@ if(BUILD_TESTING)
         LIBRARIES rr95_sdl3_backend rr95_port_core SDL3::SDL3 OPTIONS -Wall -Wextra -Werror -Wno-cast-function-type)
     target_compile_definitions(rr95_joystick_shim_test PRIVATE WIN32 _WINDOWS)
 
+    # The MP4 checks need the Media Foundation fixtures, so other platforms run the AVI ones.
+    if(RR95_POSIX)
+        set(mci_mp4_args)
+    else()
+        set(mci_mp4_args "${RR95_MP4_FIXTURE}" "${RR95_MP4_WIDE_FIXTURE}")
+    endif()
     rr95_add_unit_test(rr95_mci_shim_test NAME mci_shim
         SOURCES tests/mci_shim.c src/shim/shim_mci.c src/features/anniversary_videos.c
             src/features/jessie_video_audio.c src/features/showroom_videos.c
         LIBRARIES rr95_sdl3_backend rr95_port_core rr95_mp4 rr95_music_codecs SDL3::SDL3
         OPTIONS -Wall -Wextra -Werror -Wno-cast-function-type
-        ARGS "${CMAKE_CURRENT_BINARY_DIR}/mci_shim" "${RR95_MP4_FIXTURE}" "${RR95_MP4_WIDE_FIXTURE}")
+        ARGS "${CMAKE_CURRENT_BINARY_DIR}/mci_shim" ${mci_mp4_args})
     target_compile_definitions(rr95_mci_shim_test PRIVATE WIN32 _WINDOWS)
     target_link_options(rr95_mci_shim_test PRIVATE -Wl,--wrap=rr_mp4_decode_at
         -Wl,--wrap=rr95_jessie_audio_ready -Wl,--wrap=rr95_jessie_audio_wait)
     add_dependencies(rr95_mci_shim_test rr95_mp4_fixture_data)
 
-    add_test(NAME shim_imports COMMAND "${Python3_EXECUTABLE}"
-        "${PROJECT_SOURCE_DIR}/tests/check_shim_imports.py"
-        --exe "$<TARGET_FILE:rr95>" --objdump "${RR95_MINGW_ROOT}/bin/objdump.exe")
+    if(NOT RR95_POSIX)
+        set(shim_import_args --exe "$<TARGET_FILE:rr95>" --objdump "${RR95_MINGW_ROOT}/bin/objdump.exe")
+        if(RR95_PORTABLE_GDI)
+            list(APPEND shim_import_args --portable-gdi)
+        endif()
+        add_test(NAME shim_imports COMMAND "${Python3_EXECUTABLE}"
+            "${PROJECT_SOURCE_DIR}/tests/check_shim_imports.py" ${shim_import_args})
+    endif()
+
+    rr95_add_unit_test(rr95_gdi_tests NAME portable_gdi SOURCES tests/gdi_native.c LIBRARIES rr95_gdi
+        OPTIONS -Wall -Wextra -Wpedantic -Werror ARGS "${PROJECT_SOURCE_DIR}/assets/rr95data/FONTS")
+    if(NOT RR95_POSIX)
+        # Compares the layer with real Windows GDI.
+        rr95_add_unit_test(rr95_gdi_windows_tests NAME portable_gdi_windows
+            SOURCES tests/gdi_windows.c tools/fontbake/fontbake_core.c LIBRARIES rr95_gdi gdi32 user32
+            ARGS "${PROJECT_SOURCE_DIR}/assets/rr95data/FONTS")
+    endif()
 
     rr95_add_unit_test(rr95_cpp_runtime NAME cpp_runtime SOURCES tests/cpp_runtime.cpp
         OPTIONS -Wall -Wextra -Wpedantic -Werror)
@@ -1048,7 +1188,7 @@ if(BUILD_TESTING)
         rr95_klub_grudge_tests rr95_grudges_tests
         rr95_midi_runtime_tests rr95_background_audio_tests rr95_video_runtime_tests rr95_mci_shim_test
         rr95_native120_tests rr95_frame_limit_tests rr95_rrm_tests rr95_sdl_backend_test rr95_ddraw_shim_test
-        rr95_sync_shim_test rr95_joystick_shim_test)
+        rr95_sync_shim_test rr95_joystick_shim_test rr95_gdi_tests)
     if(RR95_ARCH STREQUAL "x64")
         list(APPEND portability_targets rr95_far_texture_maf_tests)
     endif()
@@ -1061,6 +1201,9 @@ if(BUILD_TESTING)
         DEPENDS ${portability_targets} rr95_header_checks rr95_resources
         WORKING_DIRECTORY "${CMAKE_BINARY_DIR}" USES_TERMINAL VERBATIM)
 
+    if(RR95_POSIX)
+        return()
+    endif()
     add_custom_target(rr95_player_package_check
         COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tests/check_runtime_dependencies.py"
             --bin "$<TARGET_FILE_DIR:rr95>" --objdump "${CMAKE_OBJDUMP}" --arch "${RR95_ARCH}" --player

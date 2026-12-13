@@ -108,7 +108,7 @@ DWORD *__fastcall PoolAlloc(unsigned bytes)
 {
     BYTE *base = NULL;
     unsigned slot;
-#if defined(__x86_64__)
+#if defined(_WIN64)
     unsigned attempt;
     for (attempt = 0; attempt < 32 && !base; ++attempt) {
         uintptr_t address = (uintptr_t)UINT64_C(0x5678000000) + ((uintptr_t)serial++ << 16);
@@ -136,7 +136,7 @@ void __fastcall PoolFree(void *address)
     check_guards();
     for (slot = 0; slot < 48 && allocations[slot].address != address; ++slot) {}
     REQUIRE(slot < 48);
-#if defined(__x86_64__)
+#if defined(_WIN64)
     REQUIRE(VirtualFree(allocations[slot].base, 0, MEM_RELEASE));
 #else
     free(allocations[slot].base);

@@ -115,6 +115,11 @@ static const char *platform_last_error(const RRPlatform *platform)
     return platform ? platform->error : "no platform";
 }
 
+static void settle(SDL_Window *window)
+{
+    if (!SDL_SyncWindow(window)) fprintf(stderr, "rr95: the window did not settle in time; carrying on\n");
+}
+
 static RRStatus window_create(RRPlatform *platform, const RRWindowDesc *desc, RRWindow **out)
 {
     if (!platform || !desc || !out || !desc->width || !desc->height) {
@@ -156,10 +161,7 @@ static RRStatus window_create(RRPlatform *platform, const RRWindowDesc *desc, RR
                 operation = "SDL_SetWindowPosition";
                 ok = SDL_SetWindowPosition(window->window, rect.x, rect.y);
             }
-            if (ok) {
-                operation = "SDL_SyncWindow";
-                ok = SDL_SyncWindow(window->window);
-            }
+            if (ok) settle(window->window);
             if (!ok) {
                 SDL_DestroyWindow(window->window);
                 free(window);
@@ -175,7 +177,10 @@ static RRStatus window_create(RRPlatform *platform, const RRWindowDesc *desc, RR
     SDL_GetWindowPosition(window->window, &window->windowed_x, &window->windowed_y);
     window->next = platform->windows;
     platform->windows = window;
+#ifdef _WIN32
+    /* Elsewhere text input brings up a handheld's on-screen keyboard, so it waits for a text field. */
     SDL_StartTextInput(window->window);
+#endif
     *out = window;
     return RR_OK;
 }
@@ -628,8 +633,8 @@ static RRStatus window_set_maximized(RRWindow *window, bool enabled)
         if (window_query(window, &settings) != RR_OK) return RR_ERROR_BACKEND;
     }
     bool ok = enabled ? SDL_MaximizeWindow(window->window) : SDL_RestoreWindow(window->window);
-    return ok && SDL_SyncWindow(window->window) ? RR_OK
-         : fail(window->platform, RR_ERROR_BACKEND, "window maximized state");
+    if (ok) settle(window->window);
+    return ok ? RR_OK : fail(window->platform, RR_ERROR_BACKEND, "window maximized state");
 }
 
 static RRStatus window_get_placement(RRWindow *window, RRWindowPlacement *out)
@@ -680,7 +685,8 @@ static RRStatus window_set_placement(RRWindow *window, const RRWindowPlacement *
     bool ok = true;
     if (flags & (SDL_WINDOW_MAXIMIZED | SDL_WINDOW_MINIMIZED)) ok = SDL_RestoreWindow(window->window);
     if (ok) ok = SDL_SetWindowSize(window->window, rect.width, rect.height) &&
-                 SDL_SetWindowPosition(window->window, rect.x, rect.y) && SDL_SyncWindow(window->window);
+                 SDL_SetWindowPosition(window->window, rect.x, rect.y);
+    if (ok) settle(window->window);
     if (!ok) return fail(window->platform, RR_ERROR_BACKEND, "window placement");
     window->settings.width = (uint32_t)rect.width;
     window->settings.height = (uint32_t)rect.height;
@@ -694,8 +700,9 @@ static RRStatus window_set_placement(RRWindow *window, const RRWindowPlacement *
 static RRStatus window_show(RRWindow *window)
 {
     if (!window) return RR_ERROR_ARGUMENT;
-    return SDL_ShowWindow(window->window) && SDL_SyncWindow(window->window) ? RR_OK
-         : fail(window->platform, RR_ERROR_BACKEND, "SDL_ShowWindow");
+    if (!SDL_ShowWindow(window->window)) return fail(window->platform, RR_ERROR_BACKEND, "SDL_ShowWindow");
+    settle(window->window);
+    return RR_OK;
 }
 
 static RRStatus window_configure(RRWindow *window, const RRWindowSettings *settings)
@@ -725,8 +732,11 @@ static RRStatus window_configure(RRWindow *window, const RRWindowSettings *setti
     bool ok = true;
     if (old.fullscreen) ok = SDL_SetWindowFullscreen(window->window, false);
     if (ok && (old_flags & (SDL_WINDOW_MAXIMIZED | SDL_WINDOW_MINIMIZED))) {
-        ok = SDL_RestoreWindow(window->window) && SDL_SyncWindow(window->window);
-        if (ok) SDL_GetWindowPosition(window->window, &restore_x, &restore_y);
+        ok = SDL_RestoreWindow(window->window);
+        if (ok) {
+            settle(window->window);
+            SDL_GetWindowPosition(window->window, &restore_x, &restore_y);
+        }
     }
     if (ok) ok = SDL_SetWindowFullscreenMode(window->window, NULL);
     if (ok) ok = SDL_SetWindowSize(window->window, (int)next.width, (int)next.height);
@@ -737,7 +747,7 @@ static RRStatus window_configure(RRWindow *window, const RRWindowSettings *setti
     } else if (ok && old.fullscreen) {
         ok = SDL_SetWindowPosition(window->window, window->windowed_x, window->windowed_y);
     }
-    if (ok) ok = SDL_SyncWindow(window->window);
+    if (ok) settle(window->window);
     if (!ok) {
         char error[384];
         snprintf(error, sizeof error, "%s", SDL_GetError());
@@ -812,6 +822,16 @@ void *rr_platform_sdl3_window_handle(RRWindow *window)
 {
     return window ? window->window : NULL;
 }
+
+#ifndef _WIN32
+RRStatus rr_platform_sdl3_text_input(RRWindow *window, bool on)
+{
+    if (!window) return RR_ERROR_ARGUMENT;
+    if (SDL_TextInputActive(window->window) == on) return RR_OK;
+    bool ok = on ? SDL_StartTextInput(window->window) : SDL_StopTextInput(window->window);
+    return ok ? RR_OK : fail(window->platform, RR_ERROR_BACKEND, on ? "SDL_StartTextInput" : "SDL_StopTextInput");
+}
+#endif
 
 RRStatus rr_platform_sdl3_inject_key(RRPlatform *platform, RRWindow *window, RRKey key, bool down, bool from_pad)
 {

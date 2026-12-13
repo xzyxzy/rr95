@@ -189,7 +189,7 @@ int main(void)
 {
     struct Fixture *fixture;
     uint64_t hash = UINT64_C(14695981039346656037);
-#if defined(__x86_64__)
+#if defined(_WIN64)
     unsigned attempt;
     fixture = NULL;
     for (attempt = 0; attempt < 16 && !fixture; ++attempt) {
@@ -220,7 +220,7 @@ int main(void)
      * with the native routine for every case, including external and aliased tiles. */
     REQUIRE(hash == UINT64_C(0x5a95a70245613a50));
     printf("%u fork cases: checksum %016" PRIx64 ", %zu-bit pointers.\n", SAMPLE_COUNT, hash, sizeof(void *) * 8);
-#if defined(__x86_64__)
+#if defined(_WIN64)
     REQUIRE(VirtualFree(fixture, 0, MEM_RELEASE));
 #else
     free(fixture);

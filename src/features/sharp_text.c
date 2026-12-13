@@ -10,6 +10,9 @@
 #include "../settings/settings_schema.h"
 #include "../settings/feature_flags.h"
 #include "../shim/shim.h"
+#ifdef RR95_PORTABLE_GDI
+#include "../shim/shim_gdi.h"
+#endif
 #include "MENUINPUT.H"
 
 extern LPDIRECTDRAWSURFACE g_pPrimarySurface, g_pMenuFrontSurface, g_pOverlaySurface;
@@ -91,10 +94,16 @@ static void clear_images(void)
 static void resolve(void)
 {
     if (real_DrawTextExA) return;
+#ifdef RR95_PORTABLE_GDI
+    real_TextOutA = rr95_gdi_TextOutA;
+    real_DrawTextA = rr95_gdi_DrawTextA;
+    real_DrawTextExA = rr95_gdi_DrawTextExA;
+#else
     HMODULE user32 = GetModuleHandleA("user32.dll"), gdi32 = GetModuleHandleA("gdi32.dll");
     real_TextOutA = (TextOutFn)(void *)GetProcAddress(gdi32, "TextOutA");
     real_DrawTextA = (DrawTextFn)(void *)GetProcAddress(user32, "DrawTextA");
     real_DrawTextExA = (DrawTextExFn)(void *)GetProcAddress(user32, "DrawTextExA");
+#endif
 }
 
 static bool credits(void)

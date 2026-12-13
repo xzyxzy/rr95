@@ -16,6 +16,7 @@
 #include "../app/display_strings.h"
 #include "../shim/input_source.h"
 #include "../shim/shim.h"
+#include "../compat/text_entry_bridge.h"
 #include "MENUINPUT.H"
 
 int __fastcall BikeTypeToModelNameId(BYTE bType);
@@ -1922,10 +1923,10 @@ static bool on_event(const RREvent *event)
         }
         return false; /* Keep capture's input state current; modal policy blocks its messages. */
     case RR_EVENT_MOUSE_MOVE:
-        point.x = LONG_MIN;
+        point.x = INT32_MIN;
         hit = hit_at(event->data.motion.x, event->data.motion.y, &point);
         if (screen.drag_kind) {
-            if (point.x != LONG_MIN) pick_at(point);
+            if (point.x != INT32_MIN) pick_at(point);
             return true;
         }
         if (screen.turn_mouse && !(hit && hit->kind == HIT_TURN && hit->value == screen.turn_mouse))
@@ -2076,6 +2077,7 @@ bool rr95_rider_colors_screen_run(void)
     bool close = false;
     MSG close_message = {0};
     while (!screen.done) {
+        rr95_text_entry(screen.ask == ASK_NAME);
         shim_pump_platform_events();
         MSG msg;
         while (!screen.done && PeekMessageA(&msg, NULL, 0, 0, PM_REMOVE)) {
@@ -2147,6 +2149,7 @@ bool rr95_rider_colors_screen_run(void)
         g_shim.platform_api->sleep_ms(g_shim.platform, 8);
     }
     screen.running = false;
+    rr95_text_entry(0);
     g_shim.modal_panel = false;
     shim_mark_display_dirty();
     shim_present_if_dirty();

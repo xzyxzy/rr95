@@ -23,7 +23,7 @@
 
 ## About
 
-rr95 is a source port of the 1996 PC game that runs on modern Windows using the files from your own copy.
+rr95 is a source port of the 1996 PC game that runs on modern Windows and Linux using the files from your own copy.
 It fixes long-standing bugs and adds widescreen racing at up to 120 FPS, modern controller support,
 and more ways to customize your rider and your races.
 
@@ -57,15 +57,27 @@ rr95 does not include the game files. To play, use your own copy of either suppo
 - **Road Rash for Windows 95** (original 1996 CD-ROM)
 - **Road Rash 30th Anniversary Edition** for Windows (GOG or Steam)
 
+### Windows
+
 1. Unzip the rr95 [release ZIP](https://github.com/xzyxzy/rr95/releases/latest) into its own folder, or [build rr95 from source](docs/BUILDING.md).
 2. Run `rr95.exe`. It looks for your game files and asks you to choose their folder if it cannot find them.
+
+### Linux and Steam Deck
+
+Desktop Linux and Steam Deck use the same `rr95-linux-x64.tar.gz` archive. If you have the source, [build the archive on Linux](docs/BUILDING_LINUX.md).
+
+On Steam Deck, switch to Desktop Mode first. Extract the archive where you want to keep rr95. Leave the executable, libraries and `rr95data` together.
+
+- **Desktop Linux** - Run `./rr95/rr95` from the folder where you extracted the archive.
+- **Steam Deck** - In Steam, choose **Add a Game > Add a Non-Steam Game**, browse to `rr95/rr95` and add it. Leave Proton off. Return to Gaming Mode and open rr95 under **Library > Non-Steam**.
+
+If rr95 cannot find Road Rash, use `--data-dir "/path/to/Road Rash"` in Steam's **Launch Options** or after the desktop command. Use the full path to the folder containing `DATA`, `IMAGES`, `AUDIO` and `TEXT`.
 
 See the [settings guide](docs/SETTINGS.md) for options and their defaults.
 
 ## Roadmap
 
-The current Windows build is 32-bit. Builds for Windows x64, Linux and other platforms, including
-PS Vita, are planned.
+Windows builds default to 32-bit. You can also build for [Windows x64](docs/X64_PORT.md) and [Linux](docs/BUILDING_LINUX.md). A PS Vita port is planned.
 
 Follow what we're working on next on the **[RR95 roadmap board](https://github.com/users/xzyxzy/projects/2)**.
 
@@ -88,6 +100,8 @@ Follow what we're working on next on the **[RR95 roadmap board](https://github.c
 ## License
 
 rr95 is licensed under the [GNU Affero General Public License v3.0](LICENSE) (AGPLv3).
-The bundled JPEG code retains the [Independent JPEG Group's license and notices](src/game/jpeg/README), and the bundled [dr_mp3](third_party/dr_mp3/LICENSE.txt) code retains its own notice.
+The bundled JPEG code retains the [Independent JPEG Group's license and notices](src/game/jpeg/README), and the bundled [dr_mp3](third_party/dr_mp3/LICENSE.txt) code retains its own notice. The Liberation fonts in `assets/rr95data/FONTS` keep their [SIL Open Font License](assets/rr95data/FONTS/LICENSE-Liberation.txt).
+
+Linux builds with FluidSynth include `GM.sf2`. The bank carries the notice "Copyright 1996 Roland Corporation U.S."
 
 <sub>Road Rash is a trademark of Electronic Arts. rr95 is not affiliated with or endorsed by Electronic Arts.</sub>

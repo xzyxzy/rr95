@@ -31,6 +31,9 @@ static const char *const cd_player_words[] = {"off", "popup", "always"};
 static const char *const cd_order_words[] = {"normal", "shuffle_disc", "shuffle_all"};
 static const char *const course_map_words[] = {"off", "whole_course", "this_race"};
 static const char *const unit_words[] = {"auto", "metric", "imperial"};
+#ifdef RR95_PORTABLE_GDI
+static const char *const menu_font_words[] = {"shareable", "windows"};
+#endif
 static const char *const language_words[] = {"auto", "english", "german", "french", "italian", "spanish", "finnish"};
 
 const char *const rr_schema_header[] = {
@@ -86,6 +89,10 @@ const RRSchemaField rr_schema_fields[] = {
     {1, "videos", "VideoMode", RR_FIELD_CHOICE, 4, 0, 2, video_words, "off, small, full"},
     {1, "video_quality", "RR95VideoQuality", RR_FIELD_CHOICE, 4, 0, 2, quality_words, "standard, hi_res, hi_res_upscaled"},
     {1, "showroom_quality", "RR95ShowroomQuality", RR_FIELD_CHOICE, 4, 0, 2, showroom_words, "original, restored, upscaled"},
+#ifdef RR95_PORTABLE_GDI
+    {1, "menu_fonts", "RR95MenuFonts", RR_FIELD_CHOICE, 4, 0, 1, menu_font_words,
+     "shareable, windows (where rr95 draws menu text itself)"},
+#endif
     {2, "dashboard", "MiniDash", RR_FIELD_CHOICE, 1, 0, 2, dash_words, "full, mini, off"},
     FLAG(2, "opponent_list", "OpponentList"),
     {2, "chat", "ChatState", RR_FIELD_CHOICE, 1, 0, 2, chat_words, "off, small, large"},

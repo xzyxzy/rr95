@@ -34,7 +34,7 @@ static void put_u32(unsigned char *image, size_t offset, uint32_t value)
 
 static unsigned char *high_memory(size_t size)
 {
-#if defined(__x86_64__)
+#if defined(_WIN64)
     unsigned i;
     for (i = 0; i < 64; ++i) {
         uintptr_t hint = (uintptr_t)UINT64_C(0x6789000000) + ((uintptr_t)i << 16);
@@ -56,7 +56,7 @@ static unsigned char *high_memory(size_t size)
 
 static void free_high_memory(void *memory)
 {
-#if defined(__x86_64__)
+#if defined(_WIN64)
     REQUIRE(VirtualFree(memory, 0, MEM_RELEASE));
 #else
     free(memory);
@@ -328,7 +328,7 @@ int main(void)
 {
     unsigned char *memory = high_memory(FIXTURE_BYTES);
     make_fixture(memory);
-#if defined(__x86_64__)
+#if defined(_WIN64)
     REQUIRE((uintptr_t)memory > UINT32_MAX);
 #endif
     success_tests(memory);

@@ -340,6 +340,11 @@ static bool find_gog(Search *search)
         {"SystemDrive", "\\GOG Games\\" GOG_FOLDER_NAME},
         {"ProgramFiles(x86)", "\\GOG Galaxy\\Games\\" GOG_FOLDER_NAME},
         {"ProgramFiles", "\\GOG Galaxy\\Games\\" GOG_FOLDER_NAME},
+#ifndef _WIN32
+        {"HOME", "/Games/Heroic/" GOG_FOLDER_NAME},
+        {"HOME", "/GOG Games/" GOG_FOLDER_NAME},
+        {"HOME", "/Games/" GOG_FOLDER_NAME},
+#endif
     };
     for (size_t i = 0; i < sizeof defaults / sizeof defaults[0]; ++i) {
         const char *base = env(search, defaults[i].variable);
@@ -403,6 +408,19 @@ static bool find_steam(Search *search)
             add_unique(roots, &root_count, MAX_ROOTS, path);
         }
     }
+#ifndef _WIN32
+    static const struct { const char *variable; const char *rest; } linux_roots[] = {
+        {"HOME", "/.steam/steam"}, {"HOME", "/.local/share/Steam"}, {"XDG_DATA_HOME", "/Steam"},
+        {"HOME", "/.var/app/com.valvesoftware.Steam/.local/share/Steam"},
+        {"HOME", "/snap/steam/common/.local/share/Steam"},
+    };
+    for (size_t i = 0; i < sizeof linux_roots / sizeof linux_roots[0]; ++i) {
+        const char *base = env(search, linux_roots[i].variable);
+        if (base && *base == '/' && snprintf(path, sizeof path, "%s%s", base, linux_roots[i].rest) < (int)sizeof path) {
+            add_unique(roots, &root_count, MAX_ROOTS, path);
+        }
+    }
+#endif
     char (*libraries)[RR95_PATH_MAX] = calloc(MAX_LIBRARIES, sizeof *libraries);
     char (*listed)[RR95_PATH_MAX] = calloc(MAX_LIBRARIES, sizeof *listed);
     size_t library_count = 0;
@@ -561,12 +579,19 @@ bool rr95_read_saved_game_folder(const char *settings_path, char *out, size_t si
     return found;
 }
 
+#ifdef _WIN32
+#define SETTINGS_FALLBACK_FOLDER CSIDL_PERSONAL
+#else
+/* XDG_DATA_HOME, so the fallback settings land in $XDG_DATA_HOME/rr95. */
+#define SETTINGS_FALLBACK_FOLDER CSIDL_LOCAL_APPDATA
+#endif
+
 bool rr95_documents_folder(char out[RR95_PATH_MAX])
 {
-    WCHAR wide[MAX_PATH] = L"";
+    WCHAR wide[MAX_PATH] = {0};
     UINT code_page = GetACP();
     BOOL lossy = FALSE;
-    if (FAILED(SHGetFolderPathW(NULL, CSIDL_PERSONAL, NULL, SHGFP_TYPE_CURRENT, wide)) || !wide[0] ||
+    if (FAILED(SHGetFolderPathW(NULL, SETTINGS_FALLBACK_FOLDER, NULL, SHGFP_TYPE_CURRENT, wide)) || !wide[0] ||
         !WideCharToMultiByte(code_page, code_page == CP_UTF8 ? 0 : WC_NO_BEST_FIT_CHARS, wide, -1,
                              out, RR95_PATH_MAX, NULL, code_page == CP_UTF8 ? NULL : &lossy) || lossy) {
         out[0] = 0;

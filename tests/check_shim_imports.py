@@ -48,6 +48,9 @@ ALLOWED = {
 }
 FORBIDDEN_DLLS = {"DDRAW.DLL", "DSOUND.DLL", "ADVAPI32.DLL", "COMDLG32.DLL", "AWEMAN32.DLL",
                   "TAPI32.DLL", "DINPUT.DLL"}
+# With RR95_PORTABLE_GDI every drawing call comes from the portable layer, so GDI32 is not imported at all.
+PORTABLE_DRAWING = {"DrawTextA", "DrawTextExA", "FillRect", "FrameRect", "OffsetRect", "SetRect", "IntersectRect",
+                    "IsRectEmpty", "PtInRect", "EqualRect"}
 
 
 def read_imports(objdump, exe):
@@ -72,7 +75,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--exe", type=Path, required=True)
     parser.add_argument("--objdump", type=Path, required=True)
+    parser.add_argument("--portable-gdi", action="store_true")
     args = parser.parse_args()
+    if args.portable_gdi:
+        FORBIDDEN_DLLS.add("GDI32.DLL")
+        ALLOWED["USER32.DLL"] = ALLOWED["USER32.DLL"] - PORTABLE_DRAWING
     imports = read_imports(args.objdump, args.exe)
     if not imports:
         parser.exit(1, "no imports read\n")
