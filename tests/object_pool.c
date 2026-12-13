@@ -31,7 +31,7 @@ DWORD *__fastcall PoolAlloc(unsigned int bytes)
     void *address = NULL;
     if (fail_next) { fail_next = 0; return NULL; }
     REQUIRE(bytes > 0);
-#if defined(__x86_64__)
+#if defined(_WIN64)
     {
         unsigned attempt;
         for (attempt = 0; attempt < 32 && !address; ++attempt) {
@@ -59,7 +59,7 @@ void __fastcall PoolFree(void *address)
     if (!address) return;
     for (slot = 0; slot < 32 && allocations[slot].address != address; ++slot) {}
     REQUIRE(slot < 32);
-#if defined(__x86_64__)
+#if defined(_WIN64)
     REQUIRE(VirtualFree(address, 0, MEM_RELEASE));
 #else
     free(address);

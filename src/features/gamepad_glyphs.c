@@ -387,9 +387,9 @@ static void asset_name(uint8_t code, bool keyboard, RRPadType type, char *name, 
     } else {
         bool ps = type >= RR_PAD_TYPE_PS3 && type <= RR_PAD_TYPE_PS5;
         bool ps5 = type == RR_PAD_TYPE_PS5;
-        static const char *const xbox[] = {"A","B","X","Y","LB","RB","LT","RT","View","Menu","Left_Stick_Click","Right_Stick_Click"};
-        static const char *const playstation[] = {"Cross","Circle","Square","Triangle","L1","R1","L2","R2","Share","Options","Left_Stick_Click","Right_Stick_Click"};
-        if (code <= RR_JOY_BUTTON_COUNT) stem = (ps ? playstation : xbox)[code-1];
+        static const char *const xbox[] = {NULL,"A","B","X","Y","LB","RB","LT","RT","View","Menu","Left_Stick_Click","Right_Stick_Click"};
+        static const char *const playstation[] = {NULL,"Cross","Circle","Square","Triangle","L1","R1","L2","R2","Share","Options","Left_Stick_Click","Right_Stick_Click"};
+        if (code <= RR_JOY_BUTTON_COUNT) stem = (ps ? playstation : xbox)[code];
         else if (code >= 0x21 && code <= 0x24) { static const char *const directions[] = {"Dpad_Up","Dpad_Right","Dpad_Down","Dpad_Left"}; stem = directions[code-0x21]; }
         else if (code >= 0x25 && code <= 0x28) stem = "Left_Stick";
         else if (code == 0x29 || code == 0x2a) stem = "Right_Stick";

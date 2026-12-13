@@ -34,7 +34,7 @@ static struct Guarded allocate_guarded(size_t size)
 {
     struct Guarded result = {0};
     size_t total = size + 64;
-#if defined(__x86_64__)
+#if defined(_WIN64)
     unsigned attempt;
     for (attempt = 0; attempt < 64 && !result.base; ++attempt) {
         uintptr_t hint = (uintptr_t)UINT64_C(0x5678000000) + ((uintptr_t)allocation_serial++ << 20);
@@ -65,7 +65,7 @@ static void check_guarded(const struct Guarded *buffer)
 static void free_guarded(struct Guarded *buffer)
 {
     check_guarded(buffer);
-#if defined(__x86_64__)
+#if defined(_WIN64)
     REQUIRE(VirtualFree(buffer->base, 0, MEM_RELEASE));
 #else
     free(buffer->base);

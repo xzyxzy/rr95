@@ -49,6 +49,8 @@ class GameHookTests(unittest.TestCase):
             "ResumeMusicStream": ("rr95_music_timer_start(MUSIC_TIMER_MS, MUSIC_TIMER_RESOLUTION, MusicTimerProc)",),
             "MusicThreadProc": ("rr95_hq_music_refresh_menu(msg.message, apszSongs[g_nStreamingSong])",),
             "BeginControlRebind": ("rr95_gamepad_glyphs_begin(pControl)",),
+            "InitializeTextInput": ("g_uTextInputMaxLength = nCapacity - 1; rr95_text_entry(1);",),
+            "HandleDialogKeyboard": ("rr95_text_entry(0); g_pTextInputControl->dwDrawFlags = nKey;",),
             "ApplyControlDefaults": ("rr95_gamepad_glyphs_defaults(pControl)",),
             "SwitchScreen": ("rr95_display_menu_prepare(nScreen)",
                              "rr95_menu_nav_screen(nScreen, g_aMenuScreens[nScreen].pControls"),

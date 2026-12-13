@@ -1,6 +1,6 @@
 #include "../src/features/draw_distance.h"
 #include "draw_distance_bridge.h"
-#if defined(__x86_64__)
+#if defined(_WIN64)
 #include "maf_family_native.h"
 #endif
 #include "RENDERVIEW.H"
@@ -58,7 +58,7 @@ RRStatus __real_rr_settings_flush(RRSettings *store);
 RRStatus __wrap_rr_settings_flush(RRSettings *store) { return fail_flush ? RR_ERROR_IO : __real_rr_settings_flush(store); }
 
 void shim_log(const char *format, ...) { (void)format; }
-#if defined(__x86_64__)
+#if defined(_WIN64)
 DWORD g_adwReciprocalTable[1024];
 BYTE g_abFloorLog2[257];
 static uint64_t art_epoch;
@@ -172,7 +172,7 @@ void __fastcall DrawSlotRoad(struct RenderSlot *slot)
         if (b) CHECK(v->pBucket != slot->apViews[0]->pBucket);
         if (expected > 32) {
             const DWORD *art = rr95_draw_art(v->pTile, 0, 0, -1, -1);
-#if defined(__x86_64__)
+#if defined(_WIN64)
             CHECK(art && art[0] == UINT32_C(0x414e494d) && art[1] == (DWORD)(i < 32 ? 1 : 2));
 #else
             CHECK(art && *art == (i < 32 ? 1u : 2u));
@@ -214,12 +214,12 @@ static int actor_family, actor_pose, actor_draws;
 char __fastcall ResolveAnimVariantSet(AnimChunkPair *art, const int *id, AnimFrame *frame)
 {
     actor_family =
-#if defined(__x86_64__)
+#if defined(_WIN64)
         ((DWORD *)art->pAnim)[1];
 #else
         *(int *)art->pAnim;
 #endif
-#if defined(__x86_64__)
+#if defined(_WIN64)
     CHECK(((DWORD *)art->pCans)[1] == (DWORD)actor_family + 10);
 #else
     CHECK(*(int *)art->pCans == actor_family + 10);
@@ -252,7 +252,7 @@ static void distant_actor(int tiles)
     CHECK(!actor.bAnimReady && !actor.pDrawFrame && !actor.pSpriteShape);
     /* The actor stepped across the family boundary. Its pose still belongs to its spawn tile. */
     actor.pAnchorTile = (BYTE *)near_view->pTile;
-#if defined(__x86_64__)
+#if defined(_WIN64)
     actor.pDrawFrame = (AnimFrame *)(uintptr_t)1;
 #else
     actor.pDrawFrame = 1;
@@ -327,7 +327,7 @@ int main(int argc, char **argv)
 #endif
         ResetRenderBuckets();
         CHECK(rr95_draw_tiles == tiles[mode] && loads == (mode == RR_DRAW_NORMAL ? 0 : 2));
-#if defined(__x86_64__)
+#if defined(_WIN64)
         CHECK(far_passes == loads && !rr95_draw_buckets[0].abRootFallback[0]);
         far_passes = 0;
 #endif
@@ -340,7 +340,7 @@ int main(int argc, char **argv)
         frame(tiles[mode], 255, false);
         frame(tiles[mode], 0, true);
     }
-#if defined(__x86_64__)
+#if defined(_WIN64)
     /* A cached tile number is not enough if a bank's art generation changed. */
     struct RenderBucket *bucket = rr95_draw_slots[0].apViews[0]->pBucket;
     bucket->apRowShape[0] = &course;
@@ -359,7 +359,7 @@ int main(int argc, char **argv)
     loads = 0;
     ResetRenderBuckets();
     CHECK(rr95_draw_tiles == 32 && rr95_draw_distance_choice() == RR_DRAW_VERY_HIGH);
-#if defined(__x86_64__)
+#if defined(_WIN64)
     CHECK(loads == 1 && far_passes == 1);
 #endif
     CHECK(rr_settings_close(store) == RR_OK);

@@ -126,7 +126,7 @@ int main(void)
     char folder[MAX_PATH];
     DWORD length = GetTempPathA(sizeof folder, folder);
     if (!length || length >= sizeof folder || !GetTempFileNameA(folder, "rrs", 0, g_szSaveFilePath)) {
-        fprintf(stderr, "Cannot create a temporary save: %lu\n", GetLastError());
+        fprintf(stderr, "Cannot create a temporary save: %lu\n", (unsigned long)GetLastError());
         return 1;
     }
 

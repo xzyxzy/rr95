@@ -106,7 +106,7 @@ extern "C" WORD g_awCrc16Table[256] = {
 // The direct-port constructor clamps format/baud/port before CreateFile. It still
 // configures an INVALID_HANDLE_VALUE result, and retains the signed-short BOOL tests.
 // FUNCTION: ROADRASH 0x004330a0
-SerialPort::SerialPort(short nPort, long nBaud, short nFormat, DWORD dwReadSize, DWORD dwWriteSize)
+SerialPort::SerialPort(short nPort, LONG nBaud, short nFormat, DWORD dwReadSize, DWORD dwWriteSize)
 {
     DCB dcb;
     COMMTIMEOUTS timeouts;

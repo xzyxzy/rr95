@@ -71,7 +71,7 @@ int main(int argc, char **argv)
     char contents[8192] = {0};
     file = fopen(path, "rb");
     CHECK(file != NULL);
-    if (file) { fread(contents, 1, sizeof contents - 1, file); fclose(file); }
+    if (file) { CHECK(fread(contents, 1, sizeof contents - 1, file) > 0); fclose(file); }
     CHECK(strstr(contents, "; keep this comment") != NULL);
     CHECK(strstr(contents, "unknown_display = kept") != NULL);
     CHECK(strstr(contents, "high_res_races = false") != NULL);

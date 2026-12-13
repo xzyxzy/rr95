@@ -902,7 +902,7 @@ static void test_retail_clip(const char *requested)
     play(id);
     for (int i = 0; i < 30; ++i) step(100, 100);
     printf("Retail LOSE5 source crop: %ld,%ld %ldx%ld; rendered at 800x600.\n",
-           source.rc.left, source.rc.top, source.rc.right, source.rc.bottom);
+           (long)source.rc.left, (long)source.rc.top, (long)source.rc.right, (long)source.rc.bottom);
     close_all(id);
     CHECK(rr_settings_close(g_shim.settings) == RR_OK);
     g_shim.settings = NULL;

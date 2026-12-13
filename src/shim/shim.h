@@ -13,6 +13,11 @@
 
 #define RR95_WINDOW_TITLE "RR95"
 
+#if !defined(_WIN32)
+/* No import slots here: the shim function is the Win32 entry point itself. */
+#define SHIM_IMPORT(name, bytes) \
+    extern __typeof__(shim_##name) name __attribute__((alias("shim_" #name)))
+#else
 #if defined(__i386__)
 #define RR95_IMPORT_SYMBOL(name, bytes) "__imp__" #name "@" #bytes
 #elif defined(__x86_64__)
@@ -22,6 +27,7 @@
 #endif
 #define SHIM_IMPORT(name, bytes) \
     void *rr95_import_##name __asm__(RR95_IMPORT_SYMBOL(name, bytes)) = (void *)shim_##name
+#endif
 
 typedef struct ShimKeyPress {
     uint32_t at_ms;

@@ -793,7 +793,7 @@ static MCIERROR command_play(Device *device, DWORD flags, MCI_PLAY_PARMS *play)
 {
     if (flags & (MCI_WAIT | MCI_DGV_PLAY_REPEAT | MCI_DGV_PLAY_REVERSE | MCI_MCIAVI_PLAY_WINDOW | MCI_MCIAVI_PLAY_FULLSCREEN)) {
         char detail[80];
-        snprintf(detail, sizeof detail, "MCI_PLAY flags 0x%lx (only MCI_NOTIFY, MCI_FROM and MCI_TO)", flags);
+        snprintf(detail, sizeof detail, "MCI_PLAY flags 0x%lx (only MCI_NOTIFY, MCI_FROM and MCI_TO)", (unsigned long)flags);
         shim_not_implemented("mciSendCommandA", detail);
         return MCIERR_UNSUPPORTED_FUNCTION;
     }

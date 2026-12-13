@@ -214,7 +214,7 @@ static MMRESULT WINAPI shim_midiStreamOpen(LPHMIDISTRM out, LPUINT device, DWORD
     DWORD type = flags & CALLBACK_TYPEMASK;
     if (type != CALLBACK_NULL && type != CALLBACK_FUNCTION) {
         char detail[64];
-        snprintf(detail, sizeof detail, "callback type 0x%lx", type);
+        snprintf(detail, sizeof detail, "callback type 0x%lx", (unsigned long)type);
         shim_not_implemented("midiStreamOpen", detail);
         return MMSYSERR_INVALFLAG;
     }

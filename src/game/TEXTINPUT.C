@@ -1,4 +1,5 @@
 #include "MENUINPUT.H"
+#include "../compat/text_entry_bridge.h"
 #include <stdio.h>
 #include <string.h>
 #include "LOBBY.H"
@@ -43,7 +44,7 @@ void __fastcall HandleDialogKeyboard(HWND hWnd, UINT nMessage, WPARAM nKey)
             }
             return;
         }
-        g_pTextInputControl->dwDrawFlags = nKey;
+        rr95_text_entry(0); g_pTextInputControl->dwDrawFlags = nKey;
         ((MenuCallback)g_pTextInputControl->pCallback)(g_pTextInputControl);
         ShowCursor(1);
         ShowCursor(1);
@@ -70,5 +71,5 @@ void __fastcall InitializeTextInput(MenuControl *pControl, char *pszDestination,
     g_pTextInputControl = pControl;
     RenderDialogItem(pControl, pControl);
     g_pTextInputInsertPoint = g_szTextInputBuffer + strlen(pszDestination);
-    g_uTextInputMaxLength = nCapacity - 1;
+    g_uTextInputMaxLength = nCapacity - 1; rr95_text_entry(1);
 }

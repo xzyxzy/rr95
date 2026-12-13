@@ -171,7 +171,7 @@ static void initialize_fixture(void)
 {
     size_t size = sizeof(*fixture) + 64;
     unsigned i;
-#if defined(__x86_64__)
+#if defined(_WIN64)
     for (i = 0; i < 64 && !fixture_base; ++i) {
         uintptr_t hint = (uintptr_t)UINT64_C(0x789a000000) + ((uintptr_t)i << 20);
         fixture_base = VirtualAlloc((void *)hint, size, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
@@ -267,7 +267,7 @@ int main(void)
         REQUIRE(fixture_base[i] == 0xa5);
         REQUIRE(fixture_base[32 + sizeof(*fixture) + i] == 0xa5);
     }
-#if defined(__x86_64__)
+#if defined(_WIN64)
     REQUIRE(VirtualFree(fixture_base, 0, MEM_RELEASE));
 #else
     free(fixture_base);

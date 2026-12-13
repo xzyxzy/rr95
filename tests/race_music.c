@@ -1030,7 +1030,7 @@ static void ps1_feature_tests(const char *folder)
     rr95_race_music_shutdown();
     CHECK(rr_settings_close(store) == RR_OK);
     char text[4096] = {0}; FILE *file = fopen(ini, "rb"); CHECK(file != NULL);
-    if (file) { fread(text, 1, sizeof text - 1, file); fclose(file); }
+    if (file) { CHECK(fread(text, 1, sizeof text - 1, file) > 0); fclose(file); }
     CHECK(strstr(text, "race_music = ps1") && strstr(text, "ps1_music = false"));
 }
 

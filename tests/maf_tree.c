@@ -61,7 +61,7 @@ static void make_fixture(unsigned char *image)
 
 static void *high_memory(size_t bytes)
 {
-#if defined(__x86_64__)
+#if defined(_WIN64)
     unsigned i;
     for (i = 0; i < 64; ++i) {
         uintptr_t hint = (uintptr_t)UINT64_C(0x5678000000) + ((uintptr_t)i << 16);
@@ -82,7 +82,7 @@ static void *high_memory(size_t bytes)
 
 static void free_high_memory(void *memory)
 {
-#if defined(__x86_64__)
+#if defined(_WIN64)
     REQUIRE(VirtualFree(memory, 0, MEM_RELEASE));
 #else
     free(memory);
@@ -114,7 +114,7 @@ static void decode_fixture_tests(void)
     table = (RR95MafArray *)rr95_maf_array_get(tree.root, 1);
     REQUIRE(table && table->count == 1 && rr95_maf_array_get(table, 0) == image + 96);
     REQUIRE(!rr95_maf_array_get(table, 1));
-#if defined(__x86_64__)
+#if defined(_WIN64)
     REQUIRE((uintptr_t)image > UINT32_MAX);
     REQUIRE((uintptr_t)rr95_maf_array_get(table, 0) > UINT32_MAX);
 #endif

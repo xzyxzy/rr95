@@ -48,8 +48,13 @@ static DWORD WINAPI fake_wait(HANDLE handle, DWORD timeout)
     ++sync_waits;
     return WAIT_OBJECT_0;
 }
-void *thread_slot __asm__(RR95_IMPORT_SYMBOL(CreateThread, 24)) = (void *)fake_create_thread;
-void *wait_slot __asm__(RR95_IMPORT_SYMBOL(WaitForSingleObject, 8)) = (void *)fake_wait;
+#ifdef _WIN32
+#define FAKE_IMPORT(name, bytes, fake) void *name##_slot __asm__(RR95_IMPORT_SYMBOL(name, bytes)) = (void *)fake
+#else
+#define FAKE_IMPORT(name, bytes, fake) extern __typeof__(fake) name __attribute__((alias(#fake)))
+#endif
+FAKE_IMPORT(CreateThread, 24, fake_create_thread);
+FAKE_IMPORT(WaitForSingleObject, 8, fake_wait);
 void __fastcall RestoreBackBuffer(const char *name, void *surface)
 { (void)name; (void)surface; ++restores; }
 char CheckDialupAdapter(void) { ++dialup; return dialog != 0; }
@@ -62,8 +67,8 @@ static void WINAPI fake_sleep(DWORD ms)
 }
 static INT_PTR WINAPI fake_dialog(HINSTANCE instance, LPCSTR name, HWND window, DLGPROC proc, LPARAM arg)
 { (void)instance; (void)name; (void)window; (void)proc; (void)arg; return dialog; }
-void *sleep_slot __asm__(RR95_IMPORT_SYMBOL(Sleep, 4)) = (void *)fake_sleep;
-void *dialog_slot __asm__(RR95_IMPORT_SYMBOL(DialogBoxParamA, 20)) = (void *)fake_dialog;
+FAKE_IMPORT(Sleep, 4, fake_sleep);
+FAKE_IMPORT(DialogBoxParamA, 20, fake_dialog);
 void __fastcall InitializeDialogState(MenuControl *control) { (void)control; ++network; }
 
 static void reset(void)

@@ -6,3 +6,6 @@
 __pycache__/
 *.pyc
 /tools/artcompare/out/
+windows-fonts.bin
+!/assets/rr95data/FONTS/windows-fonts.bin
+windows-fonts-missing.txt

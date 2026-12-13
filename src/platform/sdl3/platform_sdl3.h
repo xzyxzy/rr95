@@ -15,6 +15,11 @@ const RRAudioApi *rr_audio_sdl3(void);
 
 void *rr_platform_sdl3_window_handle(RRWindow *window);
 
+#ifndef _WIN32
+/* Typed text: on while a text field is open, which also shows a handheld's on-screen keyboard. */
+RRStatus rr_platform_sdl3_text_input(RRWindow *window, bool on);
+#endif
+
 /* Debug input: queues a key event in SDL's own event queue, never the desktop. */
 RRStatus rr_platform_sdl3_inject_key(RRPlatform *platform, RRWindow *window, RRKey key, bool down, bool from_pad);
 

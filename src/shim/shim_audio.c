@@ -1,6 +1,9 @@
 #include "shim.h"
 #include "../platform/sdl3/platform_sdl3.h"
 #include "../features/background_audio.h"
+#ifndef _WIN32
+#include "../platform/posix/midi_synth.h"
+#endif
 
 #include <math.h>
 #include <stdio.h>
@@ -102,6 +105,9 @@ static void mix(void *user, float *stereo, uint32_t frames)
 {
     (void)user;
     rr_mixer_mix(mixer, stereo, frames);
+#ifndef _WIN32
+    rr95_midi_synth_mix(stereo, frames);
+#endif
     rr95_background_audio_mix(stereo, frames);
     if (tap.file) {
         tap_frames(stereo, frames);
